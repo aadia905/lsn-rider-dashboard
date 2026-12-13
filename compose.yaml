@@ -1,0 +1,48 @@
+name: rider-compliance
+
+services:
+  db:
+    image: postgres:18.7-trixie
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh first}
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    # No ports: only the app reaches the database, over the internal network.
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "rider"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
+      SECRET_KEY: ${SECRET_KEY:?run scripts/init-env.sh first}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?run scripts/init-env.sh first}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"  # this machine only; share for a demo with `tailscale serve`
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [db, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  db:
+    internal: true  # no route out to the internet or the LAN
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  web: {}
+
+volumes:
+  db-data:

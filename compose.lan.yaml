@@ -1,0 +1,16 @@
+# Optional: reach Postgres from your LAN (for a database tool). Not used by default.
+#   docker compose -f compose.yaml -f compose.lan.yaml up -d
+# Bind to your machine's LAN IP, never 0.0.0.0, and uncomment the LAN line in
+# docker/postgres/pg_hba.conf. Docker-published ports bypass ufw/iptables rules,
+# so the IP binding below is what keeps it off other networks.
+services:
+  db:
+    networks: [db, lan]
+    ports:
+      - "192.168.1.10:5432:5432"
+
+networks:
+  lan:
+    ipam:
+      config:
+        - subnet: 172.31.0.0/24
