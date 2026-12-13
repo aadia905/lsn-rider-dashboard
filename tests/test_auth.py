@@ -75,6 +75,8 @@ def test_reset_ends_the_riders_open_sessions(app, client):
 
     operator = app.test_client()
     login(operator, "op@example.com")
+    assert operator.get(f"/operator/riders/{rider.id}/reset-password").status_code == 200  # confirm page
+    assert client.get("/me/").status_code == 200  # opening it changed nothing
     assert operator.post(f"/operator/riders/{rider.id}/reset-password").status_code == 200
     assert client.get("/me/").headers["Location"].startswith("/login")
 

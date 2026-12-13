@@ -1,36 +1,55 @@
 {% extends "base.html" %}
+{% from "_macros.html" import status, counts_bar %}
 {% block title %}Riders{% endblock %}
 {% block content %}
-<h1>Riders</h1>
-<table>
-  <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Partner</th><th scope="col">Login</th></tr></thead>
+<div class="page-head">
+  <div>
+    <h1>Riders · UAE</h1>
+    <p>Soonest expiry first. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
+  </div>
+  {{ counts_bar(counts) }}
+</div>
+<table class="board">
+  <thead>
+    <tr>
+      <th scope="col" class="p2">Expires</th>
+      <th scope="col">Days</th>
+      <th scope="col">Rider</th>
+      <th scope="col" class="p2">Document</th>
+      <th scope="col">Status</th>
+      <th scope="col" class="p3">Partner</th>
+      <th scope="col" class="action"><span class="p2">Login</span></th>
+    </tr>
+  </thead>
   <tbody>
   {% for rider in page.items %}
+    {% set doc = next_doc.get(rider.id) %}
+    {% set days = (doc.expiry_date - today).days if doc else None %}
     <tr>
-      <td>{{ rider.full_name }}</td>
-      <td>{{ rider.status | capitalize }}</td>
-      <td>{{ rider.manpower_partner or '—' }}</td>
-      <td>
+      <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
+      <td class="days">{% if doc %}{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small>{% else %}—{% endif %}</td>
+      <td class="who">{{ rider.full_name }}<span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span></td>
+      <td class="p2">{{ doc.document_type.name if doc else '—' }}</td>
+      <td class="state">{% if doc %}{{ status(doc.expiry_date, today) }}{% else %}<span class="status is-none">None</span>{% endif %}</td>
+      <td class="p3 muted">{{ rider.manpower_partner or '—' }}</td>
+      <td class="action">
         {% if rider.user %}
-        <form method="post" action="{{ url_for('operator.reset_password', rider_id=rider.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="secondary">Reset password</button>
-        </form>
+        <a class="btn quiet small" href="{{ url_for('operator.confirm_reset', rider_id=rider.id) }}" aria-label="Reset password for {{ rider.full_name }}">Reset password</a>
         {% else %}
-        <a href="{{ url_for('operator.create_login', rider_id=rider.id) }}">Create login</a>
+        <a class="btn small" href="{{ url_for('operator.create_login', rider_id=rider.id) }}" aria-label="Create login for {{ rider.full_name }}">Create login</a>
         {% endif %}
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="4">No riders in your market yet.</td></tr>
+    <tr><td colspan="7" class="empty">No riders in your market yet. Run <code>flask seed</code> to load the fake data set.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 {% if page.pages > 1 %}
-<nav aria-label="Pages">
-  {% if page.has_prev %}<a href="{{ url_for('operator.home', page=page.prev_num) }}">Previous</a>{% endif %}
+<nav class="pager" aria-label="Pages">
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a href="{{ url_for('operator.home', page=page.next_num) }}">Next</a>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

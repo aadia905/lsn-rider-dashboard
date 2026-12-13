@@ -1,0 +1,502 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T12:04:40+00:00",
+  "title": "Design System: Rider Compliance",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Slate Ground",
+        "canonical": "#e6e8eb",
+        "dark": "#0b0d10",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Page background."
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface White",
+        "canonical": "#ffffff",
+        "dark": "#14181d",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Panels, board, lists."
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Surface Raised",
+        "canonical": "#f3f4f6",
+        "dark": "#1a1f25",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Row hover, secondary-button hover."
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Gate-board Ink",
+        "canonical": "#0b0d10",
+        "dark": "#e9ebed",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Text, primary buttons."
+      },
+      "steel": {
+        "role": "neutral",
+        "displayName": "Steel",
+        "canonical": "#5c6269",
+        "dark": "#9ba2a9",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Secondary text, labels, input borders."
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#d3d6d9",
+        "dark": "#2b3138",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "1px structural rules."
+      },
+      "rule-strong": {
+        "role": "primary",
+        "displayName": "Page-head Rule",
+        "canonical": "#0b0d10",
+        "dark": "#e9ebed",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "2px rule under page heads."
+      },
+      "bar": {
+        "role": "primary",
+        "displayName": "Gate-board Bar",
+        "canonical": "#0b0d10",
+        "dark": "#000000",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Header bar and panel heads."
+      },
+      "bar-text": {
+        "role": "neutral",
+        "displayName": "Bar Text",
+        "canonical": "#c9cdd2",
+        "dark": "#b7bcc2",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Secondary text on the bar."
+      },
+      "alert": {
+        "role": "primary",
+        "displayName": "Alert Yellow",
+        "canonical": "#ffd400",
+        "dark": "#ffd400",
+        "tonalRamp": [
+          "#3d3300",
+          "#665500",
+          "#8f7700",
+          "#b89900",
+          "#e0bb00",
+          "#ffd400",
+          "#ffe566",
+          "#fff6c2"
+        ],
+        "purpose": "Act now only."
+      },
+      "alert-ink": {
+        "role": "primary",
+        "displayName": "Alert Ink",
+        "canonical": "#0b0d10",
+        "dark": "#0b0d10",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Text on yellow."
+      },
+      "alert-tint": {
+        "role": "primary",
+        "displayName": "Alert Tint",
+        "canonical": "#fff6c2",
+        "dark": "#2e2804",
+        "tonalRamp": [
+          "#3d3300",
+          "#665500",
+          "#8f7700",
+          "#b89900",
+          "#e0bb00",
+          "#ffd400",
+          "#ffe566",
+          "#fff6c2"
+        ],
+        "purpose": "Notice fill."
+      },
+      "expired": {
+        "role": "primary",
+        "displayName": "Expired Red",
+        "canonical": "#c8102e",
+        "dark": "#c8102e",
+        "tonalRamp": [
+          "#3a0510",
+          "#5e0919",
+          "#870d24",
+          "#b00d27",
+          "#c8102e",
+          "#e34a5f",
+          "#f19aa5",
+          "#fbe3e6"
+        ],
+        "purpose": "EXPIRED status fill and marker."
+      },
+      "expired-text": {
+        "role": "primary",
+        "displayName": "Expired Text",
+        "canonical": "#b00d27",
+        "dark": "#ff6b70",
+        "tonalRamp": [
+          "#3a0510",
+          "#5e0919",
+          "#870d24",
+          "#b00d27",
+          "#c8102e",
+          "#e34a5f",
+          "#f19aa5",
+          "#fbe3e6"
+        ],
+        "purpose": "Red text."
+      },
+      "on-expired": {
+        "role": "primary",
+        "displayName": "On Expired",
+        "canonical": "#ffffff",
+        "dark": "#ffffff",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "Text on red."
+      },
+      "focus": {
+        "role": "primary",
+        "displayName": "Focus",
+        "canonical": "#0b0d10",
+        "dark": "#ffd400",
+        "tonalRamp": [
+          "#1f2328",
+          "#33383e",
+          "#4a5057",
+          "#646a71",
+          "#80868c",
+          "#a0a5aa",
+          "#c4c8cc",
+          "#eef0f2"
+        ],
+        "purpose": "3px focus outline."
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles (h1)."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings (h2)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text, max 68ch."
+      },
+      "figure-count": {
+        "displayName": "Figure Count",
+        "purpose": "Count-bar numbers."
+      },
+      "figure-days": {
+        "displayName": "Figure Days",
+        "purpose": "DAYS cell, the largest figure in a board row."
+      },
+      "figure-value": {
+        "displayName": "Figure Value",
+        "purpose": "Boarding-pass segment values and rider days-left."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Mono uppercase board voice: headers, status words, labels."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "color-transition",
+        "value": "150ms ease-out",
+        "purpose": "Button background, colour and border changes; disabled under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "drop-p3",
+        "value": "960px"
+      },
+      {
+        "name": "stack",
+        "value": "720px"
+      }
+    ],
+    "colorSchemes": {
+      "mechanism": "prefers-color-scheme: dark overrides the :root tokens; see colorMeta.*.dark"
+    },
+    "statusBuckets": [
+      {
+        "key": "expired",
+        "word": "Expired",
+        "range": "before today",
+        "token": "status-expired"
+      },
+      {
+        "key": "30",
+        "word": "Renew now",
+        "range": "0-30 days",
+        "token": "status-renew-now"
+      },
+      {
+        "key": "60",
+        "word": "Due soon",
+        "range": "31-60 days",
+        "token": "status-due-soon"
+      },
+      {
+        "key": "90",
+        "word": "Upcoming",
+        "range": "61-90 days",
+        "token": "status-upcoming"
+      },
+      {
+        "key": "later",
+        "word": "Valid",
+        "range": "over 90 days",
+        "token": "status-valid"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main action on a panel or confirm page; small variant for Create login in a board row.",
+      "html": "<button class=\"ds-btn\">Create login</button>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font-size:0.8125rem;font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--ground);text-decoration:none;cursor:pointer;transition:background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out} .ds-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px} .ds-btn:hover,.ds-btn:active{background:var(--steel);border-color:var(--steel);color:var(--ground)}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Outlined; pager and navigation back to the start.",
+      "html": "<a class=\"ds-btn ds-secondary\" href=\"#\">Next</a>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font-size:0.8125rem;font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--ground);text-decoration:none;cursor:pointer;transition:background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out} .ds-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px} .ds-secondary{background:transparent;color:var(--ink)} .ds-secondary:hover,.ds-secondary:active{background:var(--surface-2);border-color:var(--ink);color:var(--ink)}"
+    },
+    {
+      "name": "Quiet Row Action",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Underlined steel row action that leads to a confirm page.",
+      "html": "<a class=\"ds-btn ds-quiet\" href=\"#\">Reset password</a>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;font-size:0.8125rem;font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;border:2px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--ground);text-decoration:none;cursor:pointer;transition:background-color 150ms ease-out,color 150ms ease-out,border-color 150ms ease-out} .ds-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px} .ds-quiet{background:transparent;border-color:transparent;color:var(--steel);text-decoration:underline;padding-inline:0;min-height:36px;font-size:0.75rem} .ds-quiet:hover,.ds-quiet:active{color:var(--ink)}"
+    },
+    {
+      "name": "Status Words",
+      "kind": "chip",
+      "refersTo": "status-expired",
+      "description": "The five expiry buckets as boxed mono words; colour only reinforces.",
+      "html": "<span class=\"ds-status ds-expired\">Expired</span> <span class=\"ds-status ds-30\">Renew now</span> <span class=\"ds-status ds-60\">Due soon</span> <span class=\"ds-status ds-90\">Upcoming</span> <span class=\"ds-status ds-later\">Valid</span>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-status{display:inline-block;font-size:0.75rem;font-weight:700;line-height:1;padding:5px 8px;border:2px solid currentColor;border-radius:4px;white-space:nowrap;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;} .ds-expired{background:var(--expired);border-color:var(--expired);color:var(--on-expired)} .ds-30{background:var(--alert);border-color:var(--alert);color:var(--alert-ink)} .ds-60{color:var(--ink)} .ds-90{color:var(--steel)} .ds-later{color:var(--steel);border-color:transparent;padding-left:0;padding-right:0}"
+    },
+    {
+      "name": "Count Bar",
+      "kind": "custom",
+      "refersTo": "count-bar",
+      "description": "Big mono counts with marker squares and labels in the page head.",
+      "html": "<dl class=\"ds-counts\"><div class=\"ds-x\"><dt>Expired</dt><dd>4</dd></div><div class=\"ds-y\"><dt>Within 30 days</dt><dd>10</dd></div><div><dt>31–90 days</dt><dd>18</dd></div></dl>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-counts{display:flex;flex-wrap:wrap;gap:24px;margin:0} .ds-counts div{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:8px} .ds-counts dd{margin:0;font:700 2rem/1 var(--mono);font-variant-numeric:tabular-nums;order:-1} .ds-counts dt{font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;font-size:0.75rem;font-weight:700;color:var(--steel);display:flex;align-items:center;gap:6px} .ds-counts dt::before{content:'';width:10px;height:10px;border:2px solid var(--steel)} .ds-x dt::before{background:var(--expired);border-color:var(--expired)} .ds-y dt::before{background:var(--alert);border-color:var(--alert)}"
+    },
+    {
+      "name": "Ranked Board",
+      "kind": "custom",
+      "refersTo": "board",
+      "description": "Signature table: every rider ranked by soonest expiry, DAYS largest.",
+      "html": "<table class=\"ds-board\"><thead><tr><th>Expires</th><th>Days</th><th>Rider</th><th>Status</th><th></th></tr></thead><tbody><tr><td class=\"ds-date\">10 Dec 2026</td><td class=\"ds-days\">3<small>days ago</small></td><td class=\"ds-who\">Rider Example</td><td><span class=\"ds-status ds-expired\">Expired</span></td><td class=\"ds-act\"><a href=\"#\">Reset password</a></td></tr><tr><td class=\"ds-date\">18 Dec 2026</td><td class=\"ds-days\">5<small>days left</small></td><td class=\"ds-who\">Rider Sample</td><td><span class=\"ds-status ds-30\">Renew now</span></td><td class=\"ds-act\"><a href=\"#\">Reset password</a></td></tr></tbody></table>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-status{display:inline-block;font-size:0.75rem;font-weight:700;line-height:1;padding:5px 8px;border:2px solid currentColor;border-radius:4px;white-space:nowrap;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;} .ds-board{width:100%;border-collapse:collapse;background:var(--surface)} .ds-board th{text-align:left;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;font-size:0.75rem;font-weight:700;color:var(--steel);padding:12px 16px 8px;border-bottom:1px solid var(--rule)} .ds-board td{padding:12px 16px;border-bottom:1px solid var(--rule)} .ds-board tbody tr:hover{background:var(--surface-2)} .ds-days{font:700 1.375rem/1 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap} .ds-days small{font:600 0.75rem var(--sans);color:var(--steel);margin-left:4px} .ds-date{font-family:var(--mono);font-variant-numeric:tabular-nums} .ds-who{font-weight:600} .ds-act{text-align:right} .ds-act a{font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;font-size:0.75rem;font-weight:700;color:var(--steel)} .ds-act a:hover{color:var(--ink)} .ds-act a:focus-visible{outline:3px solid var(--focus);outline-offset:2px} .ds-expired{background:var(--expired);border-color:var(--expired);color:var(--on-expired)} .ds-30{background:var(--alert);border-color:var(--alert);color:var(--alert-ink)}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Labelled 48px field with steel border and ink focus.",
+      "html": "<div class=\"ds-field\"><label for=\"e\">Email</label><input id=\"e\" type=\"email\"></div>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-field label{display:block;font-weight:600;margin-bottom:4px} .ds-field input{box-sizing:border-box;width:100%;min-height:48px;padding:0 12px;font:400 1rem var(--sans);color:var(--ink);background:var(--surface);border:2px solid var(--steel);border-radius:4px} .ds-field input:hover{border-color:var(--ink)} .ds-field input:focus-visible{border-color:var(--ink);outline:3px solid var(--focus);outline-offset:0}"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel-head",
+      "description": "Narrow white panel opened by an ink head; forms, confirms and results.",
+      "html": "<div class=\"ds-panel\"><div class=\"ds-head\"><span>Reset password</span><span class=\"ds-ctx\">UAE</span></div><div class=\"ds-body\"><h1>Rider Example</h1><p>Their current password stops working.</p></div></div>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-panel{max-width:440px;background:var(--surface);border:1px solid var(--rule);border-radius:4px;overflow:hidden} .ds-head{background:var(--bar);color:#ffffff;padding:12px 24px;display:flex;justify-content:space-between;gap:12px;font-size:0.75rem;font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;} .ds-ctx{color:var(--bar-text)} .ds-body{padding:24px} .ds-body h1{margin:0 0 12px;font-size:1.75rem;line-height:1.2} .ds-body p{color:var(--steel);margin:0}"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "notice",
+      "description": "Act-now message: yellow tint with a full yellow border.",
+      "html": "<p class=\"ds-notice\" role=\"status\">An expired document needs renewing. Talk to your operator.</p>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-notice{background:var(--alert-tint);border:2px solid var(--alert);border-radius:4px;padding:12px 16px;font-weight:600;margin:0}"
+    },
+    {
+      "name": "Boarding-pass Segments",
+      "kind": "custom",
+      "refersTo": "segments",
+      "description": "Label-over-value boxes split by hairlines.",
+      "html": "<dl class=\"ds-seg\"><div><dt>Type</dt><dd>Bike</dd></div><div><dt>Number</dt><dd>FAKE-1234</dd></div><div><dt>Next service</dt><dd>02 Feb 2027</dd></div></dl>",
+      "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:0;background:var(--surface);border:1px solid var(--rule);border-radius:4px} .ds-seg div{padding:16px 24px;border-right:1px solid var(--rule)} .ds-seg div:last-child{border-right:0} .ds-seg dt{font-family:var(--mono);text-transform:uppercase;letter-spacing:0.06em;font-size:0.6875rem;font-weight:700;color:var(--steel)} .ds-seg dd{margin:4px 0 0;font:700 1.25rem/1.25 var(--mono);font-variant-numeric:tabular-nums}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Departures Board",
+    "overview": "**Creative North Star: \"Departures Board\"**\n\nPapers are ranked like departures. The operator board orders every rider by the date their next document runs out, so the next \"flight\" to miss is always the top row. Everything else in the system borrows from the same airport vernacular: an ink gate-board header, figures set in a monospace face, column labels and status words in tracked capitals, and the rider's own page laid out like a boarding pass in segmented boxes (TYPE | NUMBER | NEXT SERVICE).\n\nThe world is quiet until something needs action. Matte slate ground, white surfaces, steel secondary text and hairline rules carry the page; one alert yellow and one expiry red are the only loud colours, and each has a single job. Nothing is decorative and nothing is playful. It rejects the grey admin panel of stat cards and sidebars, and alarm red spread across a whole page.\n\nLight and dark follow the device (`prefers-color-scheme`); dark mode is the night gate board, with the same roles remapped. The app is server-rendered with no JavaScript and a strict CSP, so every state is plain HTML and CSS.",
+    "keyCharacteristics": [
+      "Ranked board, soonest expiry first, with DAYS as the largest figure in every row.",
+      "Mono figures (tabular numerals) and mono tracked-capital labels; Atkinson Hyperlegible Next for all words.",
+      "Boxed status words whose meaning never depends on colour.",
+      "Flat: hairline rules and tonal layers, no shadows.",
+      "Square-ish 4px corners everywhere."
+    ],
+    "rules": [
+      {
+        "name": "The One Yellow Rule",
+        "body": "A yellow fill means \"act now\" and nothing else: RENEW NOW, the 30-day count marker, notices. Yellow is never a hover state. On the ink bar only, yellow line and text mark wayfinding the way a gate board does (current-page nav underline, the PROTOTYPE · FAKE DATA tag), and in dark mode it is the focus ring.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Expired Rule",
+        "body": "Red is reserved for documents that have expired. It is never decoration, never a brand colour, never a hover.",
+        "section": "colors"
+      },
+      {
+        "name": "The Word First Rule",
+        "body": "Colour only reinforces. Every status is a word (EXPIRED, RENEW NOW, DUE SOON, UPCOMING, VALID) and every count-bar marker sits beside a text label; the page reads correctly in greyscale.",
+        "section": "colors"
+      },
+      {
+        "name": "The Board Voice Rule",
+        "body": "Anything the board \"announces\" (column headers, status words, button labels, count labels, the prototype tag) is set in Mono, uppercase, tracked 0.06em. Sentences are never set this way.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Separate with a 1px rule or a tonal step, never a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** rank every expiry view soonest first and make DAYS the largest figure in the row.",
+      "**Do** put every status in a boxed mono capital word from the five `app/expiry.py` buckets (EXPIRED, RENEW NOW, DUE SOON, UPCOMING, VALID).",
+      "**Do** set every date, count and day figure in Atkinson Hyperlegible Mono with tabular numerals.",
+      "**Do** keep row actions quiet (underlined steel text) and send anything destructive through a confirm page with a plain Cancel link.",
+      "**Do** style only through classes in `app/static/app.css` using the `:root` tokens, so the strict CSP holds.",
+      "**Do** drop board columns by priority and stack rows into cards under 720px; keep tap targets at 44px (36px small) and inputs at 48px.",
+      "**Do** define both light and dark values for any new colour token."
+    ],
+    "donts": [
+      "**Don't** use Alert Yellow (#ffd400) as a hover, a decoration or a fill for anything that is not \"act now\".",
+      "**Don't** use Expired Red (#c8102e) for anything except EXPIRED.",
+      "**Don't** let colour carry meaning alone: no bare coloured dots, no colour-only rows.",
+      "**Don't** add inline `style` attributes, inline scripts or any JavaScript.",
+      "**Don't** add shadows, gradients, rounded corners above 4px, or side-stripe accent borders.",
+      "**Don't** build stat cards or a sidebar; the count bar and the board are the dashboard.",
+      "**Don't** set sentences in mono capitals; that voice is for labels the board announces."
+    ]
+  }
+}

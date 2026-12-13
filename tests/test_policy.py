@@ -49,6 +49,7 @@ def test_operator_cannot_reach_rider_in_another_market(client):
     make_user("op@example.com", role="operator", markets=("UAE",))
     login(client, "op@example.com")
     assert client.get(f"/operator/riders/{other.id}/login").status_code == 404
+    assert client.get(f"/operator/riders/{other.id}/reset-password").status_code == 404
     assert client.post(f"/operator/riders/{other.id}/reset-password").status_code == 404
     assert "Other Market Rider" not in client.get("/operator/").get_data(as_text=True)
 

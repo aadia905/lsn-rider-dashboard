@@ -1,26 +1,70 @@
 import uuid
+from datetime import timedelta
 
 import sqlalchemy as sa
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from .auth import issue_temp_password
 from .forms import IssueLoginForm
-from .models import Rider, User, db
+from .models import Document, Rider, User, db, today
 from .policy import audit, get_rider_or_404, riders_query, role_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
 bp.before_request(role_required("operator"))
 
 
+def _current_documents():
+    """Current documents of riders in this operator's markets."""
+    return (
+        sa.select(Document)
+        .join(Rider)
+        .where(Rider.market.in_(g.user.markets), Document.state == "current")
+    )
+
+
+@bp.context_processor
+def urgent_counts():
+    """The count bar shown on every operator page."""
+    if g.get("user") is None or g.user.role != "operator":
+        return {}  # e.g. the 403 page a rider gets here
+    now = today()
+    docs = _current_documents()
+
+    def count(query):
+        return db.session.scalar(sa.select(sa.func.count()).select_from(query.subquery()))
+
+    return {
+        "today": now,
+        "counts": {
+            "expired": count(docs.where(Document.expiry_date < now)),
+            "30": count(docs.where(Document.expiry_date.between(now, now + timedelta(days=30)))),
+            "90": count(docs.where(Document.expiry_date.between(now + timedelta(days=31), now + timedelta(days=90)))),
+        },
+    }
+
+
 @bp.get("/")
 def home():
+    """Riders ranked by the date their next document runs out, soonest first."""
+    soonest = (
+        sa.select(Document.rider_id, sa.func.min(Document.expiry_date).label("soonest"))
+        .where(Document.state == "current")
+        .group_by(Document.rider_id)
+        .subquery()
+    )
     page = db.paginate(
-        riders_query(g.user).order_by(Rider.full_name),
+        riders_query(g.user)
+        .outerjoin(soonest, soonest.c.rider_id == Rider.id)
+        .order_by(soonest.c.soonest.is_(None), soonest.c.soonest, Rider.full_name),
         page=request.args.get("page", 1, type=int),
         per_page=50,
         max_per_page=50,
     )
-    return render_template("operator/home.html", page=page)
+    next_doc = {}
+    ids = [rider.id for rider in page.items]
+    for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)):
+        next_doc.setdefault(doc.rider_id, doc)
+    return render_template("operator/home.html", page=page, next_doc=next_doc)
 
 
 @bp.route("/riders/<uuid:rider_id>/login", methods=["GET", "POST"])
@@ -41,6 +85,14 @@ def create_login(rider_id: uuid.UUID):
             audit("temp_password_issued", g.user.id, f"user={user.id}")
             return render_template("operator/temp_password.html", rider=rider, email=email, temp=temp)
     return render_template("operator/create_login.html", rider=rider, form=form)
+
+
+@bp.get("/riders/<uuid:rider_id>/reset-password")
+def confirm_reset(rider_id: uuid.UUID):
+    rider = get_rider_or_404(g.user, rider_id)
+    if rider.user is None:
+        abort(404)
+    return render_template("operator/confirm_reset.html", rider=rider)
 
 
 @bp.post("/riders/<uuid:rider_id>/reset-password")

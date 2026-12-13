@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Reset password{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>Reset password</span><span class="label">{{ rider.market }}</span></div>
+  <div class="panel-body">
+    <h1>{{ rider.full_name }}</h1>
+    <p>Their current password stops working and they are logged out. The app makes a new temporary password and shows it to you once.</p>
+    <form method="post" action="{{ url_for('operator.reset_password', rider_id=rider.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions">
+        <button type="submit" class="btn">Reset password</button>
+        <a href="{{ url_for('operator.home') }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

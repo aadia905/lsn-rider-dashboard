@@ -1,27 +1,41 @@
 {% extends "base.html" %}
+{% from "_macros.html" import status %}
 {% block title %}My details{% endblock %}
 {% block content %}
-<h1>{{ rider.full_name }}</h1>
-<h2>My documents</h2>
-<table>
-  <thead><tr><th scope="col">Document</th><th scope="col">Expires</th><th scope="col">Status</th></tr></thead>
-  <tbody>
-  {% for doc in documents %}
-    {% set days = (doc.expiry_date - today).days %}
-    <tr>
-      <td>{{ doc.document_type.name }}</td>
-      <td>{{ doc.expiry_date.strftime('%d %b %Y') }}</td>
-      <td>{% if days < 0 %}Expired {{ -days }} days ago{% elif days == 0 %}Expires today{% else %}{{ days }} days left{% endif %}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="3">No documents recorded yet.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="page-head">
+  <div>
+    <h1>{{ rider.full_name }}</h1>
+    <p>Your documents and bike. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
+  </div>
+</div>
+
+{% if documents | selectattr('expiry_date', 'lt', today) | list %}
+<p class="notice" role="status">An expired document needs renewing. Talk to your operator.</p>
+{% endif %}
+<section class="panel">
+<div class="panel-head"><h2>My documents</h2><span class="label">{{ rider.market }} · {{ today.strftime('%d %b %Y') }}</span></div>
+<ul class="doc-list">
+{% for doc in documents %}
+  <li>
+    <span class="doc-name">{{ doc.document_type.name }}</span>
+    {{ status(doc.expiry_date, today) }}
+    <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
+    <span class="doc-date">Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+  </li>
+{% else %}
+  <li><span class="empty">No documents recorded yet. Your operator adds them.</span></li>
+{% endfor %}
+</ul>
+</section>
+
 <h2>My bike or cycle</h2>
 {% for asset in assets %}
-<p>{{ asset.type | capitalize }} {{ asset.identifier }}. Next service due: {{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'not known yet' }}.</p>
+<dl class="segments boxed">
+  <div><dt class="label">Type</dt><dd>{{ asset.type | capitalize }}</dd></div>
+  <div><dt class="label">Number</dt><dd>{{ asset.identifier }}</dd></div>
+  <div><dt class="label">Next service</dt><dd>{{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'Not known yet' }}</dd></div>
+</dl>
 {% else %}
-<p>No bike or cycle assigned to you yet.</p>
+<p class="muted">No bike or cycle is assigned to you yet.</p>
 {% endfor %}
 {% endblock %}
