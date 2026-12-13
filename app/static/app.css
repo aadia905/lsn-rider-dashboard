@@ -397,6 +397,16 @@ main > .panel { margin: 0 0 var(--space-5); }
   background: var(--surface); border: 2px solid var(--steel); border-radius: var(--radius); resize: vertical; }
 .board .notes { overflow-wrap: anywhere; max-width: 40ch; }
 
+/* Wide number tables scroll sideways on phones instead of spilling off the page */
+.scroll { overflow-x: auto; }
+.scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.scroll > .board { min-width: 560px; }
+.account a { color: var(--bar-text); font-weight: 600; }
+.account a:hover, .account a[aria-current="page"] { color: var(--on-bar); }
+
+@media (max-width: 1500px) {
+  .account > span { display: none; }  /* keeps the header on one row; the Password page shows the login */
+}
 @media (max-width: 960px) {
   .board .p3 { display: none; }
 }

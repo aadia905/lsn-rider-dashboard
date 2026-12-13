@@ -89,7 +89,7 @@ def calculate(period: PayoutPeriod) -> str | None:
         return "This period is closed. Its figures can't change."
     rate = rate_for(period)
     if rate is None:
-        return "No rate card covers this period."
+        return f"No rate card covers {period.start_date:%B %Y}, so it wasn't calculated."
     rules = settings(period.market)
     for old in db.session.scalars(sa.select(Payout).where(Payout.period_id == period.id)):
         db.session.delete(old)
@@ -118,10 +118,8 @@ def calculate_from(period: PayoutPeriod) -> str | None:
         sa.select(PayoutPeriod).where(PayoutPeriod.market == period.market, PayoutPeriod.start_date >= period.start_date,
                                       PayoutPeriod.closed_at.is_(None)).order_by(PayoutPeriod.start_date)
     ).all()
-    for p in later:
-        if error := calculate(p):
-            return error
-    return None
+    errors = [error for p in later if (error := calculate(p))]  # one bad month doesn't hold up the others
+    return " ".join(errors) or None
 
 
 def import_orders(data: bytes, markets: list[str]) -> tuple[int, list[str]]:

@@ -88,3 +88,13 @@ def test_turned_down_document_is_listed_once(client):
     db.session.commit()
     page = client.get("/me/").get_data(as_text=True)
     assert "turned down: Blurry" in page and "have your Medical test yet" not in page
+
+
+def test_service_due_shows_in_things_to_do(client):
+    from app.models import Asset
+    setup(client)
+    rider = db.session.scalar(sa.select(Rider))
+    db.session.add(Asset(market="UAE", type="bike", identifier="B1", rider_id=rider.id, service_interval_days=30,
+                         last_service_date=today() - timedelta(days=35)))
+    db.session.commit()
+    assert "Your bike was due on" in client.get("/me/").get_data(as_text=True)

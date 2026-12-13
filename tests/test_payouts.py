@@ -151,3 +151,12 @@ def test_pay_pages_are_scoped_to_the_operators_markets(client):
     assert client.get(f"/operator/pay/{ksa_period.id}").status_code == 404
     assert client.post(f"/operator/pay/{ksa_period.id}/close").status_code == 404
     assert "November 2026" not in client.get("/operator/pay").get_data(as_text=True)
+
+
+def test_a_month_without_a_rate_is_reported_and_later_months_still_calculate():
+    rider = world()
+    db.session.execute(sa.update(RateCard).values(effective_from=date(2026, 12, 1)))
+    db.session.commit()
+    imported, problems = payouts.import_orders(csv("rider@example.com,2026-11-02,10", "rider@example.com,2026-12-02,10"), ["UAE"])
+    assert imported == 2 and problems == ["No rate card covers November 2026, so it wasn't calculated."]
+    assert payout_for(rider, date(2026, 11, 1)) is None and payout_for(rider, date(2026, 12, 1)).gross == Decimal("90.00")

@@ -1,4 +1,5 @@
 import uuid
+from datetime import timedelta
 
 import sqlalchemy as sa
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
@@ -64,6 +65,9 @@ def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) 
             todo.append((f"Your operator still needs your {t.name}.", None, None))
     if vehicle is None:
         todo.append(("Add your vehicle so its servicing can be tracked.", url_for("rider.vehicle"), "Add vehicle"))
+    elif vehicle.next_service_due and vehicle.next_service_due <= now + timedelta(days=7):
+        when = "was due on" if vehicle.next_service_due < now else "is due on"
+        todo.append((f"Your {vehicle.type} {when} {vehicle.next_service_due.strftime('%d %b %Y')} for a service. Take it to your operator.", None, None))
     return todo
 
 

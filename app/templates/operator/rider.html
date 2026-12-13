@@ -103,7 +103,8 @@
   <div class="panel-body"><p class="muted">No vehicle yet. The rider adds it from their own page.</p></div>
   {% endfor %}
   {% if events %}
-  <table class="board list compact">
+  <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
+<table class="board list compact">
     <thead><tr><th scope="col">Date</th><th scope="col">Work</th><th scope="col" class="p2">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
     <tbody>
     {% for e in events %}
@@ -116,13 +117,15 @@
     {% endfor %}
     </tbody>
   </table>
+</div>
   {% endif %}
 </section>
 
 <section class="panel">
   <div class="panel-head"><h2>Onboarding costs</h2><span class="label">AED {{ '%.2f' % cost_total }}</span></div>
   {% if costs %}
-  <table class="board list compact">
+  <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
+<table class="board list compact">
     <thead><tr><th scope="col">Item</th><th scope="col">Funded</th><th scope="col" class="num">Amount</th></tr></thead>
     <tbody>
     {% for c in costs %}
@@ -130,6 +133,7 @@
     {% endfor %}
     </tbody>
   </table>
+</div>
   {% else %}
   <div class="panel-body"><p class="muted">No onboarding costs recorded.</p></div>
   {% endif %}
@@ -138,7 +142,8 @@
 <section class="panel">
   <div class="panel-head"><h2>Payouts</h2><span class="label">Placeholder rate</span></div>
   {% if payouts %}
-  <table class="board list compact">
+  <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
+<table class="board list compact">
     <thead><tr><th scope="col">Month</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
     <tbody>
     {% for p in payouts %}
@@ -150,6 +155,7 @@
     {% endfor %}
     </tbody>
   </table>
+</div>
   {% else %}
   <div class="panel-body"><p class="muted">No payouts yet. Import the orders CSV on the Pay page.</p></div>
   {% endif %}

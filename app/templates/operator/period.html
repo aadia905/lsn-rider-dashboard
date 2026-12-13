@@ -22,6 +22,7 @@
   <div><dt class="label">Instalment</dt><dd>{{ 'Fixed' if rules.instalment_mode == 'fixed' else rules.instalment_percent ~ '% of gross' }} over {{ rules.instalment_months }} months</dd></div>
   <div><dt class="label">Clock starts</dt><dd>{{ 'Each rider\'s deployment' if rules.instalment_clock != 'common_date' or not rules.instalment_common_date else rules.instalment_common_date | fmt_iso_date }}</dd></div>
 </dl>
+<div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
   <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
   <tbody>
@@ -38,4 +39,5 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}
