@@ -54,6 +54,34 @@ def _to_check():
     return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.reviewed_at.is_(None))
 
 
+def _market() -> str | None:
+    """?market= narrowed to one of this operator's own markets; anything else means all of them."""
+    market = request.args.get("market")
+    return market if market in g.user.markets else None
+
+
+WINDOWS = {"expired": "Expired", "30": "0–30 days", "60": "31–60 days", "90": "61–90 days"}
+
+
+@bp.get("/expiring")
+def expiring():
+    """Every current document that has expired or runs out within 90 days, soonest first."""
+    now = today()
+    query = _current_documents().where(Document.expiry_date <= now + timedelta(days=90))
+    if market := _market():
+        query = query.where(Rider.market == market)
+    window = request.args.get("window") if request.args.get("window") in WINDOWS else None
+    bounds = {"expired": (None, -1), "30": (0, 30), "60": (31, 60), "90": (61, 90)}.get(window)
+    if bounds:
+        low, high = bounds
+        if low is not None:
+            query = query.where(Document.expiry_date >= now + timedelta(days=low))
+        query = query.where(Document.expiry_date <= now + timedelta(days=high))
+    page = db.paginate(query.order_by(Document.expiry_date, Rider.full_name),
+                       page=request.args.get("page", 1, type=int), per_page=50, max_per_page=50)
+    return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window, market=market)
+
+
 FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login"}
 
 
@@ -61,6 +89,8 @@ def _board_query():
     """Riders this operator sees, narrowed by ?q= (name) and ?show= (one of FILTERS)."""
     now = today()
     query = riders_query(g.user)
+    if market := _market():
+        query = query.where(Rider.market == market)
     if q := request.args.get("q", "").strip()[:80]:
         query = query.where(Rider.full_name.icontains(q, autoescape=True))
     current = sa.select(Document.rider_id).where(Document.state == "current")
@@ -105,7 +135,7 @@ def home():
     next_doc, missing = _board_rows(page.items)
     show = request.args.get("show") if request.args.get("show") in FILTERS else None
     return render_template("operator/home.html", page=page, next_doc=next_doc, missing=missing,
-                           filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80])
+                           filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80], market=_market())
 
 
 def _csv_cell(value) -> str:

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, counts_bar %}
+{% from "_macros.html" import status, counts_bar, market_chips %}
 {% block title %}Riders{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Riders · UAE</h1>
+    <h1>Riders · {{ market or g.user.markets | join(' + ') }}</h1>
     <p>Soonest expiry first. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
   </div>
   {{ counts_bar(counts) }}
@@ -14,15 +14,17 @@
     <label for="q" class="visually-hidden">Find a rider by name</label>
     <input id="q" name="q" type="search" value="{{ q }}" placeholder="Find a rider by name" autocomplete="off">
     {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
     <button type="submit" class="btn secondary small">Find</button>
   </form>
+  {{ market_chips('operator.home', market, {'show': show, 'q': q or None}) }}
   <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.home', q=q or None) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
+    <a href="{{ url_for('operator.home', q=q or None, market=market) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
     {% for key, label in filters.items() %}
-    <a href="{{ url_for('operator.home', show=key, q=q or None) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('operator.home', show=key, q=q or None, market=market) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None) }}">Download as spreadsheet (CSV)</a>
+  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
 </div>
 <table class="board">
   <thead>
@@ -62,9 +64,9 @@
 </table>
 {% if page.pages > 1 %}
 <nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num, show=show, q=q or None) }}">Previous</a>{% else %}<span></span>{% endif %}
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num, show=show, q=q or None, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num, show=show, q=q or None) }}">Next</a>{% else %}<span></span>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num, show=show, q=q or None, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}
