@@ -139,15 +139,19 @@
   <div class="panel-head"><h2>Payouts</h2><span class="label">Placeholder rate</span></div>
   {% if payouts %}
   <table class="board list compact">
-    <thead><tr><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Net</th></tr></thead>
+    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
     <tbody>
     {% for p in payouts %}
-      <tr><td class="num">{{ p.orders }}</td><td class="num">AED {{ '%.2f' % p.gross }}</td><td class="num">AED {{ '%.2f' % p.net }}</td></tr>
+      <tr>
+        <td><a href="{{ url_for('operator.period', period_id=p.period_id) }}">{{ p.period.start_date.strftime('%b %Y') }}</a> <span class="muted">{{ 'Final' if p.period.closed_at else 'Open' }}</span></td>
+        <td class="num">{{ p.orders }}</td><td class="num">{{ p.gross | aed }}</td>
+        <td class="num">{{ p.deductions | sum(attribute='amount') | aed }}</td><td class="num">{{ p.net | aed }}</td>
+      </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <div class="panel-body"><p class="muted">No payouts yet. The payout calculator comes in a later step.</p></div>
+  <div class="panel-body"><p class="muted">No payouts yet. Import the orders CSV on the Pay page.</p></div>
   {% endif %}
 </section>
 {% endblock %}

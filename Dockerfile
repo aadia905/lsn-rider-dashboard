@@ -13,6 +13,7 @@ RUN pip install --require-hashes -r requirements.txt
 
 COPY app ./app
 COPY migrations ./migrations
+COPY data ./data
 
 RUN useradd --system --no-create-home --uid 10001 app
 USER 10001

@@ -2,13 +2,15 @@
 
 import random
 import secrets
-from datetime import timedelta
+from datetime import date, timedelta
+from pathlib import Path
 from decimal import Decimal
 
 import click
 import sqlalchemy as sa
 from flask.cli import with_appcontext
 
+from . import payouts
 from .files import fake_pdf
 from .models import (
     Asset,
@@ -17,6 +19,7 @@ from .models import (
     MaintenanceEvent,
     OnboardingCost,
     OperatorMarket,
+    PayoutPeriod,
     RateCard,
     Rider,
     Setting,
@@ -27,6 +30,7 @@ from .models import (
 )
 
 MARKET = "UAE"
+SAMPLE_ORDERS = Path(__file__).resolve().parent.parent / "data" / "sample-orders.csv"
 FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imran", "Jomon", "Kiran",
          "Lakshan", "Manoj", "Nabin", "Omar", "Prakash", "Rashid", "Sanjay", "Tariq", "Umesh", "Vikram"]
 LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", "Dummyar", "Fixture"]
@@ -82,7 +86,7 @@ def seed_command(reset: bool) -> None:
     contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
     medical_pdf = fake_pdf("FAKE MEDICAL TEST - TEST DATA ONLY")
     db.session.add_all(types)
-    db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=now.replace(day=1), is_placeholder=True))
+    db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=date(now.year - 1, 1, 1), is_placeholder=True))
     db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
 
     add_login("operator@example.com", "operator", operator_markets=[OperatorMarket(market=MARKET)])
@@ -144,6 +148,12 @@ def seed_command(reset: bool) -> None:
         db.session.add(Asset(market=MARKET, type="bike", identifier=f"TEST-BK-P{n:02d}", service_interval_days=60, last_service_date=now))
 
     db.session.commit()
+    # Fake order counts (data/sample-orders.csv, static): the earliest month is closed so riders see a final ledger.
+    imported, problems = payouts.import_orders(SAMPLE_ORDERS.read_bytes(), [MARKET])
+    first = db.session.scalar(sa.select(PayoutPeriod).where(PayoutPeriod.market == MARKET).order_by(PayoutPeriod.start_date))
+    if first:
+        payouts.close(first)
     click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
     for role, email, password in logins:
         click.echo(f"  {role:<8} {email:<26} {password}")
+    click.echo(f"Imported {imported} fake order rows ({len(problems)} skipped).")

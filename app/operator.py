@@ -9,9 +9,10 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from .auth import issue_temp_password
 from wtforms.fields import SelectChoice
 
+from . import payouts
 from .files import accept_upload, send
-from .forms import DocumentForm, IssueLoginForm, OperatorForm, ReviewForm, RiderForm
-from .models import MARKET_TZ, OperatorMarket, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
+from .forms import DocumentForm, IssueLoginForm, OperatorForm, OrdersForm, ReviewForm, RiderForm
+from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -249,7 +250,9 @@ def rider(rider_id: uuid.UUID):
         .limit(10)
     ).all()
     costs = db.session.scalars(sa.select(OnboardingCost).where(OnboardingCost.rider_id == rider.id).order_by(OnboardingCost.funded_date)).all()
-    payouts = db.session.scalars(sa.select(Payout).where(Payout.rider_id == rider.id).limit(12)).all()
+    payouts = db.session.scalars(
+        sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id).order_by(PayoutPeriod.start_date.desc()).limit(12)
+    ).all()
     audit("rider_viewed", g.user.id, f"rider={rider.id}")  # the page shows phone numbers: keep a trail
     return render_template(
         "operator/rider.html",
@@ -427,3 +430,61 @@ def download(doc_id: uuid.UUID):
     ) or abort(404)
     audit("document_downloaded", g.user.id, f"document={doc.id}")
     return send(doc.file_data, doc.file_type, doc.file_name)
+
+
+# --- Payouts ---------------------------------------------------------------------------
+
+def _period_or_404(period_id: uuid.UUID) -> PayoutPeriod:
+    period = db.session.scalar(sa.select(PayoutPeriod).where(PayoutPeriod.id == period_id, PayoutPeriod.market.in_(g.user.markets)))
+    return period or abort(404)
+
+
+@bp.route("/pay", methods=["GET", "POST"])
+def pay():
+    """Pay periods, newest first, and the orders CSV import."""
+    form = OrdersForm()
+    result = None
+    if form.validate_on_submit():
+        imported, problems = payouts.import_orders(form.file.data.read(payouts.MAX_CSV_BYTES + 1), g.user.markets)
+        audit("orders_imported", g.user.id, f"rows={imported} problems={len(problems)}")
+        result = {"imported": imported, "problems": problems}
+    totals = (
+        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.orders), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
+        .group_by(Payout.period_id).subquery()
+    )
+    periods = db.session.execute(
+        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3], totals.c[4])
+        .outerjoin(totals, totals.c.period_id == PayoutPeriod.id)
+        .where(PayoutPeriod.market.in_(g.user.markets)).order_by(PayoutPeriod.start_date.desc())
+    ).all()
+    return render_template("operator/pay.html", form=form, result=result, periods=periods)
+
+
+@bp.get("/pay/<uuid:period_id>")
+def period(period_id: uuid.UUID):
+    period = _period_or_404(period_id)
+    rows = db.session.scalars(
+        sa.select(Payout).join(Rider).where(Payout.period_id == period.id).order_by(Rider.full_name)
+    ).all()
+    return render_template("operator/period.html", period=period, rows=rows, rate=payouts.rate_for(period), rules=payouts.settings(period.market))
+
+
+@bp.post("/pay/<uuid:period_id>/recalculate")
+def recalculate(period_id: uuid.UUID):
+    period = _period_or_404(period_id)
+    flash(payouts.calculate_from(period) or "Recalculated from the imported orders and current settings.")
+    audit("payouts_recalculated", g.user.id, f"period={period.id}")
+    return redirect(url_for("operator.period", period_id=period.id))
+
+
+@bp.route("/pay/<uuid:period_id>/close", methods=["GET", "POST"])
+def close_period(period_id: uuid.UUID):
+    period = _period_or_404(period_id)
+    if period.closed_at:
+        return redirect(url_for("operator.period", period_id=period.id))
+    if request.method == "POST":
+        payouts.close(period)
+        audit("payout_period_closed", g.user.id, f"period={period.id}")
+        flash(f"{period.start_date:%B %Y} is closed. Riders can now see their pay for it.")
+        return redirect(url_for("operator.period", period_id=period.id))
+    return render_template("operator/close_period.html", period=period)

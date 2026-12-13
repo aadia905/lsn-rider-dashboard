@@ -8,7 +8,7 @@ from . import limiter
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
 from .forms import PLATE_RE, UnlockForm, UploadForm, VehicleForm
-from .models import Asset, Document, DocumentType, Rider, db, today
+from .models import Asset, Document, DocumentType, Payout, PayoutPeriod, Rider, db, today
 from .policy import audit, riders_query, role_required
 
 bp = Blueprint("rider", __name__, url_prefix="/me")
@@ -77,10 +77,16 @@ def home():
     ).all()
     vehicle = _my_vehicle(rider)
     now = today(rider.market)
+    pay = db.session.scalars(  # closed months only: open ones can still change (open question 1)
+        sa.select(Payout).join(PayoutPeriod)
+        .where(Payout.rider_id == rider.id, PayoutPeriod.closed_at.is_not(None))
+        .order_by(PayoutPeriod.start_date.desc()).limit(6)
+    ).all()
     return render_template(
         "rider/home.html",
         rider=rider,
         documents=documents,
+        pay=pay,
         todos=_todos(rider, documents, vehicle, now),
         vehicle=vehicle,
         today=now,

@@ -50,4 +50,20 @@
 <p class="muted">You haven't added your vehicle yet.</p>
 <p><a class="btn" href="{{ url_for('rider.vehicle') }}">Add your vehicle</a></p>
 {% endif %}
+
+<h2>My pay</h2>
+{% for p in pay %}
+<section class="panel ledger">
+  <div class="panel-head"><h3>{{ p.period.start_date.strftime('%B %Y') }}</h3><span class="label">Final</span></div>
+  <dl>
+    <div><dt>Orders</dt><dd>{{ p.orders }}</dd></div>
+    <div><dt>Gross pay</dt><dd>{{ p.gross | aed }}</dd></div>
+    {% for d in p.deductions %}<div class="deduction"><dt>{{ d.name }}</dt><dd>− {{ d.amount | aed }}</dd></div>{% endfor %}
+    <div class="net"><dt>Net pay</dt><dd>{{ p.net | aed }}</dd></div>
+  </dl>
+</section>
+{% else %}
+<p class="muted">No pay to show yet. Each month appears here once your operator closes it.</p>
+{% endfor %}
+{% if pay %}<p class="muted small-print">Prototype: the per-order rate is a placeholder, not a real rate.</p>{% endif %}
 {% endblock %}

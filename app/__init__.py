@@ -74,6 +74,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.add_template_global(bucket)
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
+    app.add_template_filter(lambda v: f"AED {v:,.2f}".replace("AED -", "−AED "), "aed")
 
     @app.context_processor
     def dubai_date():

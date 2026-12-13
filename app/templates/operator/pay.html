@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Pay{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Pay</h1>
+    <p>Gross is orders × the rate card. The onboarding-cost instalment is taken off, by name, to give net. Riders see a month once you close it.</p>
+  </div>
+</div>
+{% if result %}
+<div class="panel import-result" role="status">
+  <div class="panel-head"><h2>Import</h2><span class="label">{{ result.imported }} rows in</span></div>
+  <div class="panel-body">
+    {% if result.problems %}
+    <p><strong>{{ result.problems | length }} line{{ 's' if result.problems | length != 1 }} skipped.</strong> Fix them in the file and import it again; rows already in are replaced, not doubled.</p>
+    <ul class="problems">{% for p in result.problems[:20] %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% if result.problems | length > 20 %}<p class="muted">And {{ result.problems | length - 20 }} more.</p>{% endif %}
+    {% else %}
+    <p>Every line imported. The open months it touches are recalculated.</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+<section class="panel">
+  <div class="panel-head"><h2>Import orders</h2><span class="label">CSV</span></div>
+  <div class="panel-body">
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.file) }}
+      <p class="muted">One line per rider per day, matched by the rider's login email. Re-importing a day replaces it. Closed months can't change.</p>
+      <div class="actions"><button type="submit" class="btn">Import</button></div>
+    </form>
+  </div>
+</section>
+<h2>Months</h2>
+<table class="board list compact">
+  <thead><tr><th scope="col">Month</th><th scope="col">Status</th><th scope="col" class="num">Riders</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Net</th></tr></thead>
+  <tbody>
+  {% for period, riders, orders, gross, net in periods %}
+    <tr>
+      <td><a href="{{ url_for('operator.period', period_id=period.id) }}">{{ period.start_date.strftime('%B %Y') }}</a>{% if g.user.markets | length > 1 %} <span class="muted">{{ period.market }}</span>{% endif %}</td>
+      <td>{{ 'Closed' if period.closed_at else 'Open' }}</td>
+      <td class="num">{{ riders or 0 }}</td><td class="num">{{ orders or 0 }}</td>
+      <td class="num">{{ (gross or 0) | aed }}</td><td class="num">{{ (net or 0) | aed }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">No months yet. Import an orders CSV to start one.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

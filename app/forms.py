@@ -132,6 +132,11 @@ class RiderForm(FlaskForm):
     manpower_partner = StringField("Manpower partner (optional)", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=120)])
 
 
+class OrdersForm(FlaskForm):
+    file = FileField("Orders CSV (rider_email,date,orders; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
+                     validators=[FileRequired(message="Choose the CSV file.")])
+
+
 class ReviewForm(FlaskForm):
     reason = StringField("Reason, if turning it down", filters=[lambda v: v.strip() if v else v], validators=[Length(max=200)])
     approve = SubmitField("Looks right")

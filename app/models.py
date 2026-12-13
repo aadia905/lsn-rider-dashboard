@@ -208,6 +208,8 @@ class Payout(db.Model):
     net: Mapped[Decimal] = mapped_column(Money)  # may go negative; see docs/open-questions.md
 
     deductions: Mapped[list["PayoutDeduction"]] = relationship(cascade="all, delete-orphan")
+    period: Mapped[PayoutPeriod] = relationship()
+    rider: Mapped[Rider] = relationship()
 
     __table_args__ = (
         sa.UniqueConstraint("period_id", "rider_id"),
@@ -223,6 +225,20 @@ class PayoutDeduction(db.Model):
     amount: Mapped[Decimal] = mapped_column(Money)
 
     __table_args__ = (sa.CheckConstraint("amount >= 0", name="amount_not_negative"),)
+
+
+class DailyOrders(db.Model):
+    """Order counts per rider per day, imported from the (fake) orders CSV. Re-importing a day replaces it."""
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
+    order_date: Mapped[date]
+    orders: Mapped[int]
+
+    __table_args__ = (
+        sa.UniqueConstraint("rider_id", "order_date"),
+        sa.CheckConstraint("orders >= 0", name="orders_not_negative"),
+    )
 
 
 class Setting(db.Model):

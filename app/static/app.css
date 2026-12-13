@@ -374,6 +374,22 @@ main > .panel { margin: 0 0 var(--space-5); }
 .review-list .facts { margin-bottom: var(--space-3); }
 .review-list .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
+/* Pay: the rider's ledger and the operator's import */
+.ledger { margin-bottom: var(--space-4); }
+.ledger h3 { margin: 0; font: inherit; }
+.ledger dl { margin: 0; }
+.ledger dl div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--rule); }
+.ledger dl div:first-child { border-top: 0; }
+.ledger dt { min-width: 0; overflow-wrap: anywhere; }
+.ledger dd { margin: 0; font: 700 1rem/1.4 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledger .net { border-top: 2px solid var(--rule-strong); font-weight: 700; }
+.ledger .net dd { font-size: 1.25rem; }
+.problems { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
+.rules { margin-bottom: var(--space-5); }
+.small-print { font-size: 0.875rem; }
+.page-head .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.page-head .actions form { margin: 0; }
+
 @media (max-width: 960px) {
   .board .p3 { display: none; }
 }
