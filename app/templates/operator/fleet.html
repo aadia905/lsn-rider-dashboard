@@ -3,8 +3,8 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Fleet · UAE</h1>
-    <p>Every vehicle, assigned ones first. Riders add their own vehicle and number plate.</p>
+    <h1>Fleet · {{ g.user.markets | join(' + ') }}</h1>
+    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a></p>
   </div>
   <dl class="counts" aria-label="Vehicles by type">
     <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
@@ -25,11 +25,11 @@
   <tbody>
   {% for a in assets %}
     <tr>
-      <td class="days">{{ a.identifier }}</td>
+      <td class="days"><a href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
       <td class="state">{{ a.type | capitalize }}</td>
       <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
       <td class="p2 muted">{{ a.owner | capitalize }}</td>
-      <td class="p3">{{ a.next_service_due.strftime('%d %b %Y') if a.next_service_due else 'Not known yet' }}</td>
+      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="5" class="empty">No vehicles yet. Riders add theirs from their own page.</td></tr>

@@ -3,10 +3,10 @@ from datetime import date
 
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
-from wtforms import DateField, EmailField, PasswordField, SelectField, SelectMultipleField, StringField, SubmitField
+from wtforms import DateField, DecimalField, EmailField, IntegerField, PasswordField, SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField
 from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
-from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, Regexp, ValidationError
+from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
 from .models import today
 
@@ -135,6 +135,37 @@ class RiderForm(FlaskForm):
 class OrdersForm(FlaskForm):
     file = FileField("Orders CSV (rider_email,date,orders; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
                      validators=[FileRequired(message="Choose the CSV file.")])
+
+
+def _not_future(form, field):
+    if field.data and field.data > today():
+        raise ValidationError("That date is in the future.")
+
+
+SERVICE_INTERVAL = {"validators": [Optional(), NumberRange(min=1, max=730, message="Use 1 to 730 days.")],
+                    "render_kw": {"inputmode": "numeric"}}
+OWNERS = [SelectChoice("unknown", "Not known"), SelectChoice("lsn", "LSN"), SelectChoice("partner", "Partner"), SelectChoice("rider", "Rider")]
+
+
+class AssetForm(FlaskForm):
+    rider = SelectField("Rider", default="")  # choices: the pool plus riders of the vehicle's market, set in the view
+    owner = SelectField("Owner", choices=OWNERS)
+    service_interval_days = IntegerField("Service every (days, optional)", **SERVICE_INTERVAL)
+
+
+class NewAssetForm(VehicleForm):
+    owner = SelectField("Owner", choices=OWNERS)
+    service_interval_days = IntegerField("Service every (days, optional)", **SERVICE_INTERVAL)
+    last_service_date = DateField("Last serviced (optional)", validators=[Optional(), _not_future])
+
+
+class ServiceForm(FlaskForm):
+    event_date = DateField("Date", validators=[DataRequired(message="Enter the date."), _not_future])
+    type = SelectField("What was done", choices=[SelectChoice("service", "Service"), SelectChoice("repair", "Repair"),
+                                                 SelectChoice("inspection", "Inspection"), SelectChoice("other", "Other")])
+    notes = TextAreaField("Notes (optional)", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=500)])
+    cost = DecimalField("Cost in AED (optional)", places=2, render_kw={"inputmode": "decimal"},
+                        validators=[Optional(), NumberRange(min=0, max=100000, message="Use 0 to 100,000.")])
 
 
 class ReviewForm(FlaskForm):

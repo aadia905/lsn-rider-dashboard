@@ -14,8 +14,8 @@
     <nav aria-label="Main">
       {% if g.user.role == 'operator' %}
       <a href="{{ url_for('operator.expiring') }}"{% if request.endpoint == 'operator.expiring' %} aria-current="page"{% endif %}>Expiring</a>
-      <a href="{{ url_for('operator.home') }}"{% if request.endpoint and request.endpoint.startswith('operator.') and request.endpoint not in ('operator.fleet', 'operator.cards', 'operator.team', 'operator.uploads', 'operator.expiring', 'operator.pay', 'operator.period', 'operator.close_period') %} aria-current="page"{% endif %}>Riders</a>
-      <a href="{{ url_for('operator.fleet') }}"{% if request.endpoint == 'operator.fleet' %} aria-current="page"{% endif %}>Fleet</a>
+      <a href="{{ url_for('operator.home') }}"{% if request.endpoint and request.endpoint.startswith('operator.') and request.endpoint not in ('operator.fleet', 'operator.cards', 'operator.team', 'operator.uploads', 'operator.expiring', 'operator.pay', 'operator.period', 'operator.close_period', 'operator.asset', 'operator.new_asset') %} aria-current="page"{% endif %}>Riders</a>
+      <a href="{{ url_for('operator.fleet') }}"{% if request.endpoint in ('operator.fleet', 'operator.asset', 'operator.new_asset') %} aria-current="page"{% endif %}>Fleet</a>
       <a href="{{ url_for('operator.uploads') }}"{% if request.endpoint == 'operator.uploads' %} aria-current="page"{% endif %}>To check{% if to_check %} <span class="nav-count">{{ to_check }}</span>{% endif %}</a>
       <a href="{{ url_for('operator.cards') }}"{% if request.endpoint == 'operator.cards' %} aria-current="page"{% endif %}>Emirates ID</a>
       <a href="{{ url_for('operator.pay') }}"{% if request.endpoint in ('operator.pay', 'operator.period', 'operator.close_period') %} aria-current="page"{% endif %}>Pay</a>

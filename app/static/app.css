@@ -390,6 +390,13 @@ main > .panel { margin: 0 0 var(--space-5); }
 .page-head .actions { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .page-head .actions form { margin: 0; }
 
+/* Vehicle page: two forms side by side on wide screens */
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-5); margin-top: var(--space-5); }
+.two-col > .panel { margin: 0; }
+.field textarea { width: 100%; min-height: 96px; padding: var(--space-2) var(--space-3); font: 400 1rem/1.5 var(--sans); color: var(--ink);
+  background: var(--surface); border: 2px solid var(--steel); border-radius: var(--radius); resize: vertical; }
+.board .notes { overflow-wrap: anywhere; max-width: 40ch; }
+
 @media (max-width: 960px) {
   .board .p3 { display: none; }
 }

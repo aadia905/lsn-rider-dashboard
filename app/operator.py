@@ -11,7 +11,7 @@ from wtforms.fields import SelectChoice
 
 from . import payouts
 from .files import accept_upload, send
-from .forms import DocumentForm, IssueLoginForm, OperatorForm, OrdersForm, ReviewForm, RiderForm
+from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OrdersForm, ReviewForm, RiderForm, ServiceForm
 from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
@@ -310,13 +310,10 @@ def reset_password(rider_id: uuid.UUID):
 
 @bp.get("/fleet")
 def fleet():
-    """Every vehicle in this operator's markets, with who rides it."""
-    assets = db.session.scalars(
-        sa.select(Asset)
-        .outerjoin(Rider)
-        .where(Asset.market.in_(g.user.markets))
-        .order_by(Asset.rider_id.is_(None), Asset.type, Asset.identifier)
-    ).all()
+    """Every vehicle in this operator's markets, soonest service first."""
+    assets = db.session.scalars(sa.select(Asset).outerjoin(Rider).where(Asset.market.in_(g.user.markets))).all()
+    # Soonest service first; unknown dates last.
+    assets.sort(key=lambda a: (a.next_service_due is None, a.next_service_due or date.max, a.identifier))
     by_type = {t: sum(a.type == t for a in assets) for t in ("bike", "cycle", "car")}
     return render_template("operator/fleet.html", assets=assets, by_type=by_type)
 
@@ -488,3 +485,95 @@ def close_period(period_id: uuid.UUID):
         flash(f"{period.start_date:%B %Y} is closed. Riders can now see their pay for it.")
         return redirect(url_for("operator.period", period_id=period.id))
     return render_template("operator/close_period.html", period=period)
+
+
+# --- Vehicles ----------------------------------------------------------------------------
+
+def _asset_or_404(asset_id: uuid.UUID) -> Asset:
+    asset = db.session.scalar(sa.select(Asset).where(Asset.id == asset_id, Asset.market.in_(g.user.markets)))
+    return asset or abort(404)
+
+
+def _rider_choices(market: str) -> list[SelectChoice]:
+    riders = db.session.scalars(riders_query(g.user).where(Rider.market == market).order_by(Rider.full_name)).all()
+    return [SelectChoice("", "Pool (not assigned)")] + [SelectChoice(str(r.id), r.full_name) for r in riders]
+
+
+def _assign(asset: Asset, rider_value: str, form_field) -> bool:
+    """Point the vehicle at a rider of its market, or the pool. One vehicle per rider: the rider page shows one."""
+    if not rider_value:
+        asset.rider_id = None
+        return True
+    rider = db.session.scalar(riders_query(g.user).where(Rider.id == uuid.UUID(rider_value), Rider.market == asset.market))
+    if rider is None:
+        form_field.errors.append("Choose a rider from the list.")
+        return False
+    other = db.session.scalar(sa.select(Asset).where(Asset.rider_id == rider.id, Asset.id != asset.id))
+    if other:
+        form_field.errors.append(f"{rider.full_name} already rides {other.identifier}. Move that one to the pool first.")
+        return False
+    asset.rider_id = rider.id
+    return True
+
+
+def _asset_page(asset: Asset, form: AssetForm | None = None, service_form: ServiceForm | None = None):
+    if form is None:
+        form = AssetForm(prefix="asset", data={"rider": str(asset.rider_id) if asset.rider_id else "", "owner": asset.owner,
+                                               "service_interval_days": asset.service_interval_days})
+    form.rider.choices = _rider_choices(asset.market)
+    events = db.session.scalars(
+        sa.select(MaintenanceEvent).where(MaintenanceEvent.asset_id == asset.id).order_by(MaintenanceEvent.event_date.desc())
+    ).all()
+    return render_template("operator/asset.html", asset=asset, form=form, service_form=service_form or ServiceForm(prefix="service"),
+                           events=events)
+
+
+@bp.route("/assets/<uuid:asset_id>", methods=["GET", "POST"])
+def asset(asset_id: uuid.UUID):
+    asset = _asset_or_404(asset_id)
+    if request.method == "GET":
+        return _asset_page(asset)
+    form = AssetForm(prefix="asset")
+    form.rider.choices = _rider_choices(asset.market)
+    if form.validate_on_submit() and _assign(asset, form.rider.data, form.rider):
+        asset.owner, asset.service_interval_days = form.owner.data, form.service_interval_days.data
+        db.session.commit()
+        audit("asset_updated", g.user.id, f"asset={asset.id}")
+        flash(f"{asset.identifier} saved.")
+        return redirect(url_for("operator.asset", asset_id=asset.id))
+    db.session.rollback()  # a refused change must not linger in the session
+    return _asset_page(asset, form=form)
+
+
+@bp.post("/assets/<uuid:asset_id>/service")
+def record_service(asset_id: uuid.UUID):
+    asset = _asset_or_404(asset_id)
+    form = ServiceForm(prefix="service")
+    if not form.validate_on_submit():
+        return _asset_page(asset, service_form=form)
+    db.session.add(MaintenanceEvent(asset_id=asset.id, event_date=form.event_date.data, type=form.type.data,
+                                    notes=form.notes.data or None, cost=form.cost.data))
+    if form.type.data == "service" and (asset.last_service_date is None or form.event_date.data > asset.last_service_date):
+        asset.last_service_date = form.event_date.data  # the next-service date counts from here
+    db.session.commit()
+    audit("maintenance_recorded", g.user.id, f"asset={asset.id}")
+    flash(f"{form.type.data.capitalize()} recorded for {asset.identifier}.")
+    return redirect(url_for("operator.asset", asset_id=asset.id))
+
+
+@bp.route("/assets/new", methods=["GET", "POST"])
+def new_asset():
+    form = NewAssetForm()
+    market = g.user.markets[0]  # shortcut: new vehicles go to the operator's first market; add a market choice with KSA
+    if form.validate_on_submit():
+        identifier = form.plate or f"CYCLE-{uuid.uuid4().hex[:8].upper()}"
+        if db.session.scalar(sa.select(Asset.id).where(Asset.identifier == identifier)):
+            form.plate_number.errors.append("This number plate is already registered.")
+        else:
+            asset = Asset(market=market, type=form.type.data, identifier=identifier, owner=form.owner.data,
+                          service_interval_days=form.service_interval_days.data, last_service_date=form.last_service_date.data)
+            db.session.add(asset)
+            db.session.commit()
+            audit("asset_created", g.user.id, f"asset={asset.id}")
+            return redirect(url_for("operator.asset", asset_id=asset.id))
+    return render_template("operator/asset_new.html", form=form)
