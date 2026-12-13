@@ -18,7 +18,7 @@
   <tbody>
   {% for doc in docs %}
     <tr>
-      <td class="who">{{ doc.rider.full_name }}</td>
+      <td class="who"><a href="{{ url_for('operator.rider', rider_id=doc.rider_id) }}">{{ doc.rider.full_name }}</a></td>
       <td class="state">{% if doc.card_ready_at %}<span class="status is-60">Ready to collect</span>{% else %}<span class="muted">With rider or not arrived</span>{% endif %}</td>
       <td class="action">
         <form method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">

@@ -9,7 +9,11 @@
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.type) }}
-      {{ field(form.plate, 'off') }}
+      <fieldset class="plate">
+        <legend>Number plate <span class="muted">(not needed for a cycle)</span></legend>
+        {{ field(form.plate_code) }}
+        {{ field(form.plate_number, 'off') }}
+      </fieldset>
       <div class="actions">
         <button type="submit" class="btn">Save</button>
         <a href="{{ url_for('rider.home') }}">Cancel</a>

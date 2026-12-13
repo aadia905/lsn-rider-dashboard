@@ -27,7 +27,7 @@
     <tr>
       <td class="days">{{ a.identifier }}</td>
       <td class="state">{{ a.type | capitalize }}</td>
-      <td class="who">{{ a.rider.full_name if a.rider else 'Pool (not assigned)' }}</td>
+      <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
       <td class="p2 muted">{{ a.owner | capitalize }}</td>
       <td class="p3">{{ a.next_service_due.strftime('%d %b %Y') if a.next_service_due else 'Not known yet' }}</td>
     </tr>

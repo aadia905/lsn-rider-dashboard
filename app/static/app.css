@@ -266,7 +266,8 @@ form { margin: 0; }
 }
 
 /* Pass: segmented boxes, like a boarding pass's GATE | BOARDING | SEAT */
-.segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border-top: 1px solid var(--rule); }
+.segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border-top: 1px solid var(--rule); margin: 0; }
+.panel-head + .segments { border-top: 0; }
 .segments div { padding: var(--space-4) var(--space-5); border-right: 1px solid var(--rule); }
 .segments.boxed { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); margin: 0 0 var(--space-3); }
 .segments div:last-child { border-right: 0; }
@@ -295,6 +296,25 @@ form { margin: 0; }
 .pager span { color: var(--steel); font-family: var(--mono); }
 
 .muted { color: var(--steel); }
+
+/* Plate entry: letters dropdown beside the digits */
+.plate { border: 0; padding: 0; margin: var(--space-2) 0 var(--space-4); display: grid; grid-template-columns: 7rem 1fr; gap: 0 var(--space-3); }
+.plate legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
+.plate .field { margin-bottom: 0; }
+
+/* Rider detail page */
+.crumb { margin: 0 0 var(--space-3); }
+.board .who a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+.board .who a:hover { text-decoration-color: currentColor; }
+main > .panel { margin: 0 0 var(--space-5); }
+.split { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.segments.flat div { padding: 0 var(--space-5) 0 0; border: 0; }
+.doc-list .doc-action { grid-column: 1 / -1; }
+.history summary { cursor: pointer; padding: var(--space-3) var(--space-5); font-weight: 700; border-top: 1px solid var(--rule); }
+.history .doc-list { opacity: 0.8; }
+.board.compact { border: 0; border-radius: 0; border-top: 1px solid var(--rule); }
+.board .num, .board th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board.compact td:nth-child(2) { white-space: nowrap; }
 
 /* Phones: columns drop by priority, tap targets stay large */
 @media (max-width: 960px) {
@@ -329,6 +349,12 @@ form { margin: 0; }
   .board.list tr { grid-template-columns: 1fr auto; grid-template-areas: none; }
   .board.list td { grid-area: auto; grid-column: 1; }
   .board.list .action { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  /* Small figure tables inside a panel stay real tables on phones */
+  .board.compact { display: table; }
+  .board.compact thead { position: static; width: auto; height: auto; overflow: visible; clip-path: none; display: table-header-group; }
+  .board.compact tbody { display: table-row-group; }
+  .board.compact tr { display: table-row; padding: 0; }
+  .board.compact th, .board.compact td { display: table-cell; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--rule); }
   .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
   .counts div { grid-template-columns: 1fr; row-gap: var(--space-1); }
   .counts dd { font-size: 1.625rem; }

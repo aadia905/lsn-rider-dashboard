@@ -6,7 +6,7 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from .auth import issue_temp_password
 from .forms import IssueLoginForm
-from .models import Asset, Document, DocumentType, Rider, User, db, today, utcnow
+from .models import Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -65,6 +65,37 @@ def home():
     for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)):
         next_doc.setdefault(doc.rider_id, doc)
     return render_template("operator/home.html", page=page, next_doc=next_doc)
+
+
+@bp.get("/riders/<uuid:rider_id>")
+def rider(rider_id: uuid.UUID):
+    """Everything about one rider in one place."""
+    rider = get_rider_or_404(g.user, rider_id)
+    documents = db.session.scalars(
+        sa.select(Document).where(Document.rider_id == rider.id).order_by(Document.state != "current", Document.expiry_date.desc())
+    ).all()
+    assets = db.session.scalars(sa.select(Asset).where(Asset.rider_id == rider.id).order_by(Asset.identifier)).all()
+    events = db.session.scalars(
+        sa.select(MaintenanceEvent)
+        .where(MaintenanceEvent.asset_id.in_([a.id for a in assets]))
+        .order_by(MaintenanceEvent.event_date.desc())
+        .limit(10)
+    ).all()
+    costs = db.session.scalars(sa.select(OnboardingCost).where(OnboardingCost.rider_id == rider.id).order_by(OnboardingCost.funded_date)).all()
+    payouts = db.session.scalars(sa.select(Payout).where(Payout.rider_id == rider.id).limit(12)).all()
+    audit("rider_viewed", g.user.id, f"rider={rider.id}")  # the page shows phone numbers: keep a trail
+    return render_template(
+        "operator/rider.html",
+        rider=rider,
+        current=[d for d in documents if d.state == "current"],
+        history=[d for d in documents if d.state != "current"],
+        assets=assets,
+        events=events,
+        costs=costs,
+        cost_total=sum((c.amount for c in costs), start=0),
+        payouts=payouts,
+        emirates_id=EMIRATES_ID,
+    )
 
 
 @bp.route("/riders/<uuid:rider_id>/login", methods=["GET", "POST"])
@@ -141,4 +172,6 @@ def card(doc_id: uuid.UUID):
     doc.card_ready_at = utcnow() if ready else None
     db.session.commit()
     audit("card_ready" if ready else "card_collected", g.user.id, f"document={doc.id}")
+    if request.form.get("next") == "rider":  # a fixed choice, never a URL from the form
+        return redirect(url_for("operator.rider", rider_id=doc.rider_id))
     return redirect(url_for("operator.cards"))

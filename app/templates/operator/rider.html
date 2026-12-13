@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+{% block title %}{{ rider.full_name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.home') }}">← All riders</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ rider.full_name }}</h1>
+    <p>{{ rider.status | capitalize }} · {{ rider.manpower_partner or 'No partner recorded' }} · {{ rider.market }}</p>
+  </div>
+</div>
+
+{% for doc in current if doc.card_ready_at %}
+<p class="notice" role="status">{{ doc.document_type.name }} card is with you, waiting for the rider to collect it.</p>
+{% endfor %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Profile</h2><span class="label">Rider</span></div>
+  <dl class="segments">
+    <div><dt class="label">Nationality</dt><dd>{{ rider.nationality }}</dd></div>
+    <div><dt class="label">Phone</dt><dd>{{ rider.phone or 'Not recorded' }}</dd></div>
+    <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
+    <div><dt class="label">Status</dt><dd>{{ rider.status | capitalize }}</dd></div>
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Login</h2><span class="label">Access</span></div>
+  <div class="panel-body split">
+    {% if rider.user %}
+    <dl class="segments flat">
+      <div><dt class="label">Email</dt><dd>{{ rider.user.email }}</dd></div>
+      <div><dt class="label">Last login</dt><dd>{{ rider.user.last_login.strftime('%d %b %Y') if rider.user.last_login else 'Never' }}</dd></div>
+      <div><dt class="label">Password</dt><dd>{{ 'Temporary, not changed yet' if rider.user.must_change_password else 'Set by rider' }}</dd></div>
+    </dl>
+    <a class="btn secondary small" href="{{ url_for('operator.confirm_reset', rider_id=rider.id) }}">Reset password</a>
+    {% else %}
+    <p class="muted">No login yet.</p>
+    <a class="btn small" href="{{ url_for('operator.create_login', rider_id=rider.id) }}">Create login</a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Documents</h2><span class="label">{{ current | length }} current</span></div>
+  <ul class="doc-list">
+  {% for doc in current %}
+    <li>
+      <span class="doc-name">{{ doc.document_type.name }}</span>
+      {{ status(doc.expiry_date, today) }}
+      <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
+      <span class="doc-date">No. ••••{{ doc.document_number[-4:] }} · Issued {{ doc.issue_date.strftime('%d %b %Y') }} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+      {% if doc.document_type.name == emirates_id %}
+      <form class="doc-action" method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="rider">
+        <input type="hidden" name="ready" value="{{ '0' if doc.card_ready_at else '1' }}">
+        <button type="submit" class="btn {{ 'quiet' if doc.card_ready_at else 'secondary' }} small">{{ 'Mark handed over' if doc.card_ready_at else 'Card received' }}</button>
+      </form>
+      {% endif %}
+    </li>
+  {% else %}
+    <li><span class="empty">No documents recorded yet.</span></li>
+  {% endfor %}
+  </ul>
+  {% if history %}
+  <details class="history">
+    <summary>Older documents ({{ history | length }})</summary>
+    <ul class="doc-list">
+    {% for doc in history %}
+      <li>
+        <span class="doc-name">{{ doc.document_type.name }}</span>
+        <span class="label">{{ doc.state | capitalize }}</span>
+        <span class="doc-date">Expired {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+      </li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Vehicle</h2><span class="label">Fleet</span></div>
+  {% for a in assets %}
+  <dl class="segments">
+    <div><dt class="label">Plate</dt><dd>{{ a.identifier }}</dd></div>
+    <div><dt class="label">Type</dt><dd>{{ a.type | capitalize }}</dd></div>
+    <div><dt class="label">Owner</dt><dd>{{ a.owner | capitalize }}</dd></div>
+    <div><dt class="label">Next service</dt><dd>{{ a.next_service_due.strftime('%d %b %Y') if a.next_service_due else 'Not known yet' }}</dd></div>
+  </dl>
+  {% else %}
+  <div class="panel-body"><p class="muted">No vehicle yet. The rider adds it from their own page.</p></div>
+  {% endfor %}
+  {% if events %}
+  <table class="board list compact">
+    <thead><tr><th scope="col">Date</th><th scope="col">Work</th><th scope="col" class="p2">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr>
+        <td>{{ e.event_date.strftime('%d %b %Y') }}</td>
+        <td>{{ e.type | capitalize }}</td>
+        <td class="p2 muted">{{ e.notes or '—' }}</td>
+        <td class="num">{{ 'AED %.2f' % e.cost if e.cost is not none else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Onboarding costs</h2><span class="label">AED {{ '%.2f' % cost_total }}</span></div>
+  {% if costs %}
+  <table class="board list compact">
+    <thead><tr><th scope="col">Item</th><th scope="col">Funded</th><th scope="col" class="num">Amount</th></tr></thead>
+    <tbody>
+    {% for c in costs %}
+      <tr><td>{{ c.item }}</td><td>{{ c.funded_date.strftime('%d %b %Y') }}</td><td class="num">AED {{ '%.2f' % c.amount }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="panel-body"><p class="muted">No onboarding costs recorded.</p></div>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Payouts</h2><span class="label">Placeholder rate</span></div>
+  {% if payouts %}
+  <table class="board list compact">
+    <thead><tr><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Net</th></tr></thead>
+    <tbody>
+    {% for p in payouts %}
+      <tr><td class="num">{{ p.orders }}</td><td class="num">AED {{ '%.2f' % p.gross }}</td><td class="num">AED {{ '%.2f' % p.net }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="panel-body"><p class="muted">No payouts yet. The payout calculator comes in a later step.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
