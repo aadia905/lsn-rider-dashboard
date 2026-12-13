@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Emirates ID{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Emirates ID cards</h1>
+    <p>When a card reaches you, mark it received: the rider's page tells them it is ready to collect.</p>
+  </div>
+</div>
+<table class="board list">
+  <thead>
+    <tr>
+      <th scope="col">Rider</th>
+      <th scope="col">Card</th>
+      <th scope="col" class="action">Action</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for doc in docs %}
+    <tr>
+      <td class="who">{{ doc.rider.full_name }}</td>
+      <td class="state">{% if doc.card_ready_at %}<span class="status is-60">Ready to collect</span>{% else %}<span class="muted">With rider or not arrived</span>{% endif %}</td>
+      <td class="action">
+        <form method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% if doc.card_ready_at %}
+          <input type="hidden" name="ready" value="0">
+          <button type="submit" class="btn quiet small" aria-label="Mark handed over to {{ doc.rider.full_name }}">Mark handed over</button>
+          {% else %}
+          <input type="hidden" name="ready" value="1">
+          <button type="submit" class="btn secondary small" aria-label="Mark card received for {{ doc.rider.full_name }}">Card received</button>
+          {% endif %}
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="empty">No Emirates ID records yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

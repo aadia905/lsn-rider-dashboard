@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Fleet{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Fleet · UAE</h1>
+    <p>Every vehicle, assigned ones first. Riders add their own vehicle and number plate.</p>
+  </div>
+  <dl class="counts" aria-label="Vehicles by type">
+    <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
+    <div><dt>Cycles</dt><dd>{{ by_type['cycle'] }}</dd></div>
+    <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
+  </dl>
+</div>
+<table class="board list">
+  <thead>
+    <tr>
+      <th scope="col">Plate</th>
+      <th scope="col">Type</th>
+      <th scope="col">Rider</th>
+      <th scope="col" class="p2">Owner</th>
+      <th scope="col" class="p3">Next service</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for a in assets %}
+    <tr>
+      <td class="days">{{ a.identifier }}</td>
+      <td class="state">{{ a.type | capitalize }}</td>
+      <td class="who">{{ a.rider.full_name if a.rider else 'Pool (not assigned)' }}</td>
+      <td class="p2 muted">{{ a.owner | capitalize }}</td>
+      <td class="p3">{{ a.next_service_due.strftime('%d %b %Y') if a.next_service_due else 'Not known yet' }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">No vehicles yet. Riders add theirs from their own page.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

@@ -6,7 +6,7 @@ from flask import Blueprint, abort, g, redirect, render_template, request, url_f
 
 from .auth import issue_temp_password
 from .forms import IssueLoginForm
-from .models import Document, Rider, User, db, today
+from .models import Asset, Document, DocumentType, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -104,3 +104,41 @@ def reset_password(rider_id: uuid.UUID):
     db.session.commit()
     audit("temp_password_issued", g.user.id, f"user={rider.user.id}")
     return render_template("operator/temp_password.html", rider=rider, email=rider.user.email, temp=temp)
+
+
+@bp.get("/fleet")
+def fleet():
+    """Every vehicle in this operator's markets, with who rides it."""
+    assets = db.session.scalars(
+        sa.select(Asset)
+        .outerjoin(Rider)
+        .where(Asset.market.in_(g.user.markets))
+        .order_by(Asset.rider_id.is_(None), Asset.type, Asset.identifier)
+    ).all()
+    by_type = {t: sum(a.type == t for a in assets) for t in ("bike", "cycle", "car")}
+    return render_template("operator/fleet.html", assets=assets, by_type=by_type)
+
+
+EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
+
+
+@bp.get("/emirates-id")
+def cards():
+    """Current Emirates IDs; the operator marks when the physical card arrives and is handed over."""
+    docs = db.session.scalars(
+        _current_documents()
+        .join(DocumentType)
+        .where(DocumentType.name == EMIRATES_ID)
+        .order_by(Document.card_ready_at.is_(None), Rider.full_name)
+    ).all()
+    return render_template("operator/cards.html", docs=docs)
+
+
+@bp.post("/documents/<uuid:doc_id>/card")
+def card(doc_id: uuid.UUID):
+    doc = db.session.scalar(_current_documents().where(Document.id == doc_id)) or abort(404)
+    ready = request.form.get("ready") == "1"
+    doc.card_ready_at = utcnow() if ready else None
+    db.session.commit()
+    audit("card_ready" if ready else "card_collected", g.user.id, f"document={doc.id}")
+    return redirect(url_for("operator.cards"))

@@ -211,7 +211,7 @@ A near-monochrome gate-board palette (ink, slate, steel, white) with exactly two
 - One centred column, max 1240px, padded 32px (24px vertical, 16px horizontal under 720px). The header bar's horizontal padding is computed to line up with that column.
 - Spacing comes only from the 4/8/12/16/24/32/48px scale (`space-1` to `space-7`).
 - Page head: title and subtitle left, count bar right on the same baseline, wrapping when narrow, closed by a 2px ink rule.
-- The board is a full-width table. Columns drop by priority: at 960px and below, PARTNER (`p3`) hides; at 720px and below, EXPIRES and DOCUMENT (`p2`) hide and every row becomes a stacked card (a 4.5rem DAYS column on the left, rider and status on the right, the row action aligned right on the status line). The document name moves under the rider's name on phones. Column headers stay in the accessibility tree, visually hidden.
+- The board is a full-width table. Columns drop by priority: at 960px and below, PARTNER (`p3`) hides; at 720px and below, EXPIRES and DOCUMENT (`p2`) hide and every row becomes a stacked card (a 4.5rem DAYS column on the left, rider and status on the right, the row action aligned right on the status line). The document name moves under the rider's name on phones. Column headers stay in the accessibility tree, visually hidden. List boards (`.board.list`: fleet, Emirates ID cards) have no DAYS column: on phones their cells stack on the left and the row action sits on the right.
 - Form, confirm and result pages use a narrow 440px panel centred 32px below the header.
 - Boarding-pass segments auto-fit at a 140px minimum and stack to one column under 720px.
 - Tap targets: buttons 44px tall (small 36px), inputs 48px.

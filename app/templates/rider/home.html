@@ -5,13 +5,16 @@
 <div class="page-head">
   <div>
     <h1>{{ rider.full_name }}</h1>
-    <p>Your documents and bike. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
+    <p>Your documents and vehicle. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
   </div>
 </div>
 
 {% if documents | selectattr('expiry_date', 'lt', today) | list %}
 <p class="notice" role="status">An expired document needs renewing. Talk to your operator.</p>
 {% endif %}
+{% for doc in ready_cards %}
+<p class="notice" role="status">Your {{ doc.document_type.name }} is now available. Collect it from your operator.</p>
+{% endfor %}
 <section class="panel">
 <div class="panel-head"><h2>My documents</h2><span class="label">{{ rider.market }} · {{ today.strftime('%d %b %Y') }}</span></div>
 <ul class="doc-list">
@@ -28,14 +31,16 @@
 </ul>
 </section>
 
-<h2>My bike or cycle</h2>
-{% for asset in assets %}
+<h2>My vehicle</h2>
+{% if vehicle %}
 <dl class="segments boxed">
-  <div><dt class="label">Type</dt><dd>{{ asset.type | capitalize }}</dd></div>
-  <div><dt class="label">Number</dt><dd>{{ asset.identifier }}</dd></div>
-  <div><dt class="label">Next service</dt><dd>{{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'Not known yet' }}</dd></div>
+  <div><dt class="label">Type</dt><dd>{{ vehicle.type | capitalize }}</dd></div>
+  <div><dt class="label">Number plate</dt><dd>{{ vehicle.identifier }}</dd></div>
+  <div><dt class="label">Next service</dt><dd>{{ vehicle.next_service_due.strftime('%d %b %Y') if vehicle.next_service_due else 'Not known yet' }}</dd></div>
 </dl>
+<p><a href="{{ url_for('rider.vehicle') }}">Change vehicle details</a></p>
 {% else %}
-<p class="muted">No bike or cycle is assigned to you yet.</p>
-{% endfor %}
+<p class="muted">You haven't added your vehicle yet.</p>
+<p><a class="btn" href="{{ url_for('rider.vehicle') }}">Add your vehicle</a></p>
+{% endif %}
 {% endblock %}

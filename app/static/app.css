@@ -228,7 +228,7 @@ main { max-width: 1240px; margin: 0 auto; padding: var(--space-6); }
 form { margin: 0; }
 .field { margin-top: var(--space-4); }
 .field label { display: block; font-weight: 600; margin-bottom: var(--space-1); }
-.field input {
+.field input, .field select {
   width: 100%;
   min-height: 48px;
   padding: 0 var(--space-3);
@@ -325,6 +325,10 @@ form { margin: 0; }
   .board .on-phone { display: inline; }
   .board .days small { font-size: 0.875rem; }
   .board .empty { grid-column: 1 / -1; }
+  /* List boards (fleet, cards) have no day column: cells stack left, the action sits right */
+  .board.list tr { grid-template-columns: 1fr auto; grid-template-areas: none; }
+  .board.list td { grid-area: auto; grid-column: 1; }
+  .board.list .action { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
   .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
   .counts div { grid-template-columns: 1fr; row-gap: var(--space-1); }
   .counts dd { font-size: 1.625rem; }

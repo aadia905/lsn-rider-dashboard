@@ -19,3 +19,5 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 13 | What does LSN deploy on, and which database does it standardise on? | Host-agnostic 12-factor app; Postgres. |
 | 14 | Real rate card and term sheet | Placeholder rate AED 9.00/order, labelled in the UI. |
 | 15 | Should inactive riders still be able to log in? | They can; no rule yet. |
+| 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle per rider; riders enter type and plate themselves; no operator check yet. |
+| 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", the rider sees "now available", operator marks "handed over". |

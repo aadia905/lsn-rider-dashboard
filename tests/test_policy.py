@@ -1,5 +1,6 @@
 """Authorization: wrong role, wrong market and wrong rider all fail."""
 
+import re
 import uuid
 
 import pytest
@@ -14,7 +15,7 @@ def routes(app, prefix=""):
     for rule in app.url_map.iter_rules():
         if rule.endpoint in PUBLIC_ENDPOINTS or not rule.endpoint.startswith(prefix):
             continue
-        url = rule.rule.replace("<uuid:rider_id>", str(uuid.uuid4()))
+        url = re.sub(r"<uuid:\w+>", str(uuid.uuid4()), rule.rule)
         method = "GET" if "GET" in rule.methods else "POST"
         yield rule.endpoint, method, url
 

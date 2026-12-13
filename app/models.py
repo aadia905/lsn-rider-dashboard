@@ -83,6 +83,7 @@ class Document(db.Model):
     expiry_date: Mapped[date] = mapped_column(index=True)
     # Expiry status is derived from expiry_date; state only records a manual change.
     state: Mapped[str] = mapped_column(choice("state", "current", "superseded", "revoked"), default="current")
+    card_ready_at: Mapped[datetime | None]  # operator holds the physical card for the rider to collect
 
     rider: Mapped[Rider] = relationship(back_populates="documents")
     document_type: Mapped[DocumentType] = relationship()
@@ -109,11 +110,11 @@ class Document(db.Model):
 class Asset(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
     market: Mapped[str] = mapped_column(sa.String(8), index=True)
-    type: Mapped[str] = mapped_column(choice("asset_type", "bike", "cycle"))
+    type: Mapped[str] = mapped_column(choice("asset_type", "bike", "cycle", "car"))
     identifier: Mapped[str] = mapped_column(sa.String(40), unique=True)
     owner: Mapped[str] = mapped_column(choice("owner", "lsn", "partner", "rider", "unknown"), default="unknown")
     rider_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rider.id"), index=True)
-    service_interval_days: Mapped[int]
+    service_interval_days: Mapped[int | None]  # None: not known yet (rider-added vehicles)
     last_service_date: Mapped[date | None]
 
     rider: Mapped[Rider | None] = relationship()
@@ -122,7 +123,7 @@ class Asset(db.Model):
 
     @property
     def next_service_due(self) -> date | None:
-        if self.last_service_date is None:
+        if self.last_service_date is None or self.service_interval_days is None:
             return None
         return self.last_service_date + timedelta(days=self.service_interval_days)
 

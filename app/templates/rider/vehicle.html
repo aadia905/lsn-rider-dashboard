@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}My vehicle{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>{{ 'Add vehicle' if is_new else 'Change vehicle' }}</span><span class="label">UAE</span></div>
+  <div class="panel-body">
+    <h1>My vehicle</h1>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.type) }}
+      {{ field(form.plate, 'off') }}
+      <div class="actions">
+        <button type="submit" class="btn">Save</button>
+        <a href="{{ url_for('rider.home') }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
