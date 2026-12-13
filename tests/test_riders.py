@@ -1,0 +1,67 @@
+"""Operators add and edit riders, and record documents with or without a scan."""
+
+import sqlalchemy as sa
+
+from app.models import Document, DocumentType, Rider, db
+
+from .conftest import login, make_rider, make_user
+
+NEW = {"full_name": "New Test Rider", "market": "UAE", "nationality": "Testland", "phone": "+971 50 000 1234",
+       "date_of_birth": "1995-04-03", "deployment_date": "2026-11-01", "status": "onboarding", "manpower_partner": "Partner Z (fake)"}
+
+
+def operator(client):
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+
+
+def test_operator_adds_a_rider_with_encrypted_phone_and_birthday(client):
+    operator(client)
+    response = client.post("/operator/riders/new", data=NEW)
+    rider = db.session.scalar(sa.select(Rider))
+    assert response.headers["Location"].endswith(f"/operator/riders/{rider.id}")
+    assert (rider.full_name, rider.phone, rider.date_of_birth, rider.status) == ("New Test Rider", "+971 50 000 1234", "1995-04-03", "onboarding")
+    raw = db.session.execute(sa.text("select phone, date_of_birth from rider")).one()
+    assert "1234" not in raw[0] and "1995" not in raw[1]
+
+
+def test_bad_input_and_foreign_markets_are_refused(client):
+    operator(client)
+    for change in ({"phone": "call me"}, {"full_name": ""}, {"market": "KSA"}, {"date_of_birth": "2020-01-01"}, {"status": "boss"}):
+        assert client.post("/operator/riders/new", data=NEW | change).status_code == 200, change
+    assert db.session.scalar(sa.select(sa.func.count(Rider.id))) == 0
+
+
+def test_edit_changes_only_form_fields_and_stays_in_market(client):
+    rider, ksa = make_rider("Old Name"), make_rider("Ksa Rider", market="KSA")
+    operator(client)
+    page = client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)
+    assert 'value="Old Name"' in page and '="None"' not in page  # no stray attributes from empty values
+    client.post(f"/operator/riders/{rider.id}/edit", data=NEW | {"full_name": "Fixed Name", "phone": "", "id": "x"})
+    db.session.refresh(rider)
+    assert rider.full_name == "Fixed Name" and rider.phone is None
+    assert client.get(f"/operator/riders/{ksa.id}/edit").status_code == 404
+
+
+def test_operator_records_a_document_without_a_scan(client):
+    visa = DocumentType(market="UAE", name="Visa")
+    db.session.add(visa)
+    rider = make_rider()
+    operator(client)
+    response = client.post(f"/operator/riders/{rider.id}/upload", content_type="multipart/form-data", data={
+        "document_type": str(visa.id), "document_number": "TEST-VISA-9", "issue_date": "2026-01-01", "expiry_date": "2028-01-01"})
+    assert response.status_code == 302
+    doc = db.session.scalar(sa.select(Document))
+    assert doc.document_number == "TEST-VISA-9" and doc.file_type is None and doc.file_uploaded_at is None
+    assert "Nothing to check" in client.get("/operator/uploads").get_data(as_text=True)
+
+
+def test_riders_still_must_attach_a_file(client):
+    medical = DocumentType(market="UAE", name="Medical test", rider_uploads=True)
+    db.session.add(medical)
+    make_user("rider@example.com", rider=make_rider())
+    login(client, "rider@example.com")
+    page = client.post("/me/upload", content_type="multipart/form-data", data={
+        "document_type": str(medical.id), "document_number": "TEST-M", "issue_date": "2026-12-01", "expiry_date": "2027-12-01"})
+    assert "Choose a file." in page.get_data(as_text=True)
+    assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 0

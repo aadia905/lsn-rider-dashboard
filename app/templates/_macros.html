@@ -1,7 +1,9 @@
 {% macro field(f, autocomplete=None) %}
 <div class="field">
   {{ f.label }}
-  {{ f(autocomplete=autocomplete, aria_invalid='true' if f.errors else None, aria_describedby=(f.id ~ '-error') if f.errors else None) }}
+  {%- set extra = {} %}{% if autocomplete %}{% set _ = extra.update(autocomplete=autocomplete) %}{% endif %}
+  {%- if f.errors %}{% set _ = extra.update(aria_invalid='true', aria_describedby=f.id ~ '-error') %}{% endif %}
+  {{ f(**extra) }}
   {% for e in f.errors %}<p class="error" id="{{ f.id }}-error">{{ e }}</p>{% endfor %}
 </div>
 {% endmacro %}

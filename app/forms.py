@@ -109,6 +109,29 @@ class UploadForm(FlaskForm):
             raise ValidationError("Check the year.")
 
 
+class DocumentForm(UploadForm):
+    """An operator may record a document's details without a scan."""
+    file = FileField("File (optional: PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT})
+
+
+def _check_birth_year(form, field):
+    if field.data and not (1940 <= field.data.year <= today().year - 16):
+        raise ValidationError("Check the year.")
+
+
+class RiderForm(FlaskForm):
+    full_name = StringField("Full name", filters=[lambda v: v.strip() if v else v], validators=[DataRequired(message="Enter the rider's name."), Length(max=120)])
+    market = SelectField("Market")
+    nationality = StringField("Nationality", filters=[lambda v: v.strip() if v else v], validators=[DataRequired(message="Enter the nationality."), Length(max=60)])
+    phone = StringField("Phone (optional)", filters=[lambda v: v.strip() if v else v], render_kw={"inputmode": "tel", "autocomplete": "off"},
+                        validators=[Optional(), Regexp(r"^\+?[0-9 ]{7,20}$", message="Use digits, spaces and an optional + at the start.")])
+    date_of_birth = DateField("Date of birth (optional, unlocks the contract PDF)", validators=[Optional(), _check_birth_year])
+    deployment_date = DateField("Deployed on (optional)", validators=[Optional()])
+    status = SelectField("Status", choices=[SelectChoice("onboarding", "Onboarding"), SelectChoice("active", "Active"),
+                                            SelectChoice("inactive", "Inactive")])
+    manpower_partner = StringField("Manpower partner (optional)", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=120)])
+
+
 class ReviewForm(FlaskForm):
     reason = StringField("Reason, if turning it down", filters=[lambda v: v.strip() if v else v], validators=[Length(max=200)])
     approve = SubmitField("Looks right")
@@ -121,11 +144,3 @@ class ReviewForm(FlaskForm):
 
 class UnlockForm(FlaskForm):
     password = PasswordField("Your account password", validators=[DataRequired(), Length(max=128)])
-
-
-class BirthDateForm(FlaskForm):
-    date_of_birth = DateField("Date of birth", validators=[DataRequired(message="Enter the date of birth.")])
-
-    def validate_date_of_birth(self, field):
-        if field.data and not (1940 <= field.data.year <= date.today().year - 16):
-            raise ValidationError("Check the year.")

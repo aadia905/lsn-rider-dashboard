@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{{ 'Edit ' ~ rider.full_name if rider else 'Add rider' }}{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span><span class="label">Rider</span></div>
+  <div class="panel-body">
+    <h1 dir="auto">{{ rider.full_name if rider else 'New rider' }}</h1>
+    <p>Phone and date of birth are stored encrypted. {% if not rider %}Add their documents and a login from the rider's page next.{% endif %}</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.full_name, 'off') }}
+      {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
+      {{ field(form.nationality, 'off') }}
+      {{ field(form.phone) }}
+      <div class="pair">
+        {{ field(form.date_of_birth) }}
+        {{ field(form.deployment_date) }}
+      </div>
+      {{ field(form.status) }}
+      {{ field(form.manpower_partner, 'off') }}
+      <div class="actions">
+        <button type="submit" class="btn">{{ 'Save changes' if rider else 'Add rider' }}</button>
+        <a href="{{ url_for('operator.rider', rider_id=rider.id) if rider else url_for('operator.home') }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

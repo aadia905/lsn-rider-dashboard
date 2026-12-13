@@ -10,7 +10,7 @@ from .auth import issue_temp_password
 from wtforms.fields import SelectChoice
 
 from .files import accept_upload, send
-from .forms import BirthDateForm, IssueLoginForm, OperatorForm, ReviewForm, UploadForm
+from .forms import DocumentForm, IssueLoginForm, OperatorForm, ReviewForm, RiderForm
 from .models import MARKET_TZ, OperatorMarket, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
@@ -194,6 +194,46 @@ def review(doc_id: uuid.UUID):
     return redirect(url_for("operator.uploads"))
 
 
+def _save_rider(form: RiderForm, rider: Rider) -> None:
+    # Only these fields come from the form: no mass assignment.
+    rider.full_name, rider.market, rider.nationality = form.full_name.data, form.market.data, form.nationality.data
+    rider.phone = form.phone.data or None
+    rider.date_of_birth = form.date_of_birth.data.isoformat() if form.date_of_birth.data else None
+    rider.deployment_date, rider.status = form.deployment_date.data, form.status.data
+    rider.manpower_partner = form.manpower_partner.data or None
+
+
+def _rider_form(**prefill) -> RiderForm:
+    form = RiderForm(**prefill)
+    form.market.choices = [SelectChoice(m, m) for m in g.user.markets]  # never a market outside the operator's own
+    return form
+
+
+@bp.route("/riders/new", methods=["GET", "POST"])
+def new_rider():
+    form = _rider_form()
+    if form.validate_on_submit():
+        rider = Rider()
+        _save_rider(form, rider)
+        db.session.add(rider)
+        db.session.commit()
+        audit("rider_created", g.user.id, f"rider={rider.id}")
+        return redirect(url_for("operator.rider", rider_id=rider.id))
+    return render_template("operator/rider_form.html", form=form, rider=None)
+
+
+@bp.route("/riders/<uuid:rider_id>/edit", methods=["GET", "POST"])
+def edit_rider(rider_id: uuid.UUID):
+    rider = get_rider_or_404(g.user, rider_id)
+    form = _rider_form(obj=rider, date_of_birth=date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None)
+    if form.validate_on_submit():
+        _save_rider(form, rider)
+        db.session.commit()
+        audit("rider_updated", g.user.id, f"rider={rider.id}")
+        return redirect(url_for("operator.rider", rider_id=rider.id))
+    return render_template("operator/rider_form.html", form=form, rider=rider)
+
+
 @bp.get("/riders/<uuid:rider_id>")
 def rider(rider_id: uuid.UUID):
     """Everything about one rider in one place."""
@@ -223,7 +263,6 @@ def rider(rider_id: uuid.UUID):
         payouts=payouts,
         missing=rider.missing_types(),
         emirates_id=EMIRATES_ID,
-        birth_form=BirthDateForm(date_of_birth=date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None),
     )
 
 
@@ -364,19 +403,19 @@ def set_operator_active(user_id: uuid.UUID):
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
     allowed = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == rider.market).order_by(DocumentType.name)).all()
-    form = UploadForm()
+    form = DocumentForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
     if request.method == "GET":
         form.document_type.data = request.args.get("type")  # preselect from a "missing" link; unknown ids select nothing
     if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
-        doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own upload needs no second check
+        doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own entry needs no second check
         db.session.commit()
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
-    return render_template("upload.html", form=form, heading=f"Upload for {rider.full_name}",
+    return render_template("upload.html", form=form, heading=f"Add a document for {rider.full_name}",
                            back=url_for("operator.rider", rider_id=rider.id),
-                           intro="The upload becomes the rider's current document; the previous one is kept as history. "
-                                 "Contracts must be PDFs: riders download them locked with their date of birth.")
+                           intro="This becomes the rider's current document; the previous one is kept as history. "
+                                 "The scan is optional. Contracts must be PDFs: riders download them locked with their date of birth.")
 
 
 @bp.get("/documents/<uuid:doc_id>/file")
@@ -388,14 +427,3 @@ def download(doc_id: uuid.UUID):
     ) or abort(404)
     audit("document_downloaded", g.user.id, f"document={doc.id}")
     return send(doc.file_data, doc.file_type, doc.file_name)
-
-
-@bp.post("/riders/<uuid:rider_id>/birth-date")
-def set_birth_date(rider_id: uuid.UUID):
-    rider = get_rider_or_404(g.user, rider_id)
-    form = BirthDateForm()
-    if form.validate_on_submit():
-        rider.date_of_birth = form.date_of_birth.data.isoformat()
-        db.session.commit()
-        audit("birth_date_set", g.user.id, f"rider={rider.id}")
-    return redirect(url_for("operator.rider", rider_id=rider.id))

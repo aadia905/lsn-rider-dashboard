@@ -23,11 +23,7 @@
     <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
     <div><dt class="label">Status</dt><dd>{{ rider.status | capitalize }}</dd></div>
   </dl>
-  <form class="panel-body inline-form" method="post" action="{{ url_for('operator.set_birth_date', rider_id=rider.id) }}" novalidate>
-    {{ birth_form.hidden_tag() }}
-    <div class="field">{{ birth_form.date_of_birth.label }}{{ birth_form.date_of_birth() }}</div>
-    <button type="submit" class="btn secondary small">{{ 'Change' if rider.date_of_birth else 'Save' }} date of birth</button>
-  </form>
+  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit details</a></div>
 </section>
 
 <section class="panel">
@@ -76,7 +72,7 @@
     <li><span class="empty">No documents recorded yet.</span></li>
   {% endfor %}
   </ul>
-  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.upload', rider_id=rider.id) }}">Upload a document</a></div>
+  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.upload', rider_id=rider.id) }}">Add a document</a></div>
   {% if history %}
   <details class="history">
     <summary>Older documents ({{ history | length }})</summary>

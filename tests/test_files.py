@@ -148,7 +148,8 @@ def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app
     doc = current(rider, contract)
     assert client.get(f"/operator/documents/{doc.id}/file").data == PDF
 
-    client.post(f"/operator/riders/{rider.id}/birth-date", data={"date_of_birth": "1990-02-01"})
+    client.post(f"/operator/riders/{rider.id}/edit", data={"full_name": "Uae Rider", "market": "UAE", "nationality": "Testland",
+                                                            "status": "active", "date_of_birth": "1990-02-01"})
     db.session.refresh(rider)
     assert rider.date_of_birth == "1990-02-01"
     raw = db.session.execute(sa.text("select date_of_birth from rider where id = :id"), {"id": rider.id.hex}).scalar()
@@ -156,4 +157,5 @@ def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app
 
     assert client.post(f"/operator/riders/{ksa.id}/upload", data=form(contract.id),
                        content_type="multipart/form-data").status_code == 404
-    assert client.post(f"/operator/riders/{ksa.id}/birth-date", data={"date_of_birth": "1990-02-01"}).status_code == 404
+    assert client.post(f"/operator/riders/{ksa.id}/edit", data={"full_name": "X", "market": "UAE", "nationality": "X",
+                                                                 "status": "active"}).status_code == 404

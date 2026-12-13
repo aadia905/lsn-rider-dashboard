@@ -10,6 +10,7 @@
   {{ counts_bar(counts) }}
 </div>
 <div class="board-tools">
+  <a class="btn small" href="{{ url_for('operator.new_rider') }}">Add rider</a>
   <form class="search" method="get" action="{{ url_for('operator.home') }}" role="search">
     <label for="q" class="visually-hidden">Find a rider by name</label>
     <input id="q" name="q" type="search" value="{{ q }}" placeholder="Find a rider by name" autocomplete="off">
