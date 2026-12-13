@@ -26,7 +26,8 @@ CSP = {
 def create_app(test_config: dict | None = None) -> Flask:
     from . import auth, operator, rider
     from .crypto import load_key
-    from .models import db
+    from .expiry import bucket, days_left_text
+    from .models import db, today
     from .policy import enforce_login
     from .seed import seed_command
 
@@ -68,6 +69,12 @@ def create_app(test_config: dict | None = None) -> Flask:
     for blueprint in (auth.bp, operator.bp, rider.bp):
         app.register_blueprint(blueprint)
     app.cli.add_command(seed_command)
+    app.add_template_global(bucket)
+    app.add_template_global(days_left_text)
+
+    @app.context_processor
+    def dubai_date():
+        return {"dubai_today": today()}
 
     @app.get("/health")
     @limiter.exempt

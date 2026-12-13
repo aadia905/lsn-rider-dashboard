@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "dev", "runtimeExecutable": "C:/Program Files/Git/bin/bash.exe", "runtimeArgs": ["scripts/dev-server.sh"], "port": 5050, "url": "http://localhost:5050" }
+  ]
+}

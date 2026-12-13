@@ -21,3 +21,4 @@ __pycache__/
 .impeccable/config.local.json
 .impeccable/hook.*.json
 *.db
+dev-logins.txt

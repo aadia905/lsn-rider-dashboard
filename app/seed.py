@@ -31,8 +31,10 @@ LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", 
 NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
 PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
 DOCUMENT_TYPES = ["Visa", "Medical test", "Emirates ID", "Driving licence", "Employment contract"]
-# Where each document's expiry lands, in days from today: spread across every urgency bucket.
-EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 120, 200, 300, 400]
+# Where each document's expiry lands, in days from today, and how often: most papers are
+# fine, a few need attention, so the demo looks like a real roster rather than a fire.
+EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 150, 240, 330, 420, 510]
+EXPIRY_WEIGHTS = [2, 3, 3, 3, 4, 4, 4, 4, 4, 15, 15, 15, 12, 12]
 SETTINGS = {
     "payout_period": "calendar_month",  # placeholder: unconfirmed, see docs/open-questions.md
     "instalment_clock": "deployment_date",  # or "common_date"
@@ -74,9 +76,10 @@ def seed_command(reset: bool) -> None:
 
     add_login("operator@example.com", "operator", operator_markets=[OperatorMarket(market=MARKET)])
 
-    for n in range(1, RIDERS + 1):
+    names = rng.sample([f"{first} {last}" for first in FIRST for last in LAST], RIDERS)
+    for n, name in enumerate(names, start=1):
         rider = Rider(
-            full_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}",
+            full_name=name,
             market=MARKET,
             nationality=rng.choice(NATIONALITIES),
             phone=f"+971 50 000 {n:04d}",
@@ -86,7 +89,7 @@ def seed_command(reset: bool) -> None:
         )
         db.session.add(rider)
         for doc_type in types:
-            expiry = now + timedelta(days=rng.choice(EXPIRY_OFFSETS))
+            expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
             db.session.add(Document(
                 rider=rider,
                 document_type=doc_type,
