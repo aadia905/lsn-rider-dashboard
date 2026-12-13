@@ -1,7 +1,7 @@
 import uuid
 
 import sqlalchemy as sa
-from flask import Blueprint, abort, g, redirect, render_template, url_for
+from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 from wtforms.fields import SelectChoice
 
 from . import limiter
@@ -25,6 +25,44 @@ def _my_vehicle(rider: Rider) -> Asset | None:
     return db.session.scalar(sa.select(Asset).where(Asset.rider_id == rider.id).order_by(Asset.identifier).limit(1))
 
 
+def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) -> list[tuple[str, str | None, str | None]]:
+    """What this rider should do next, most urgent first: (text, link, link text)."""
+    todo = []
+
+    def upload_link(t):
+        return url_for("rider.upload", type=t.id) if t.rider_uploads else None
+
+    current_by_type = {d.document_type_id: d for d in documents}
+    for rejected in db.session.scalars(sa.select(Document).where(
+        Document.rider_id == rider.id, Document.state == "revoked", Document.rejection_reason.is_not(None)
+    ).order_by(Document.reviewed_at.desc())):
+        cur = current_by_type.get(rejected.document_type_id)
+        if cur and cur.file_uploaded_at and cur.file_uploaded_at > rejected.reviewed_at:
+            continue  # already uploaded again
+        if any(t[0].startswith(f"Your {rejected.document_type.name} upload") for t in todo):
+            continue  # only the latest refusal per document
+        todo.append((f"Your {rejected.document_type.name} upload was turned down: {rejected.rejection_reason}",
+                     upload_link(rejected.document_type), "Upload again"))
+    for doc in documents:
+        name = doc.document_type.name
+        if doc.card_ready_at:
+            todo.append((f"Your {name} is now available. Collect it from your operator.", None, None))
+        if (doc.expiry_date - now).days <= 30:
+            when = "has expired" if doc.expiry_date < now else f"runs out on {doc.expiry_date.strftime('%d %b %Y')}"
+            if doc.document_type.rider_uploads:
+                todo.append((f"Your {name} {when}. Upload the new one when you have it.", upload_link(doc.document_type), "Upload"))
+            else:
+                todo.append((f"Your {name} {when}. Your operator renews it: check with them.", None, None))
+    for t in rider.missing_types():
+        if t.rider_uploads:
+            todo.append((f"We don't have your {t.name} yet.", upload_link(t), "Upload"))
+        else:
+            todo.append((f"Your operator still needs your {t.name}.", None, None))
+    if vehicle is None:
+        todo.append(("Add your vehicle so its servicing can be tracked.", url_for("rider.vehicle"), "Add vehicle"))
+    return todo
+
+
 @bp.get("/")
 def home():
     rider = _me()
@@ -33,13 +71,15 @@ def home():
         .where(Document.rider_id == rider.id, Document.state == "current")
         .order_by(Document.expiry_date)
     ).all()
+    vehicle = _my_vehicle(rider)
+    now = today(rider.market)
     return render_template(
         "rider/home.html",
         rider=rider,
         documents=documents,
-        ready_cards=[d for d in documents if d.card_ready_at],
-        vehicle=_my_vehicle(rider),
-        today=today(rider.market),
+        todos=_todos(rider, documents, vehicle, now),
+        vehicle=vehicle,
+        today=now,
     )
 
 
@@ -88,11 +128,13 @@ def upload():
     ).all()
     form = UploadForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
+    if request.method == "GET":
+        form.document_type.data = request.args.get("type")  # preselect from a to-do link; unknown ids select nothing
     if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("rider.home"))
     return render_template("upload.html", form=form, heading="Upload a document", back=url_for("rider.home"),
-                           intro="After your medical test or a new licence, upload it here. Your operator sees it straight away.")
+                           intro="After your medical test or a new licence, upload it here. Your operator checks it and you see the result on your page.")
 
 
 @bp.get("/documents/<uuid:doc_id>/file")

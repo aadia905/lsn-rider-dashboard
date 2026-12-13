@@ -3,7 +3,7 @@ from datetime import date
 
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
-from wtforms import DateField, EmailField, PasswordField, SelectField, SelectMultipleField, StringField
+from wtforms import DateField, EmailField, PasswordField, SelectField, SelectMultipleField, StringField, SubmitField
 from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, Regexp, ValidationError
@@ -95,6 +95,16 @@ class UploadForm(FlaskForm):
     def validate_expiry_date(self, field):
         if self.issue_date.data and field.data and field.data <= self.issue_date.data:
             raise ValidationError("The expiry date must be after the issue date.")
+
+
+class ReviewForm(FlaskForm):
+    reason = StringField("Reason, if turning it down", filters=[lambda v: v.strip() if v else v], validators=[Length(max=200)])
+    approve = SubmitField("Looks right")
+    reject = SubmitField("Turn down")
+
+    def validate_reason(self, field):
+        if self.reject.data and not field.data:
+            raise ValidationError("Tell the rider why, so they can fix it.")
 
 
 class UnlockForm(FlaskForm):

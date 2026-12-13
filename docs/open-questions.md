@@ -23,4 +23,5 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", the rider sees "now available", operator marks "handed over". |
 | 18 | Is a date-of-birth PDF password acceptable for contracts? It can be guessed in seconds once the file leaves the portal. | Built as asked (DDMMYYYY), behind a re-typed account password. A random per-download password shown on screen would be stronger. |
 | 19 | How long should uploaded scans be kept, and who may delete them? | Kept forever; superseded uploads stay as history; no delete yet. |
-| 20 | Who checks a rider's uploaded medical test or licence before it counts? | Counts as soon as it is uploaded; operators see and download it. |
+| 20 | Who checks a rider's uploaded medical test or licence before it counts? | Any operator in the rider's market, from the "To check" queue. The upload counts as current while it waits; turning it down restores the previous record. Should it count only once checked? |
+| 21 | Is the riders CSV export allowed, and where may it be kept? | Names, partner, next expiry, missing documents, login yes/no. No phone or document numbers. Every export is audit-logged. |

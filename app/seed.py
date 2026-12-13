@@ -23,6 +23,7 @@ from .models import (
     User,
     db,
     today,
+    utcnow,
 )
 
 MARKET = "UAE"
@@ -33,6 +34,8 @@ NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
 PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
 DOCUMENT_TYPES = ["Visa", "Medical test", "Emirates ID", "Driving licence", "Employment contract"]
 RIDER_UPLOADS = {"Medical test", "Driving licence"}  # riders upload these themselves
+MISSING = {(5, "Visa"), (11, "Medical test"), (17, "Driving licence")}  # (rider number, type) never recorded
+PENDING = {1, 2}  # these riders' medical tests are fresh uploads waiting for an operator
 PASSWORD_PROTECTED = {"Employment contract"}  # downloaded as a PDF locked with the rider's birthday
 # Where each document's expiry lands, in days from today, and how often: most papers are
 # fine, a few need attention, so the demo looks like a real roster rather than a fire.
@@ -77,6 +80,7 @@ def seed_command(reset: bool) -> None:
         for name in DOCUMENT_TYPES
     ]
     contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
+    medical_pdf = fake_pdf("FAKE MEDICAL TEST - TEST DATA ONLY")
     db.session.add_all(types)
     db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=now.replace(day=1), is_placeholder=True))
     db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
@@ -98,7 +102,16 @@ def seed_command(reset: bool) -> None:
         db.session.add(rider)
         for doc_type in types:
             expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
+            if (n, doc_type.name) in MISSING:
+                continue
             contract = contract_pdf if doc_type.password_protected else None
+            if n in PENDING and doc_type.name == "Medical test":
+                db.session.add(Document(
+                    rider=rider, document_type=doc_type, document_number=f"TEST-MED-{n:03d}NEW",
+                    issue_date=now - timedelta(days=3), expiry_date=now + timedelta(days=362),
+                    file_data=medical_pdf, file_type="application/pdf", file_name="medical-test.pdf", file_uploaded_at=utcnow(),
+                ))
+                continue
             db.session.add(Document(
                 rider=rider,
                 document_type=doc_type,

@@ -49,6 +49,11 @@
 
 <section class="panel">
   <div class="panel-head"><h2>Documents</h2><span class="label">{{ current | length }} current</span></div>
+  {% if missing %}
+  <div class="panel-body missing-docs">
+    <p><strong>Missing:</strong> {% for t in missing %}<a href="{{ url_for('operator.upload', rider_id=rider.id, type=t.id) }}">{{ t.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>
+  </div>
+  {% endif %}
   <ul class="doc-list">
   {% for doc in current %}
     <li>
@@ -57,6 +62,7 @@
       <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
       <span class="doc-date">No. ••••{{ doc.document_number[-4:] }} · Issued {{ doc.issue_date.strftime('%d %b %Y') }} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
       {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file{% if doc.document_type.password_protected %} (unlocked copy){% endif %}</a>{% endif %}
+      {% if doc.file_uploaded_at and not doc.reviewed_at %}<a class="doc-action pending" href="{{ url_for('operator.uploads') }}">Uploaded by the rider, not checked yet</a>{% endif %}
       {% if doc.document_type.name == emirates_id %}
       <form class="doc-action" method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

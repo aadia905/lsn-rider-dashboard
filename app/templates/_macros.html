@@ -13,8 +13,8 @@
 
 {% macro counts_bar(counts) %}
 <dl class="counts" aria-label="Documents needing attention">
-  <div class="is-expired"><dt>Expired</dt><dd>{{ counts['expired'] }}</dd></div>
-  <div class="is-30"><dt>Within 30 days</dt><dd>{{ counts['30'] }}</dd></div>
+  <div class="is-expired"><dt><a href="{{ url_for('operator.home', show='expired') }}">Expired</a></dt><dd>{{ counts['expired'] }}</dd></div>
+  <div class="is-30"><dt><a href="{{ url_for('operator.home', show='30') }}">Within 30 days</a></dt><dd>{{ counts['30'] }}</dd></div>
   <div><dt>31–90 days</dt><dd>{{ counts['90'] }}</dd></div>
 </dl>
 {% endmacro %}

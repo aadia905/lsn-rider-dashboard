@@ -61,6 +61,13 @@ class Rider(db.Model):
     documents: Mapped[list["Document"]] = relationship(back_populates="rider")
     user: Mapped["User | None"] = relationship(back_populates="rider")
 
+    def missing_types(self) -> list["DocumentType"]:
+        """Document types of this rider's market with no current document."""
+        have = sa.select(Document.document_type_id).where(Document.rider_id == self.id, Document.state == "current")
+        return list(db.session.scalars(
+            sa.select(DocumentType).where(DocumentType.market == self.market, DocumentType.id.not_in(have)).order_by(DocumentType.name)
+        ))
+
 
 class DocumentType(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
@@ -93,6 +100,10 @@ class Document(db.Model):
     file_name: Mapped[str | None] = mapped_column(sa.String(120))
     file_uploaded_at: Mapped[datetime | None]
     file_uploaded_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # no FK: the trail outlives the user
+    # A rider's upload waits for an operator: checked (reviewed_at set) or turned down (revoked, with a reason).
+    reviewed_at: Mapped[datetime | None]
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)
+    rejection_reason: Mapped[str | None] = mapped_column(sa.String(200))
 
     rider: Mapped[Rider] = relationship(back_populates="documents")
     document_type: Mapped[DocumentType] = relationship()

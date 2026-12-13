@@ -1,14 +1,16 @@
+import csv
+import io
 import uuid
 from datetime import date, timedelta
 
 import sqlalchemy as sa
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .auth import issue_temp_password
 from wtforms.fields import SelectChoice
 
 from .files import accept_upload, send
-from .forms import BirthDateForm, IssueLoginForm, OperatorForm, UploadForm
+from .forms import BirthDateForm, IssueLoginForm, OperatorForm, ReviewForm, UploadForm
 from .models import MARKET_TZ, OperatorMarket, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
@@ -38,6 +40,7 @@ def urgent_counts():
 
     return {
         "today": now,
+        "to_check": count(_to_check()),
         "counts": {
             "expired": count(docs.where(Document.expiry_date < now)),
             "30": count(docs.where(Document.expiry_date.between(now, now + timedelta(days=30)))),
@@ -46,28 +49,119 @@ def urgent_counts():
     }
 
 
-@bp.get("/")
-def home():
-    """Riders ranked by the date their next document runs out, soonest first."""
+def _to_check():
+    """Rider uploads no operator has looked at yet."""
+    return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.reviewed_at.is_(None))
+
+
+FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login"}
+
+
+def _board_query():
+    """Riders this operator sees, narrowed by ?q= (name) and ?show= (one of FILTERS)."""
+    now = today()
+    query = riders_query(g.user)
+    if q := request.args.get("q", "").strip()[:80]:
+        query = query.where(Rider.full_name.icontains(q, autoescape=True))
+    current = sa.select(Document.rider_id).where(Document.state == "current")
+    show = request.args.get("show")
+    if show == "expired":
+        query = query.where(Rider.id.in_(current.where(Document.expiry_date < now)))
+    elif show == "30":
+        query = query.where(Rider.id.in_(current.where(Document.expiry_date.between(now, now + timedelta(days=30)))))
+    elif show == "missing":
+        types = sa.select(sa.func.count(DocumentType.id)).where(DocumentType.market == Rider.market).correlate(Rider).scalar_subquery()
+        have = (sa.select(sa.func.count(Document.id))
+                .where(Document.rider_id == Rider.id, Document.state == "current").correlate(Rider).scalar_subquery())
+        query = query.where(have < types)
+    elif show == "nologin":
+        query = query.where(~Rider.user.has())
     soonest = (
         sa.select(Document.rider_id, sa.func.min(Document.expiry_date).label("soonest"))
         .where(Document.state == "current")
         .group_by(Document.rider_id)
         .subquery()
     )
-    page = db.paginate(
-        riders_query(g.user)
-        .outerjoin(soonest, soonest.c.rider_id == Rider.id)
-        .order_by(soonest.c.soonest.is_(None), soonest.c.soonest, Rider.full_name),
-        page=request.args.get("page", 1, type=int),
-        per_page=50,
-        max_per_page=50,
-    )
-    next_doc = {}
-    ids = [rider.id for rider in page.items]
+    return (query.outerjoin(soonest, soonest.c.rider_id == Rider.id)
+            .order_by(soonest.c.soonest.is_(None), soonest.c.soonest, Rider.full_name))
+
+
+def _board_rows(riders):
+    """Each rider's soonest-expiring current document and the document types they have none of."""
+    ids = [rider.id for rider in riders]
+    next_doc, have = {}, set()
     for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)):
         next_doc.setdefault(doc.rider_id, doc)
-    return render_template("operator/home.html", page=page, next_doc=next_doc)
+        have.add((doc.rider_id, doc.document_type_id))
+    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market.in_(g.user.markets)).order_by(DocumentType.name)).all()
+    missing = {r.id: [t.name for t in types if t.market == r.market and (r.id, t.id) not in have] for r in riders}
+    return next_doc, missing
+
+
+@bp.get("/")
+def home():
+    """Riders ranked by the date their next document runs out, soonest first."""
+    page = db.paginate(_board_query(), page=request.args.get("page", 1, type=int), per_page=50, max_per_page=50)
+    next_doc, missing = _board_rows(page.items)
+    show = request.args.get("show") if request.args.get("show") in FILTERS else None
+    return render_template("operator/home.html", page=page, next_doc=next_doc, missing=missing,
+                           filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80])
+
+
+def _csv_cell(value) -> str:
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text  # spreadsheet formula injection
+
+
+@bp.get("/riders.csv")
+def export():
+    """The board as it is filtered now, for a spreadsheet. No phone or document numbers."""
+    riders = db.session.scalars(_board_query()).all()
+    next_doc, missing = _board_rows(riders)
+    now = today()
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Rider", "Status", "Partner", "Next document", "Expires", "Days left", "Missing documents", "Login"])
+    for r in riders:
+        doc = next_doc.get(r.id)
+        writer.writerow([_csv_cell(v) for v in (
+            r.full_name, r.status, r.manpower_partner, doc.document_type.name if doc else "",
+            doc.expiry_date.isoformat() if doc else "", (doc.expiry_date - now).days if doc else "",
+            "; ".join(missing[r.id]), "yes" if r.user else "no",
+        )])
+    audit("riders_exported", g.user.id, f"rows={len(riders)}")
+    return Response(out.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename=riders-{now.isoformat()}.csv"})
+
+
+@bp.get("/uploads")
+def uploads():
+    """Rider uploads waiting for an operator to check them, oldest first."""
+    docs = db.session.scalars(_to_check().order_by(Document.file_uploaded_at)).all()
+    return render_template("operator/uploads.html", docs=docs, form=ReviewForm())
+
+
+@bp.post("/documents/<uuid:doc_id>/review")
+def review(doc_id: uuid.UUID):
+    doc = db.session.scalar(_to_check().where(Document.id == doc_id)) or abort(404)
+    form = ReviewForm()
+    if not form.validate_on_submit() or not (form.approve.data or form.reject.data):
+        flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.")
+        return redirect(url_for("operator.uploads"))
+    doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id
+    if form.reject.data:
+        doc.state, doc.rejection_reason = "revoked", form.reason.data
+        db.session.flush()  # the one-current index must see this row revoked first
+        previous = db.session.scalar(
+            sa.select(Document).where(Document.rider_id == doc.rider_id, Document.document_type_id == doc.document_type_id,
+                                      Document.state == "superseded").order_by(Document.expiry_date.desc()).limit(1)
+        )
+        if previous:  # turning down a bad upload must not leave the rider with no record at all
+            previous.state = "current"
+    db.session.commit()
+    audit("upload_rejected" if form.reject.data else "upload_checked", g.user.id, f"document={doc.id}")
+    flash(f"{doc.document_type.name} for {doc.rider.full_name}: {'turned down' if form.reject.data else 'checked'}.")
+    return redirect(url_for("operator.uploads"))
 
 
 @bp.get("/riders/<uuid:rider_id>")
@@ -97,6 +191,7 @@ def rider(rider_id: uuid.UUID):
         costs=costs,
         cost_total=sum((c.amount for c in costs), start=0),
         payouts=payouts,
+        missing=rider.missing_types(),
         emirates_id=EMIRATES_ID,
         birth_form=BirthDateForm(date_of_birth=date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None),
     )
@@ -241,7 +336,11 @@ def upload(rider_id: uuid.UUID):
     allowed = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == rider.market).order_by(DocumentType.name)).all()
     form = UploadForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
+    if request.method == "GET":
+        form.document_type.data = request.args.get("type")  # preselect from a "missing" link; unknown ids select nothing
     if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
+        doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own upload needs no second check
+        db.session.commit()
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
     return render_template("upload.html", form=form, heading=f"Upload for {rider.full_name}",

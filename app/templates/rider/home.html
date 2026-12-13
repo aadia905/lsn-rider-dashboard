@@ -9,12 +9,16 @@
   </div>
 </div>
 
-{% if documents | selectattr('expiry_date', 'lt', today) | list %}
-<p class="notice" role="status">An expired document needs renewing. Talk to your operator.</p>
-{% endif %}
-{% for doc in ready_cards %}
-<p class="notice" role="status">Your {{ doc.document_type.name }} is now available. Collect it from your operator.</p>
+<section class="panel todo">
+<div class="panel-head"><h2>Things to do</h2><span class="label">{{ todos | length or 'All done' }}</span></div>
+<ul class="todo-list">
+{% for text, link, link_text in todos %}
+  <li><span>{{ text }}</span>{% if link %}<a class="btn small" href="{{ link }}">{{ link_text }}</a>{% endif %}</li>
+{% else %}
+  <li><span class="muted">Nothing to do right now. Your documents and vehicle are up to date.</span></li>
 {% endfor %}
+</ul>
+</section>
 <section class="panel">
 <div class="panel-head"><h2>My documents</h2><span class="label">{{ rider.market }} · {{ today.strftime('%d %b %Y') }}</span></div>
 <ul class="doc-list">
@@ -24,6 +28,7 @@
     {{ status(doc.expiry_date, today) }}
     <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
     <span class="doc-date">Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+    {% if doc.file_uploaded_at and not doc.reviewed_at %}<span class="doc-action pending">Waiting for your operator to check it</span>{% endif %}
     {% if doc.file_type %}<a class="doc-action" href="{{ url_for('rider.download', doc_id=doc.id) }}">Download{% if doc.document_type.password_protected %} (locked PDF){% endif %}</a>{% endif %}
   </li>
 {% else %}
