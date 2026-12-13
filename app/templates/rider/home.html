@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}My details{% endblock %}
+{% block content %}
+<h1>{{ rider.full_name }}</h1>
+<h2>My documents</h2>
+<table>
+  <thead><tr><th scope="col">Document</th><th scope="col">Expires</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for doc in documents %}
+    {% set days = (doc.expiry_date - today).days %}
+    <tr>
+      <td>{{ doc.document_type.name }}</td>
+      <td>{{ doc.expiry_date.strftime('%d %b %Y') }}</td>
+      <td>{% if days < 0 %}Expired {{ -days }} days ago{% elif days == 0 %}Expires today{% else %}{{ days }} days left{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3">No documents recorded yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<h2>My bike or cycle</h2>
+{% for asset in assets %}
+<p>{{ asset.type | capitalize }} {{ asset.identifier }}. Next service due: {{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'not known yet' }}.</p>
+{% else %}
+<p>No bike or cycle assigned to you yet.</p>
+{% endfor %}
+{% endblock %}

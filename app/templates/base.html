@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Rider Compliance</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Rider Compliance <span class="tag">Prototype · fake data</span></span>
+    {% if g.user and not g.user.must_change_password %}
+    <nav aria-label="Main">
+      {% if g.user.role == 'operator' %}<a href="{{ url_for('operator.home') }}">Riders</a>{% else %}<a href="{{ url_for('rider.home') }}">My details</a>{% endif %}
+      <a href="{{ url_for('auth.change_password') }}">Password</a>
+    </nav>
+    {% endif %}
+    {% if g.user %}
+    <form method="post" action="{{ url_for('auth.logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="link">Log out</button>
+    </form>
+    {% endif %}
+  </header>
+  <main>
+    {% for message in get_flashed_messages() %}<p class="notice" role="status">{{ message }}</p>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

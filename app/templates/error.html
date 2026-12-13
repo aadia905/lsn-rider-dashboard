@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<h1>{{ name }}</h1>
+<p>{% if code == 404 %}This page doesn't exist, or you don't have access to it.{% elif code == 403 %}You don't have access to this page.{% elif code == 429 %}Too many attempts. Wait a minute and try again.{% elif code == 500 %}Something went wrong on our side. Try again in a moment.{% else %}That request couldn't be completed.{% endif %}</p>
+<p><a href="{{ url_for('auth.index') }}">Go to the start page</a></p>
+{% endblock %}

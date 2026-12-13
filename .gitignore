@@ -20,3 +20,4 @@ __pycache__/
 .claude/agents/impeccable-*
 .impeccable/config.local.json
 .impeccable/hook.*.json
+*.db

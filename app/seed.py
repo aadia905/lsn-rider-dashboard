@@ -1,0 +1,121 @@
+"""`flask seed`: a synthetic UAE data set. Fake names, fake ID formats, printed dummy logins."""
+
+import random
+import secrets
+from datetime import timedelta
+from decimal import Decimal
+
+import click
+import sqlalchemy as sa
+from flask.cli import with_appcontext
+
+from .models import (
+    Asset,
+    Document,
+    DocumentType,
+    MaintenanceEvent,
+    OnboardingCost,
+    OperatorMarket,
+    RateCard,
+    Rider,
+    Setting,
+    User,
+    db,
+    today,
+)
+
+MARKET = "UAE"
+FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imran", "Jomon", "Kiran",
+         "Lakshan", "Manoj", "Nabin", "Omar", "Prakash", "Rashid", "Sanjay", "Tariq", "Umesh", "Vikram"]
+LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", "Dummyar", "Fixture"]
+NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
+PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
+DOCUMENT_TYPES = ["Visa", "Medical test", "Emirates ID", "Driving licence", "Employment contract"]
+# Where each document's expiry lands, in days from today: spread across every urgency bucket.
+EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 120, 200, 300, 400]
+SETTINGS = {
+    "payout_period": "calendar_month",  # placeholder: unconfirmed, see docs/open-questions.md
+    "instalment_clock": "deployment_date",  # or "common_date"
+    "instalment_common_date": "",
+    "instalment_mode": "fixed",  # or "earnings_linked"
+    "instalment_months": "12",
+}
+ONBOARDING_COSTS = {"Visa": "3000.00", "Medical test": "350.00", "Emirates ID": "370.00", "Driving licence": "2400.00"}
+RIDERS = 25
+WITHOUT_LOGIN = 2  # left without a login to demo "create login"
+
+
+@click.command("seed")
+@click.option("--reset", is_flag=True, help="Delete every row first.")
+@with_appcontext
+def seed_command(reset: bool) -> None:
+    from .auth import hasher
+
+    if reset:
+        for table in reversed(db.metadata.sorted_tables):
+            db.session.execute(table.delete())
+    elif db.session.scalar(sa.select(sa.func.count()).select_from(Rider)):
+        raise click.ClickException("Data already exists. Run `flask seed --reset` to start over.")
+
+    # Repeatable fake data, not security: passwords below use secrets.
+    rng = random.Random(42)  # nosec B311
+    now = today(MARKET)
+    logins: list[tuple[str, str, str]] = []
+
+    def add_login(email: str, role: str, **fields) -> None:
+        password = secrets.token_urlsafe(9)
+        db.session.add(User(email=email, role=role, password_hash=hasher.hash(password), must_change_password=False, **fields))
+        logins.append((role, email, password))
+
+    types = [DocumentType(market=MARKET, name=name) for name in DOCUMENT_TYPES]  # cycles and timing: unknown
+    db.session.add_all(types)
+    db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=now.replace(day=1), is_placeholder=True))
+    db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
+
+    add_login("operator@example.com", "operator", operator_markets=[OperatorMarket(market=MARKET)])
+
+    for n in range(1, RIDERS + 1):
+        rider = Rider(
+            full_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}",
+            market=MARKET,
+            nationality=rng.choice(NATIONALITIES),
+            phone=f"+971 50 000 {n:04d}",
+            deployment_date=now - timedelta(days=rng.randint(10, 600)),
+            status="onboarding" if n % 8 == 0 else "active",
+            manpower_partner=rng.choice(PARTNERS),
+        )
+        db.session.add(rider)
+        for doc_type in types:
+            expiry = now + timedelta(days=rng.choice(EXPIRY_OFFSETS))
+            db.session.add(Document(
+                rider=rider,
+                document_type=doc_type,
+                document_number=f"TEST-{doc_type.name[:3].upper()}-{n:03d}{rng.randint(100, 999)}",
+                issue_date=expiry - timedelta(days=730),
+                expiry_date=expiry,
+            ))
+        for item, amount in ONBOARDING_COSTS.items():
+            db.session.add(OnboardingCost(rider=rider, item=item, amount=Decimal(amount), funded_date=rider.deployment_date))
+        if n <= RIDERS - 3:  # the last three riders have no asset yet
+            interval = rng.choice([30, 60, 90])
+            last = now - timedelta(days=rng.randint(0, interval + 20))
+            asset = Asset(
+                market=MARKET,
+                type="bike" if n % 4 else "cycle",
+                identifier=f"TEST-{'BK' if n % 4 else 'CY'}-{n:03d}",
+                owner="unknown",
+                rider=rider,
+                service_interval_days=interval,
+                last_service_date=last,
+            )
+            db.session.add_all([asset, MaintenanceEvent(asset=asset, event_date=last, type="service", notes="Seed data")])
+        if n <= RIDERS - WITHOUT_LOGIN:
+            add_login(f"rider{n:02d}@example.com", "rider", rider=rider)
+
+    for n in range(RIDERS - 2, RIDERS + 1):  # three spare bikes in the pool
+        db.session.add(Asset(market=MARKET, type="bike", identifier=f"TEST-BK-P{n:02d}", service_interval_days=60, last_service_date=now))
+
+    db.session.commit()
+    click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
+    for role, email, password in logins:
+        click.echo(f"  {role:<8} {email:<26} {password}")

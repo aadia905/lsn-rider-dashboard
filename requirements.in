@@ -1,0 +1,11 @@
+flask
+flask-sqlalchemy
+flask-migrate
+flask-wtf
+email-validator
+flask-limiter
+flask-talisman
+argon2-cffi
+cryptography
+psycopg[binary]
+gunicorn

@@ -1,0 +1,6 @@
+-c requirements.txt
+pytest
+pip-audit
+pip-tools
+bandit
+pre-commit

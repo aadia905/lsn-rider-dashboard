@@ -1,0 +1,93 @@
+import logging
+import os
+from datetime import timedelta
+
+from flask import Flask, g, render_template
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
+from flask_migrate import Migrate
+from flask_talisman import Talisman
+from flask_wtf.csrf import CSRFProtect
+from werkzeug.exceptions import HTTPException, InternalServerError
+
+limiter = Limiter(get_remote_address, storage_uri="memory://")
+csrf = CSRFProtect()
+migrate = Migrate()
+
+CSP = {
+    "default-src": "'self'",
+    "object-src": "'none'",
+    "base-uri": "'none'",
+    "form-action": "'self'",
+    "frame-ancestors": "'none'",
+}
+
+
+def create_app(test_config: dict | None = None) -> Flask:
+    from . import auth, operator, rider
+    from .crypto import load_key
+    from .models import db
+    from .policy import enforce_login
+    from .seed import seed_command
+
+    app = Flask(__name__)
+    env = os.environ
+    app.config.update(
+        SECRET_KEY=env.get("SECRET_KEY"),
+        SQLALCHEMY_DATABASE_URI=env.get("DATABASE_URL"),
+        DATA_ENCRYPTION_KEY=env.get("DATA_ENCRYPTION_KEY"),
+        SESSION_COOKIE_SECURE=env.get("SESSION_COOKIE_SECURE", "true") == "true",
+        SESSION_COOKIE_HTTPONLY=True,
+        SESSION_COOKIE_SAMESITE="Lax",
+        PERMANENT_SESSION_LIFETIME=timedelta(minutes=int(env.get("SESSION_IDLE_MINUTES", "30"))),
+        MAX_CONTENT_LENGTH=64 * 1024,
+    )
+    app.config.update(test_config or {})
+
+    if len(app.config["SECRET_KEY"] or "") < 32:
+        raise RuntimeError("SECRET_KEY must be set to at least 32 random characters")
+    if not app.config["SQLALCHEMY_DATABASE_URI"]:
+        raise RuntimeError("DATABASE_URL must be set")
+    load_key(app.config["DATA_ENCRYPTION_KEY"])
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    db.init_app(app)
+    migrate.init_app(app, db)
+    csrf.init_app(app)
+    limiter.init_app(app)
+    Talisman(
+        app,
+        force_https=False,  # TLS ends at the proxy (tailscale serve); HSTS is still sent over HTTPS
+        content_security_policy=CSP,
+        frame_options="DENY",
+        session_cookie_secure=app.config["SESSION_COOKIE_SECURE"],
+    )
+
+    app.before_request(enforce_login)
+    for blueprint in (auth.bp, operator.bp, rider.bp):
+        app.register_blueprint(blueprint)
+    app.cli.add_command(seed_command)
+
+    @app.get("/health")
+    @limiter.exempt
+    def health():
+        return {"status": "ok"}
+
+    @app.after_request
+    def no_store_when_logged_in(response):
+        if g.get("user") is not None:
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        return render_template("error.html", code=error.code, name=error.name), error.code
+
+    @app.errorhandler(Exception)
+    def unhandled_error(error):
+        db.session.rollback()
+        app.logger.exception("Unhandled error")  # full detail in the server log only
+        return render_template("error.html", code=500, name=InternalServerError().name), 500
+
+    return app

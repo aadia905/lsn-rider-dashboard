@@ -1,0 +1,7 @@
+{% macro field(f, autocomplete=None) %}
+<div class="field">
+  {{ f.label }}
+  {{ f(autocomplete=autocomplete, aria_invalid='true' if f.errors else None, aria_describedby=(f.id ~ '-error') if f.errors else None) }}
+  {% for e in f.errors %}<p class="error" id="{{ f.id }}-error">{{ e }}</p>{% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Riders{% endblock %}
+{% block content %}
+<h1>Riders</h1>
+<table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Partner</th><th scope="col">Login</th></tr></thead>
+  <tbody>
+  {% for rider in page.items %}
+    <tr>
+      <td>{{ rider.full_name }}</td>
+      <td>{{ rider.status | capitalize }}</td>
+      <td>{{ rider.manpower_partner or '—' }}</td>
+      <td>
+        {% if rider.user %}
+        <form method="post" action="{{ url_for('operator.reset_password', rider_id=rider.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="secondary">Reset password</button>
+        </form>
+        {% else %}
+        <a href="{{ url_for('operator.create_login', rider_id=rider.id) }}">Create login</a>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4">No riders in your market yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if page.pages > 1 %}
+<nav aria-label="Pages">
+  {% if page.has_prev %}<a href="{{ url_for('operator.home', page=page.prev_num) }}">Previous</a>{% endif %}
+  <span>Page {{ page.page }} of {{ page.pages }}</span>
+  {% if page.has_next %}<a href="{{ url_for('operator.home', page=page.next_num) }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

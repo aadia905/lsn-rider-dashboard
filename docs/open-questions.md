@@ -1,0 +1,21 @@
+# Open questions
+
+Things the prototype could not settle. Each is built as a setting or left as `unknown` until LSN answers.
+
+| # | Question | How the prototype handles it now |
+|---|---|---|
+| 1 | Is a payout period a calendar month, and when is a ledger final? | Setting `payout_period = calendar_month`; an operator closes a period (`payout_period.closed_at`); riders see closed periods only. |
+| 2 | Does the 12-month instalment clock start at each rider's deployment date or a common date? | Setting `instalment_clock = deployment_date` (alternative `common_date` + `instalment_common_date`). |
+| 3 | Is the instalment fixed, or does it vary with earnings? | Setting `instalment_mode = fixed` (alternative `earnings_linked`). |
+| 4 | What if deductions exceed gross pay? | `payout.net` may go negative; no carry-over rule yet. |
+| 5 | Which documents are needed before onboarding vs first delivery? | `document_type.required_before = unknown`. |
+| 6 | What is each document's renewal cycle? | `document_type.renewal_cycle_months` left empty. |
+| 7 | Who notices expiries today, and what happens when a document lapses? | Expiry view + in-app alerts only; no automatic status change. |
+| 8 | UAE vs KSA field differences | `market` on every table; KSA document types not seeded. |
+| 9 | Who owns bikes and cycles, and who pays for maintenance? | `asset.owner = unknown`. |
+| 10 | What triggers maintenance: distance, time, or fault? | Time-based interval only (`service_interval_days`). |
+| 11 | Who uses the dashboard day to day? | Operator screens designed for desktop and phone equally. |
+| 12 | Most common onboarding failure | Not modelled. |
+| 13 | What does LSN deploy on, and which database does it standardise on? | Host-agnostic 12-factor app; Postgres. |
+| 14 | Real rate card and term sheet | Placeholder rate AED 9.00/order, labelled in the UI. |
+| 15 | Should inactive riders still be able to log in? | They can; no rule yet. |

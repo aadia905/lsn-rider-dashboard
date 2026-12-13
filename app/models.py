@@ -1,0 +1,250 @@
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+import sqlalchemy as sa
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
+
+from .crypto import EncryptedString, blind_index
+
+
+class Base(DeclarativeBase):
+    metadata = sa.MetaData(
+        naming_convention={
+            "ix": "ix_%(column_0_label)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+
+
+db = SQLAlchemy(model_class=Base)
+
+MARKET_TZ = {"UAE": ZoneInfo("Asia/Dubai")}  # KSA later: Asia/Riyadh
+
+
+def today(market: str = "UAE") -> date:
+    return datetime.now(MARKET_TZ[market]).date()
+
+
+def utcnow() -> datetime:
+    """Naive UTC: every timestamp column stores UTC without a zone."""
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+def choice(name: str, *values: str) -> sa.Enum:
+    return sa.Enum(*values, name=name, native_enum=False, create_constraint=True, length=20)
+
+
+def uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(sa.Uuid, primary_key=True, default=uuid.uuid4)
+
+
+Money = sa.Numeric(10, 2)
+
+
+class Rider(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    full_name: Mapped[str] = mapped_column(sa.String(120))
+    market: Mapped[str] = mapped_column(sa.String(8), index=True)
+    nationality: Mapped[str] = mapped_column(sa.String(60))
+    phone: Mapped[str | None] = mapped_column(EncryptedString)
+    deployment_date: Mapped[date | None]
+    status: Mapped[str] = mapped_column(choice("status", "onboarding", "active", "inactive"), default="onboarding")
+    manpower_partner: Mapped[str | None] = mapped_column(sa.String(120))
+
+    documents: Mapped[list["Document"]] = relationship(back_populates="rider")
+    user: Mapped["User | None"] = relationship(back_populates="rider")
+
+
+class DocumentType(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market: Mapped[str] = mapped_column(sa.String(8))
+    name: Mapped[str] = mapped_column(sa.String(80))
+    renewal_cycle_months: Mapped[int | None]  # None: not known yet
+    required_before: Mapped[str] = mapped_column(
+        choice("required_before", "onboarding", "first_delivery", "unknown"), default="unknown"
+    )
+
+    __table_args__ = (sa.UniqueConstraint("market", "name"),)
+
+
+class Document(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
+    document_type_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("document_type.id"))
+    document_number: Mapped[str] = mapped_column(EncryptedString)
+    document_number_index: Mapped[str] = mapped_column(sa.String(64), index=True)
+    issue_date: Mapped[date]
+    expiry_date: Mapped[date] = mapped_column(index=True)
+    # Expiry status is derived from expiry_date; state only records a manual change.
+    state: Mapped[str] = mapped_column(choice("state", "current", "superseded", "revoked"), default="current")
+
+    rider: Mapped[Rider] = relationship(back_populates="documents")
+    document_type: Mapped[DocumentType] = relationship()
+
+    __table_args__ = (
+        sa.CheckConstraint("expiry_date > issue_date", name="expiry_after_issue"),
+        # A renewal is a new row; the old one becomes superseded, so history is kept.
+        sa.Index(
+            "uq_document_one_current",
+            "rider_id",
+            "document_type_id",
+            unique=True,
+            postgresql_where=sa.text("state = 'current'"),
+            sqlite_where=sa.text("state = 'current'"),
+        ),
+    )
+
+    @validates("document_number")
+    def _index_number(self, key, value):
+        self.document_number_index = blind_index(value)
+        return value
+
+
+class Asset(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market: Mapped[str] = mapped_column(sa.String(8), index=True)
+    type: Mapped[str] = mapped_column(choice("asset_type", "bike", "cycle"))
+    identifier: Mapped[str] = mapped_column(sa.String(40), unique=True)
+    owner: Mapped[str] = mapped_column(choice("owner", "lsn", "partner", "rider", "unknown"), default="unknown")
+    rider_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rider.id"), index=True)
+    service_interval_days: Mapped[int]
+    last_service_date: Mapped[date | None]
+
+    rider: Mapped[Rider | None] = relationship()
+
+    __table_args__ = (sa.CheckConstraint("service_interval_days > 0", name="interval_positive"),)
+
+    @property
+    def next_service_due(self) -> date | None:
+        if self.last_service_date is None:
+            return None
+        return self.last_service_date + timedelta(days=self.service_interval_days)
+
+
+class MaintenanceEvent(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    asset_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("asset.id"), index=True)
+    event_date: Mapped[date]
+    type: Mapped[str] = mapped_column(choice("event_type", "service", "repair", "inspection", "other"))
+    notes: Mapped[str | None] = mapped_column(sa.Text)
+    cost: Mapped[Decimal | None] = mapped_column(Money)
+
+    asset: Mapped[Asset] = relationship()
+
+    __table_args__ = (sa.CheckConstraint("cost >= 0", name="cost_not_negative"),)
+
+
+class RateCard(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market: Mapped[str] = mapped_column(sa.String(8))
+    per_order_rate: Mapped[Decimal] = mapped_column(Money)
+    effective_from: Mapped[date]
+    is_placeholder: Mapped[bool] = mapped_column(default=True)
+
+    __table_args__ = (
+        sa.UniqueConstraint("market", "effective_from"),
+        sa.CheckConstraint("per_order_rate > 0", name="rate_positive"),
+    )
+
+
+class OnboardingCost(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
+    item: Mapped[str] = mapped_column(sa.String(80))
+    amount: Mapped[Decimal] = mapped_column(Money)
+    funded_date: Mapped[date]
+
+    rider: Mapped[Rider] = relationship()
+
+    __table_args__ = (sa.CheckConstraint("amount > 0", name="amount_positive"),)
+
+
+class PayoutPeriod(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    market: Mapped[str] = mapped_column(sa.String(8))
+    start_date: Mapped[date]
+    end_date: Mapped[date]
+    closed_at: Mapped[datetime | None]  # None: still open, figures can change
+
+    __table_args__ = (
+        sa.UniqueConstraint("market", "start_date"),
+        sa.CheckConstraint("end_date >= start_date", name="end_after_start"),
+    )
+
+
+class Payout(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    period_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("payout_period.id"))
+    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
+    orders: Mapped[int]
+    gross: Mapped[Decimal] = mapped_column(Money)
+    net: Mapped[Decimal] = mapped_column(Money)  # may go negative; see docs/open-questions.md
+
+    deductions: Mapped[list["PayoutDeduction"]] = relationship(cascade="all, delete-orphan")
+
+    __table_args__ = (
+        sa.UniqueConstraint("period_id", "rider_id"),
+        sa.CheckConstraint("orders >= 0", name="orders_not_negative"),
+        sa.CheckConstraint("gross >= 0", name="gross_not_negative"),
+    )
+
+
+class PayoutDeduction(db.Model):
+    id: Mapped[int] = mapped_column(primary_key=True)
+    payout_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("payout.id"), index=True)
+    name: Mapped[str] = mapped_column(sa.String(80))
+    amount: Mapped[Decimal] = mapped_column(Money)
+
+    __table_args__ = (sa.CheckConstraint("amount >= 0", name="amount_not_negative"),)
+
+
+class Setting(db.Model):
+    """Business rules LSN has not confirmed yet, kept as data so they change without a deploy."""
+
+    key: Mapped[str] = mapped_column(sa.String(60), primary_key=True)
+    market: Mapped[str] = mapped_column(sa.String(8), primary_key=True)
+    value: Mapped[str] = mapped_column(sa.String(200))
+
+
+class User(db.Model):
+    id: Mapped[uuid.UUID] = uuid_pk()
+    email: Mapped[str] = mapped_column(sa.String(254), unique=True)  # stored lower-case
+    password_hash: Mapped[str] = mapped_column(sa.String(255))
+    role: Mapped[str] = mapped_column(choice("role", "rider", "operator"))
+    rider_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rider.id"), unique=True)
+    must_change_password: Mapped[bool] = mapped_column(default=True)
+    temp_password_expires_at: Mapped[datetime | None]
+    last_login: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    rider: Mapped[Rider | None] = relationship(back_populates="user")
+    operator_markets: Mapped[list["OperatorMarket"]] = relationship(cascade="all, delete-orphan")
+
+    __table_args__ = (
+        sa.CheckConstraint("(role = 'rider') = (rider_id IS NOT NULL)", name="rider_link_matches_role"),
+    )
+
+    @property
+    def markets(self) -> list[str]:
+        return [m.market for m in self.operator_markets]
+
+
+class OperatorMarket(db.Model):
+    user_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id"), primary_key=True)
+    market: Mapped[str] = mapped_column(sa.String(8), primary_key=True)
+
+
+class AuditEvent(db.Model):
+    """Security events. Ids and route names only: never emails, names or document numbers."""
+
+    id: Mapped[int] = mapped_column(sa.BigInteger().with_variant(sa.Integer, "sqlite"), primary_key=True)
+    at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+    event: Mapped[str] = mapped_column(sa.String(40))
+    user_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # no FK: the trail outlives the user
+    detail: Mapped[str | None] = mapped_column(sa.String(200))

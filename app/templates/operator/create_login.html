@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_field.html" import field %}
+{% block title %}Create login{% endblock %}
+{% block content %}
+<h1>Create a login for {{ rider.full_name }}</h1>
+<p>The app makes a temporary password. You'll see it once, to pass on to the rider. It works for 72 hours, and the rider chooses their own password the first time they log in.</p>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, 'off') }}
+  <button type="submit">Create login</button>
+  <a href="{{ url_for('operator.home') }}">Cancel</a>
+</form>
+{% endblock %}
