@@ -30,6 +30,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     from .expiry import bucket, days_left_text
     from .models import db, today
     from .policy import enforce_login
+    from .alerts import send_alerts_command
     from .seed import seed_command
 
     app = Flask(__name__)
@@ -43,6 +44,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=int(env.get("SESSION_IDLE_MINUTES", "30"))),
         MAX_CONTENT_LENGTH=6 * 1024 * 1024,  # uploads are capped at 5 MB in app/files.py
+        ALERTS_EMAIL_ENABLED=env.get("ALERTS_EMAIL_ENABLED", "false").lower() == "true",  # stub sender either way
     )
     app.config.update(test_config or {})
 
@@ -71,6 +73,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         app.register_blueprint(blueprint)
     app.cli.add_command(seed_command)
     app.cli.add_command(ensure_super_operator)
+    app.cli.add_command(send_alerts_command)
     app.add_template_global(bucket)
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
