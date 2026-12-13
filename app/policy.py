@@ -45,7 +45,7 @@ def _load_user() -> User | None:
         user = db.session.get(User, uuid.UUID(session.get("user_id", "")))
     except ValueError:
         user = None
-    if user is not None and session.get("fp") == session_fingerprint(user):
+    if user is not None and user.active and session.get("fp") == session_fingerprint(user):
         return user
     session.clear()
     return None
@@ -72,6 +72,13 @@ def role_required(role: str):
             abort(403)
 
     return guard
+
+
+def super_required():
+    """Only the mega operator manages other operators."""
+    if not g.user.is_super:
+        audit("denied", g.user.id, request.endpoint)
+        abort(403)
 
 
 def home_url(user: User) -> str:

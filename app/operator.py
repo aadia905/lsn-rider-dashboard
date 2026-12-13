@@ -1,13 +1,16 @@
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 
 import sqlalchemy as sa
 from flask import Blueprint, abort, g, redirect, render_template, request, url_for
 
 from .auth import issue_temp_password
-from .forms import IssueLoginForm
-from .models import Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
-from .policy import audit, get_rider_or_404, riders_query, role_required
+from wtforms.fields import SelectChoice
+
+from .files import accept_upload, send
+from .forms import BirthDateForm, IssueLoginForm, OperatorForm, UploadForm
+from .models import MARKET_TZ, OperatorMarket, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
+from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
 bp.before_request(role_required("operator"))
@@ -95,6 +98,7 @@ def rider(rider_id: uuid.UUID):
         cost_total=sum((c.amount for c in costs), start=0),
         payouts=payouts,
         emirates_id=EMIRATES_ID,
+        birth_form=BirthDateForm(date_of_birth=date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None),
     )
 
 
@@ -114,7 +118,7 @@ def create_login(rider_id: uuid.UUID):
             db.session.add(user)
             db.session.commit()
             audit("temp_password_issued", g.user.id, f"user={user.id}")
-            return render_template("operator/temp_password.html", rider=rider, email=email, temp=temp)
+            return render_template("operator/temp_password.html", name=rider.full_name, email=email, temp=temp)
     return render_template("operator/create_login.html", rider=rider, form=form)
 
 
@@ -134,7 +138,7 @@ def reset_password(rider_id: uuid.UUID):
     temp = issue_temp_password(rider.user)  # also ends the rider's open sessions
     db.session.commit()
     audit("temp_password_issued", g.user.id, f"user={rider.user.id}")
-    return render_template("operator/temp_password.html", rider=rider, email=rider.user.email, temp=temp)
+    return render_template("operator/temp_password.html", name=rider.full_name, email=rider.user.email, temp=temp)
 
 
 @bp.get("/fleet")
@@ -175,3 +179,94 @@ def card(doc_id: uuid.UUID):
     if request.form.get("next") == "rider":  # a fixed choice, never a URL from the form
         return redirect(url_for("operator.rider", rider_id=doc.rider_id))
     return redirect(url_for("operator.cards"))
+
+
+# --- Team: the mega operator manages operators ---------------------------------------
+
+def _operator_or_404(user_id: uuid.UUID) -> User:
+    user = db.session.get(User, user_id)
+    if user is None or user.role != "operator" or user.is_super:
+        abort(404)  # the mega operator is managed only from the environment
+    return user
+
+
+@bp.route("/team", methods=["GET", "POST"])
+def team():
+    super_required()
+    form = OperatorForm()
+    form.markets.choices = list(MARKET_TZ)
+    if form.validate_on_submit():
+        email = form.email.data.strip().lower()
+        if db.session.scalar(sa.select(User.id).where(User.email == email)):
+            form.email.errors.append("Another login already uses that email.")
+        else:
+            user = User(email=email, role="operator")  # issue_temp_password sets the hash below
+            user.operator_markets = [OperatorMarket(market=m) for m in form.markets.data]
+            temp = issue_temp_password(user)
+            db.session.add(user)
+            db.session.commit()
+            audit("operator_created", g.user.id, f"user={user.id}")
+            return render_template("operator/temp_password.html", name="New operator", email=email, temp=temp,
+                                   back=url_for("operator.team"))
+    operators = db.session.scalars(sa.select(User).where(User.role == "operator").order_by(User.is_super.desc(), User.email)).all()
+    return render_template("operator/team.html", form=form, operators=operators)
+
+
+@bp.post("/team/<uuid:user_id>/reset-password")
+def reset_operator(user_id: uuid.UUID):
+    super_required()
+    user = _operator_or_404(user_id)
+    temp = issue_temp_password(user)  # also ends their open sessions
+    db.session.commit()
+    audit("temp_password_issued", g.user.id, f"user={user.id}")
+    return render_template("operator/temp_password.html", name="Operator", email=user.email, temp=temp,
+                           back=url_for("operator.team"))
+
+
+@bp.post("/team/<uuid:user_id>/active")
+def set_operator_active(user_id: uuid.UUID):
+    super_required()
+    user = _operator_or_404(user_id)
+    user.active = request.form.get("active") == "1"
+    db.session.commit()
+    audit("operator_enabled" if user.active else "operator_disabled", g.user.id, f"user={user.id}")
+    return redirect(url_for("operator.team"))
+
+
+# --- Document files -------------------------------------------------------------------
+
+@bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
+def upload(rider_id: uuid.UUID):
+    rider = get_rider_or_404(g.user, rider_id)
+    allowed = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == rider.market).order_by(DocumentType.name)).all()
+    form = UploadForm()
+    form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
+    if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
+        audit("document_uploaded", g.user.id, f"document={doc.id}")
+        return redirect(url_for("operator.rider", rider_id=rider.id))
+    return render_template("upload.html", form=form, heading=f"Upload for {rider.full_name}",
+                           back=url_for("operator.rider", rider_id=rider.id),
+                           intro="The upload becomes the rider's current document; the previous one is kept as history. "
+                                 "Contracts must be PDFs: riders download them locked with their date of birth.")
+
+
+@bp.get("/documents/<uuid:doc_id>/file")
+def download(doc_id: uuid.UUID):
+    doc = db.session.scalar(
+        sa.select(Document).join(Rider).where(
+            Document.id == doc_id, Rider.market.in_(g.user.markets), Document.file_type.is_not(None)
+        )
+    ) or abort(404)
+    audit("document_downloaded", g.user.id, f"document={doc.id}")
+    return send(doc.file_data, doc.file_type, doc.file_name)
+
+
+@bp.post("/riders/<uuid:rider_id>/birth-date")
+def set_birth_date(rider_id: uuid.UUID):
+    rider = get_rider_or_404(g.user, rider_id)
+    form = BirthDateForm()
+    if form.validate_on_submit():
+        rider.date_of_birth = form.date_of_birth.data.isoformat()
+        db.session.commit()
+        audit("birth_date_set", g.user.id, f"rider={rider.id}")
+    return redirect(url_for("operator.rider", rider_id=rider.id))

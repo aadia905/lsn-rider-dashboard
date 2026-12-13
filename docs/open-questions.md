@@ -21,3 +21,6 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 15 | Should inactive riders still be able to log in? | They can; no rule yet. |
 | 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle per rider; riders enter type and plate themselves; no operator check yet. |
 | 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", the rider sees "now available", operator marks "handed over". |
+| 18 | Is a date-of-birth PDF password acceptable for contracts? It can be guessed in seconds once the file leaves the portal. | Built as asked (DDMMYYYY), behind a re-typed account password. A random per-download password shown on screen would be stronger. |
+| 19 | How long should uploaded scans be kept, and who may delete them? | Kept forever; superseded uploads stay as history; no delete yet. |
+| 20 | Who checks a rider's uploaded medical test or licence before it counts? | Counts as soon as it is uploaded; operators see and download it. |

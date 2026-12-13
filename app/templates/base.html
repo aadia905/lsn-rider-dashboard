@@ -13,9 +13,10 @@
     {% if g.user and not g.user.must_change_password %}
     <nav aria-label="Main">
       {% if g.user.role == 'operator' %}
-      <a href="{{ url_for('operator.home') }}"{% if request.endpoint and request.endpoint.startswith('operator.') and request.endpoint not in ('operator.fleet', 'operator.cards') %} aria-current="page"{% endif %}>Riders</a>
+      <a href="{{ url_for('operator.home') }}"{% if request.endpoint and request.endpoint.startswith('operator.') and request.endpoint not in ('operator.fleet', 'operator.cards', 'operator.team') %} aria-current="page"{% endif %}>Riders</a>
       <a href="{{ url_for('operator.fleet') }}"{% if request.endpoint == 'operator.fleet' %} aria-current="page"{% endif %}>Fleet</a>
       <a href="{{ url_for('operator.cards') }}"{% if request.endpoint == 'operator.cards' %} aria-current="page"{% endif %}>Emirates ID</a>
+      {% if g.user.is_super %}<a href="{{ url_for('operator.team') }}"{% if request.endpoint == 'operator.team' %} aria-current="page"{% endif %}>Team</a>{% endif %}
       {% else %}
       <a href="{{ url_for('rider.home') }}"{% if request.endpoint in ('rider.home', 'rider.vehicle') %} aria-current="page"{% endif %}>My details</a>
       {% endif %}

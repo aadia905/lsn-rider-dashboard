@@ -19,16 +19,22 @@
   <dl class="segments">
     <div><dt class="label">Nationality</dt><dd>{{ rider.nationality }}</dd></div>
     <div><dt class="label">Phone</dt><dd>{{ rider.phone or 'Not recorded' }}</dd></div>
+    <div><dt class="label">Date of birth</dt><dd>{{ rider.date_of_birth | fmt_iso_date if rider.date_of_birth else 'Not on file' }}</dd></div>
     <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
     <div><dt class="label">Status</dt><dd>{{ rider.status | capitalize }}</dd></div>
   </dl>
+  <form class="panel-body inline-form" method="post" action="{{ url_for('operator.set_birth_date', rider_id=rider.id) }}" novalidate>
+    {{ birth_form.hidden_tag() }}
+    <div class="field">{{ birth_form.date_of_birth.label }}{{ birth_form.date_of_birth() }}</div>
+    <button type="submit" class="btn secondary small">{{ 'Change' if rider.date_of_birth else 'Save' }} date of birth</button>
+  </form>
 </section>
 
 <section class="panel">
   <div class="panel-head"><h2>Login</h2><span class="label">Access</span></div>
   <div class="panel-body split">
     {% if rider.user %}
-    <dl class="segments flat">
+    <dl class="facts">
       <div><dt class="label">Email</dt><dd>{{ rider.user.email }}</dd></div>
       <div><dt class="label">Last login</dt><dd>{{ rider.user.last_login.strftime('%d %b %Y') if rider.user.last_login else 'Never' }}</dd></div>
       <div><dt class="label">Password</dt><dd>{{ 'Temporary, not changed yet' if rider.user.must_change_password else 'Set by rider' }}</dd></div>
@@ -50,6 +56,7 @@
       {{ status(doc.expiry_date, today) }}
       <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
       <span class="doc-date">No. ••••{{ doc.document_number[-4:] }} · Issued {{ doc.issue_date.strftime('%d %b %Y') }} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+      {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file{% if doc.document_type.password_protected %} (unlocked copy){% endif %}</a>{% endif %}
       {% if doc.document_type.name == emirates_id %}
       <form class="doc-action" method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -63,6 +70,7 @@
     <li><span class="empty">No documents recorded yet.</span></li>
   {% endfor %}
   </ul>
+  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.upload', rider_id=rider.id) }}">Upload a document</a></div>
   {% if history %}
   <details class="history">
     <summary>Older documents ({{ history | length }})</summary>
@@ -72,6 +80,7 @@
         <span class="doc-name">{{ doc.document_type.name }}</span>
         <span class="label">{{ doc.state | capitalize }}</span>
         <span class="doc-date">Expired {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+        {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file</a>{% endif %}
       </li>
     {% endfor %}
     </ul>

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Upload{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>Upload</span><span class="label">Encrypted</span></div>
+  <div class="panel-body">
+    <h1>{{ heading }}</h1>
+    <p>{{ intro }}</p>
+    <form method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.document_type) }}
+      {{ field(form.document_number, 'off') }}
+      <div class="pair">
+        {{ field(form.issue_date) }}
+        {{ field(form.expiry_date) }}
+      </div>
+      {{ field(form.file) }}
+      <div class="actions">
+        <button type="submit" class="btn">Upload</button>
+        <a href="{{ back }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

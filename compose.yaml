@@ -25,6 +25,9 @@ services:
       DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
       SECRET_KEY: ${SECRET_KEY:?run scripts/init-env.sh first}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?run scripts/init-env.sh first}
+      # The mega operator: manages the other operators. Change both in .env, then restart.
+      SUPER_OPERATOR_EMAIL: ${SUPER_OPERATOR_EMAIL:?run scripts/init-env.sh first}
+      SUPER_OPERATOR_PASSWORD: ${SUPER_OPERATOR_PASSWORD:?run scripts/init-env.sh first}
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"  # this machine only; share for a demo with `tailscale serve`
     depends_on:

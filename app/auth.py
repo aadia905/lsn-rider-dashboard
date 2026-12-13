@@ -57,7 +57,7 @@ def login():
     error = None
     if form.validate_on_submit():
         user = db.session.scalar(sa.select(User).where(User.email == form.email.data.strip().lower()))
-        if check_password(user, form.password.data) and not _temp_expired(user):
+        if check_password(user, form.password.data) and user.active and not _temp_expired(user):
             if hasher.check_needs_rehash(user.password_hash):
                 user.password_hash = hasher.hash(form.password.data)
             user.last_login = utcnow()

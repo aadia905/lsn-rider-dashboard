@@ -59,3 +59,19 @@ class EncryptedString(sa.TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return None if value is None else decrypt(value)
+
+
+class EncryptedBytes(sa.TypeDecorator):
+    """Uploaded files: AES-GCM over the raw bytes, stored as nonce + ciphertext."""
+
+    impl = sa.LargeBinary
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        nonce = os.urandom(NONCE_BYTES)
+        return nonce + AESGCM(_key()).encrypt(nonce, value, None)
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else AESGCM(_key()).decrypt(value[:NONCE_BYTES], value[NONCE_BYTES:], None)

@@ -1,6 +1,6 @@
 import logging
 import os
-from datetime import timedelta
+from datetime import date, timedelta
 
 from flask import Flask, g, render_template
 from flask_limiter import Limiter
@@ -25,6 +25,7 @@ CSP = {
 
 def create_app(test_config: dict | None = None) -> Flask:
     from . import auth, operator, rider
+    from .bootstrap import ensure_super_operator
     from .crypto import load_key
     from .expiry import bucket, days_left_text
     from .models import db, today
@@ -41,7 +42,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=timedelta(minutes=int(env.get("SESSION_IDLE_MINUTES", "30"))),
-        MAX_CONTENT_LENGTH=64 * 1024,
+        MAX_CONTENT_LENGTH=6 * 1024 * 1024,  # uploads are capped at 5 MB in app/files.py
     )
     app.config.update(test_config or {})
 
@@ -69,7 +70,9 @@ def create_app(test_config: dict | None = None) -> Flask:
     for blueprint in (auth.bp, operator.bp, rider.bp):
         app.register_blueprint(blueprint)
     app.cli.add_command(seed_command)
+    app.cli.add_command(ensure_super_operator)
     app.add_template_global(bucket)
+    app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
 
     @app.context_processor

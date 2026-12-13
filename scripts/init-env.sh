@@ -12,5 +12,7 @@ umask 077
   echo "APP_DB_PASSWORD=$(openssl rand -hex 24)"
   echo "SECRET_KEY=$(openssl rand -hex 32)"
   echo "DATA_ENCRYPTION_KEY=$(openssl rand -base64 32 | tr '+/' '-_')"
+  echo "SUPER_OPERATOR_EMAIL=mega@example.com"  # change to the real mega operator's email
+  echo "SUPER_OPERATOR_PASSWORD=$(openssl rand -base64 18 | tr '+/' '-_')"
 } > .env
 echo "Wrote .env with new secrets."

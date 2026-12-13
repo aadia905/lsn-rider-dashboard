@@ -1,9 +1,12 @@
 import re
+from datetime import date
 
 from flask_wtf import FlaskForm
-from wtforms import EmailField, PasswordField, SelectField, StringField
+from flask_wtf.file import FileField, FileRequired
+from wtforms import DateField, EmailField, PasswordField, SelectField, SelectMultipleField, StringField
 from wtforms.fields import SelectChoice
-from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, Regexp
+from wtforms.widgets import CheckboxInput, ListWidget
+from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, Regexp, ValidationError
 
 PASSWORD_MIN = 12
 
@@ -30,6 +33,17 @@ class ChangePasswordForm(FlaskForm):
 
 class IssueLoginForm(FlaskForm):
     email = EmailField("Rider's email", validators=[DataRequired(), Email(), Length(max=254)])
+
+
+class OperatorForm(FlaskForm):
+    email = EmailField("Operator's email", validators=[DataRequired(), Email(), Length(max=254)])
+    markets = SelectMultipleField(
+        "Markets",
+        default=["UAE"],
+        widget=ListWidget(prefix_label=False),
+        option_widget=CheckboxInput(),
+        validators=[DataRequired(message="Pick at least one market.")],
+    )
 
 
 
@@ -65,3 +79,31 @@ class VehicleForm(FlaskForm):
     @property
     def plate(self) -> str | None:
         return f"{self.plate_code.data}{self.plate_number.data}" if self.plate_code.data else None
+
+
+class UploadForm(FlaskForm):
+    document_type = SelectField("Document")
+    document_number = StringField(
+        "Document number",
+        filters=[lambda v: v.strip() if v else v],
+        validators=[DataRequired(message="Enter the number printed on the document."), Length(max=40)],
+    )
+    issue_date = DateField("Issued on", validators=[DataRequired(message="Enter the issue date.")])
+    expiry_date = DateField("Expires on", validators=[DataRequired(message="Enter the expiry date.")])
+    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", validators=[FileRequired(message="Choose a file.")])
+
+    def validate_expiry_date(self, field):
+        if self.issue_date.data and field.data and field.data <= self.issue_date.data:
+            raise ValidationError("The expiry date must be after the issue date.")
+
+
+class UnlockForm(FlaskForm):
+    password = PasswordField("Your account password", validators=[DataRequired(), Length(max=128)])
+
+
+class BirthDateForm(FlaskForm):
+    date_of_birth = DateField("Date of birth", validators=[DataRequired(message="Enter the date of birth.")])
+
+    def validate_date_of_birth(self, field):
+        if field.data and not (1940 <= field.data.year <= date.today().year - 16):
+            raise ValidationError("Check the year.")

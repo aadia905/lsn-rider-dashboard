@@ -1,0 +1,90 @@
+"""Several operators; one mega operator, set only from the environment, manages them."""
+
+import re
+
+import sqlalchemy as sa
+
+from app.models import User, db
+
+from .conftest import PASSWORD, login, make_rider, make_user
+
+MEGA_PW = "mega password from env"
+
+
+def make_mega(app, monkeypatch, email="mega@example.com", password=MEGA_PW):
+    monkeypatch.setenv("SUPER_OPERATOR_EMAIL", email)
+    monkeypatch.setenv("SUPER_OPERATOR_PASSWORD", password)
+    result = app.test_cli_runner().invoke(args=["ensure-super-operator"])
+    assert result.exit_code == 0, result.output
+    return db.session.scalar(sa.select(User).where(User.email == email))
+
+
+def test_env_creates_and_updates_the_mega_operator(app, client, monkeypatch):
+    mega = make_mega(app, monkeypatch)
+    assert mega.is_super and mega.role == "operator" and not mega.must_change_password
+    assert login(client, "mega@example.com", MEGA_PW).headers["Location"] == "/operator/"
+
+    make_mega(app, monkeypatch, password="a brand new env password")  # .env changed
+    other = app.test_client()
+    assert "/operator/" not in login(other, "mega@example.com", MEGA_PW).headers.get("Location", "")
+    assert login(other, "mega@example.com", "a brand new env password").status_code == 302
+
+
+def test_only_one_mega_operator_and_short_password_refused(app, monkeypatch):
+    first = make_mega(app, monkeypatch, email="first@example.com")
+    make_mega(app, monkeypatch, email="second@example.com")
+    db.session.refresh(first)
+    assert not first.is_super
+    monkeypatch.setenv("SUPER_OPERATOR_PASSWORD", "short")
+    assert app.test_cli_runner().invoke(args=["ensure-super-operator"]).exit_code != 0
+
+
+def test_mega_operator_adds_an_operator_who_can_log_in(app, client, monkeypatch):
+    make_mega(app, monkeypatch)
+    login(client, "mega@example.com", MEGA_PW)
+    page = client.post("/operator/team", data={"email": "New.Op@example.com", "markets": ["UAE"]}).get_data(as_text=True)
+    temp = re.search(r"<code>([^<]+)</code>", page).group(1)
+    new = db.session.scalar(sa.select(User).where(User.email == "new.op@example.com"))
+    assert new.role == "operator" and new.markets == ["UAE"] and not new.is_super and new.must_change_password
+    assert login(app.test_client(), "new.op@example.com", temp).status_code == 302
+
+
+def test_disabled_operator_is_logged_out_and_refused(app, client, monkeypatch):
+    make_mega(app, monkeypatch)
+    op = make_user("op@example.com", role="operator")
+    op_client = app.test_client()
+    login(op_client, "op@example.com")
+    assert op_client.get("/operator/").status_code == 200
+
+    login(client, "mega@example.com", MEGA_PW)
+    client.post(f"/operator/team/{op.id}/active", data={"active": "0"})
+    assert op_client.get("/operator/").status_code == 302  # open session ended
+    assert "/operator/" not in login(app.test_client(), "op@example.com").headers.get("Location", "")
+
+    client.post(f"/operator/team/{op.id}/active", data={"active": "1"})
+    assert login(app.test_client(), "op@example.com", PASSWORD).headers["Location"] == "/operator/"
+
+
+def test_normal_operators_cannot_manage_the_team(app, client, monkeypatch):
+    mega = make_mega(app, monkeypatch)
+    other = make_user("other@example.com", role="operator")
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    assert client.get("/operator/team").status_code == 403
+    assert client.post("/operator/team", data={"email": "x@example.com", "markets": ["UAE"]}).status_code == 403
+    assert client.post(f"/operator/team/{other.id}/active", data={"active": "0"}).status_code == 403
+    assert client.post(f"/operator/team/{other.id}/reset-password").status_code == 403
+    assert "Team" not in client.get("/operator/").get_data(as_text=True)
+    db.session.refresh(other)
+    assert other.active and db.session.get(User, mega.id).is_super
+
+
+def test_mega_operator_cannot_be_changed_from_the_ui(app, client, monkeypatch):
+    mega = make_mega(app, monkeypatch)
+    rider_user = make_user("rider@example.com", rider=make_rider())
+    login(client, "mega@example.com", MEGA_PW)
+    assert client.post(f"/operator/team/{mega.id}/active", data={"active": "0"}).status_code == 404
+    assert client.post(f"/operator/team/{mega.id}/reset-password").status_code == 404
+    assert client.post(f"/operator/team/{rider_user.id}/active", data={"active": "0"}).status_code == 404
+    db.session.refresh(mega)
+    assert mega.active

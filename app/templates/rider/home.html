@@ -24,11 +24,13 @@
     {{ status(doc.expiry_date, today) }}
     <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
     <span class="doc-date">Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+    {% if doc.file_type %}<a class="doc-action" href="{{ url_for('rider.download', doc_id=doc.id) }}">Download{% if doc.document_type.password_protected %} (locked PDF){% endif %}</a>{% endif %}
   </li>
 {% else %}
   <li><span class="empty">No documents recorded yet. Your operator adds them.</span></li>
 {% endfor %}
 </ul>
+<div class="panel-body"><a class="btn secondary" href="{{ url_for('rider.upload') }}">Upload medical test or licence</a></div>
 </section>
 
 <h2>My vehicle</h2>

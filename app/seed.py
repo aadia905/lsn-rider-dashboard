@@ -9,6 +9,7 @@ import click
 import sqlalchemy as sa
 from flask.cli import with_appcontext
 
+from .files import fake_pdf
 from .models import (
     Asset,
     Document,
@@ -31,6 +32,8 @@ LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", 
 NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
 PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
 DOCUMENT_TYPES = ["Visa", "Medical test", "Emirates ID", "Driving licence", "Employment contract"]
+RIDER_UPLOADS = {"Medical test", "Driving licence"}  # riders upload these themselves
+PASSWORD_PROTECTED = {"Employment contract"}  # downloaded as a PDF locked with the rider's birthday
 # Where each document's expiry lands, in days from today, and how often: most papers are
 # fine, a few need attention, so the demo looks like a real roster rather than a fire.
 EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 150, 240, 330, 420, 510]
@@ -69,7 +72,11 @@ def seed_command(reset: bool) -> None:
         db.session.add(User(email=email, role=role, password_hash=hasher.hash(password), must_change_password=False, **fields))
         logins.append((role, email, password))
 
-    types = [DocumentType(market=MARKET, name=name) for name in DOCUMENT_TYPES]  # cycles and timing: unknown
+    types = [  # renewal cycles and timing: unknown
+        DocumentType(market=MARKET, name=name, rider_uploads=name in RIDER_UPLOADS, password_protected=name in PASSWORD_PROTECTED)
+        for name in DOCUMENT_TYPES
+    ]
+    contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
     db.session.add_all(types)
     db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=now.replace(day=1), is_placeholder=True))
     db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
@@ -83,6 +90,7 @@ def seed_command(reset: bool) -> None:
             market=MARKET,
             nationality=rng.choice(NATIONALITIES),
             phone=f"+971 50 000 {n:04d}",
+            date_of_birth=(now - timedelta(days=rng.randint(21 * 365, 45 * 365))).isoformat(),
             deployment_date=now - timedelta(days=rng.randint(10, 600)),
             status="onboarding" if n % 8 == 0 else "active",
             manpower_partner=rng.choice(PARTNERS),
@@ -90,12 +98,16 @@ def seed_command(reset: bool) -> None:
         db.session.add(rider)
         for doc_type in types:
             expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
+            contract = contract_pdf if doc_type.password_protected else None
             db.session.add(Document(
                 rider=rider,
                 document_type=doc_type,
                 document_number=f"TEST-{doc_type.name[:3].upper()}-{n:03d}{rng.randint(100, 999)}",
                 issue_date=expiry - timedelta(days=730),
                 expiry_date=expiry,
+                file_data=contract,
+                file_type="application/pdf" if contract else None,
+                file_name="employment-contract.pdf" if contract else None,
             ))
         for item, amount in ONBOARDING_COSTS.items():
             db.session.add(OnboardingCost(rider=rider, item=item, amount=Decimal(amount), funded_date=rider.deployment_date))

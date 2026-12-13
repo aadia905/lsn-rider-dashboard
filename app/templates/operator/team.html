@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Team{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Operators</h1>
+    <p>Only you, the mega operator, can see this page. Your own login is set in the server settings.</p>
+  </div>
+</div>
+
+<table class="board list">
+  <thead>
+    <tr>
+      <th scope="col">Email</th>
+      <th scope="col">Markets</th>
+      <th scope="col" class="p2">Last login</th>
+      <th scope="col" class="action">Action</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for op in operators %}
+    <tr>
+      <td class="who">{{ op.email }}{% if op.is_super %}<span class="sub">Mega operator</span>{% elif not op.active %}<span class="sub">Disabled</span>{% endif %}</td>
+      <td>{{ op.markets | join(', ') }}</td>
+      <td class="p2 muted">{{ op.last_login.strftime('%d %b %Y') if op.last_login else 'Never' }}</td>
+      <td class="action">
+        {% if not op.is_super %}
+        <div class="row-actions">
+          <form method="post" action="{{ url_for('operator.set_operator_active', user_id=op.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="active" value="{{ '0' if op.active else '1' }}">
+            <button type="submit" class="btn quiet small" aria-label="{{ 'Disable' if op.active else 'Enable' }} {{ op.email }}">{{ 'Disable' if op.active else 'Enable' }}</button>
+          </form>
+          {% if op.active %}
+          <form method="post" action="{{ url_for('operator.reset_operator', user_id=op.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn quiet small" aria-label="Reset password for {{ op.email }}">Reset password</button>
+          </form>
+          {% endif %}
+        </div>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<section class="panel narrow add-operator">
+  <div class="panel-head"><h2>Add operator</h2><span class="label">Temporary password</span></div>
+  <div class="panel-body">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.email, 'off') }}
+      <fieldset class="checks">
+        <legend>Markets</legend>
+        {% for option in form.markets %}
+        <label>{{ option() }} {{ option.label.text }}</label>
+        {% endfor %}
+        {% for e in form.markets.errors %}<p class="error">{{ e }}</p>{% endfor %}
+      </fieldset>
+      <div class="actions"><button type="submit" class="btn">Add operator</button></div>
+    </form>
+  </div>
+</section>
+{% endblock %}

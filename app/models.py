@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
-from .crypto import EncryptedString, blind_index
+from .crypto import EncryptedBytes, EncryptedString, blind_index
 
 
 class Base(DeclarativeBase):
@@ -53,6 +53,7 @@ class Rider(db.Model):
     market: Mapped[str] = mapped_column(sa.String(8), index=True)
     nationality: Mapped[str] = mapped_column(sa.String(60))
     phone: Mapped[str | None] = mapped_column(EncryptedString)
+    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString)  # ISO YYYY-MM-DD; unlocks the contract PDF
     deployment_date: Mapped[date | None]
     status: Mapped[str] = mapped_column(choice("status", "onboarding", "active", "inactive"), default="onboarding")
     manpower_partner: Mapped[str | None] = mapped_column(sa.String(120))
@@ -69,6 +70,8 @@ class DocumentType(db.Model):
     required_before: Mapped[str] = mapped_column(
         choice("required_before", "onboarding", "first_delivery", "unknown"), default="unknown"
     )
+    rider_uploads: Mapped[bool] = mapped_column(default=False)  # riders upload this one themselves
+    password_protected: Mapped[bool] = mapped_column(default=False)  # download is a PDF locked with the rider's birthday
 
     __table_args__ = (sa.UniqueConstraint("market", "name"),)
 
@@ -84,6 +87,12 @@ class Document(db.Model):
     # Expiry status is derived from expiry_date; state only records a manual change.
     state: Mapped[str] = mapped_column(choice("state", "current", "superseded", "revoked"), default="current")
     card_ready_at: Mapped[datetime | None]  # operator holds the physical card for the rider to collect
+    # The uploaded scan, encrypted. Type comes from the file's own bytes, never the client.
+    file_data: Mapped[bytes | None] = mapped_column(EncryptedBytes, deferred=True)
+    file_type: Mapped[str | None] = mapped_column(sa.String(40))
+    file_name: Mapped[str | None] = mapped_column(sa.String(120))
+    file_uploaded_at: Mapped[datetime | None]
+    file_uploaded_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # no FK: the trail outlives the user
 
     rider: Mapped[Rider] = relationship(back_populates="documents")
     document_type: Mapped[DocumentType] = relationship()
@@ -223,6 +232,8 @@ class User(db.Model):
     temp_password_expires_at: Mapped[datetime | None]
     last_login: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    active: Mapped[bool] = mapped_column(default=True)  # disabled logins are refused
+    is_super: Mapped[bool] = mapped_column(default=False)  # the mega operator, set only from the environment
 
     rider: Mapped[Rider | None] = relationship(back_populates="user")
     operator_markets: Mapped[list["OperatorMarket"]] = relationship(cascade="all, delete-orphan")
@@ -233,6 +244,8 @@ class User(db.Model):
 
     @property
     def markets(self) -> list[str]:
+        if self.is_super:
+            return list(MARKET_TZ)
         return [m.market for m in self.operator_markets]
 
 

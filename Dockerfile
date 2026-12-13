@@ -20,4 +20,4 @@ EXPOSE 8000
 
 # shortcut: migrating on start is fine for one container; with several replicas run
 # `flask db upgrade` once as a separate job before rolling out instead.
-CMD ["sh", "-c", "flask db upgrade && exec gunicorn --no-control-socket --bind 0.0.0.0:8000 --workers 1 --threads 4 --access-logfile - 'app:create_app()'"]
+CMD ["sh", "-c", "flask db upgrade && flask ensure-super-operator && exec gunicorn --no-control-socket --bind 0.0.0.0:8000 --workers 1 --threads 4 --access-logfile - 'app:create_app()'"]
