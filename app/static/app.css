@@ -73,7 +73,7 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 ::selection { background: var(--alert); color: var(--alert-ink); }
-h1, h2 { margin: 0; line-height: 1.2; text-wrap: balance; }
+h1, h2 { margin: 0; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
 h1 { font-size: 1.75rem; font-weight: 700; }
 h2 { font-size: 1.25rem; font-weight: 700; margin-top: var(--space-7); margin-bottom: var(--space-3); }
 .page-head + h2 { margin-top: var(--space-5); }
@@ -132,6 +132,7 @@ main { max-width: 1240px; margin: 0 auto; padding: var(--space-6); }
   border-bottom: 2px solid var(--rule-strong);
   margin-bottom: var(--space-2);
 }
+.page-head > div { min-width: 0; max-width: 100%; }  /* long names wrap instead of pushing the page wide */
 .page-head p { color: var(--steel); margin: var(--space-1) 0 0; }
 .counts { display: flex; flex-wrap: wrap; gap: var(--space-5); margin: 0; }
 .counts div { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: var(--space-2); }
@@ -287,8 +288,9 @@ form { margin: 0; }
   border-bottom: 1px solid var(--rule);
 }
 .doc-list li:last-child { border-bottom: 0; }
+.doc-list li > * { min-width: 0; overflow-wrap: anywhere; }
 .doc-name { font-weight: 700; font-size: 1.0625rem; }
-.doc-days { font: 700 1.25rem/1.3 var(--mono); font-variant-numeric: tabular-nums; }
+.doc-days { font: 700 1.25rem/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .doc-date { color: var(--steel); font-size: 0.875rem; grid-column: 1 / -1; }
 .doc-list .status { justify-self: end; align-self: start; }
 .doc-list .empty { display: block; color: var(--steel); }
@@ -364,6 +366,7 @@ main > .panel { margin: 0 0 var(--space-5); }
 .todo-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
   padding: var(--space-4) var(--space-5); border-top: 1px solid var(--rule); font-weight: 600; }
 .todo-list li:first-child { border-top: 0; }
+.todo-list li > span { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .review-list { list-style: none; margin: 0; padding: 0; }
 .review-list > li.empty { color: var(--steel); }
 .review-list > li + li { margin-top: var(--space-4); }

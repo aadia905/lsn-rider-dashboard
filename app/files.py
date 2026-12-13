@@ -33,6 +33,8 @@ def read_upload(upload: FileStorage, pdf_only: bool) -> tuple[bytes, str] | str:
     if len(data) > MAX_UPLOAD_BYTES:
         return "The file is over 5 MB."
     mime = sniff(data)
+    if mime is None and data[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1", b"ftyphevc"):
+        return "iPhone photos (HEIC) don't work here. Take a screenshot of the photo and upload that, or upload a PDF."
     if mime is None:
         return "Upload a PDF, PNG or JPG."
     if pdf_only and mime != "application/pdf":

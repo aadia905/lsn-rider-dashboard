@@ -7,7 +7,7 @@ from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_migrate import Migrate
 from flask_talisman import Talisman
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.exceptions import HTTPException, InternalServerError
 
 limiter = Limiter(get_remote_address, storage_uri="memory://")
@@ -92,7 +92,8 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.errorhandler(HTTPException)
     def http_error(error):
-        return render_template("error.html", code=error.code, name=error.name), error.code
+        expired_form = isinstance(error, CSRFError)  # usually a page left open past the session timeout
+        return render_template("error.html", code=error.code, name=error.name, expired_form=expired_form), error.code
 
     @app.errorhandler(Exception)
     def unhandled_error(error):

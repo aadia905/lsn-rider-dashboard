@@ -8,7 +8,10 @@ from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, Email, EqualTo, Length, Optional, Regexp, ValidationError
 
+from .models import today
+
 PASSWORD_MIN = 12
+UPLOAD_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"  # phones offer the right pickers
 
 
 class LoginForm(FlaskForm):
@@ -90,11 +93,20 @@ class UploadForm(FlaskForm):
     )
     issue_date = DateField("Issued on", validators=[DataRequired(message="Enter the issue date.")])
     expiry_date = DateField("Expires on", validators=[DataRequired(message="Enter the expiry date.")])
-    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", validators=[FileRequired(message="Choose a file.")])
+    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT},
+                     validators=[FileRequired(message="Choose a file.")])
+
+    def validate_issue_date(self, field):
+        if field.data and field.data > today():
+            raise ValidationError("The issue date can't be in the future.")
+        if field.data and field.data.year < today().year - 30:
+            raise ValidationError("Check the year.")
 
     def validate_expiry_date(self, field):
         if self.issue_date.data and field.data and field.data <= self.issue_date.data:
             raise ValidationError("The expiry date must be after the issue date.")
+        if field.data and field.data.year > today().year + 30:
+            raise ValidationError("Check the year.")
 
 
 class ReviewForm(FlaskForm):

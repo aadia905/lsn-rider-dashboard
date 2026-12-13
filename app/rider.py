@@ -33,14 +33,16 @@ def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) 
         return url_for("rider.upload", type=t.id) if t.rider_uploads else None
 
     current_by_type = {d.document_type_id: d for d in documents}
+    refused = set()  # types already listed as turned down: don't list them again as missing
     for rejected in db.session.scalars(sa.select(Document).where(
         Document.rider_id == rider.id, Document.state == "revoked", Document.rejection_reason.is_not(None)
     ).order_by(Document.reviewed_at.desc())):
         cur = current_by_type.get(rejected.document_type_id)
         if cur and cur.file_uploaded_at and cur.file_uploaded_at > rejected.reviewed_at:
             continue  # already uploaded again
-        if any(t[0].startswith(f"Your {rejected.document_type.name} upload") for t in todo):
+        if rejected.document_type_id in refused:
             continue  # only the latest refusal per document
+        refused.add(rejected.document_type_id)
         todo.append((f"Your {rejected.document_type.name} upload was turned down: {rejected.rejection_reason}",
                      upload_link(rejected.document_type), "Upload again"))
     for doc in documents:
@@ -54,6 +56,8 @@ def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) 
             else:
                 todo.append((f"Your {name} {when}. Your operator renews it: check with them.", None, None))
     for t in rider.missing_types():
+        if t.id in refused:
+            continue
         if t.rider_uploads:
             todo.append((f"We don't have your {t.name} yet.", upload_link(t), "Upload"))
         else:
@@ -130,7 +134,11 @@ def upload():
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
     if request.method == "GET":
         form.document_type.data = request.args.get("type")  # preselect from a to-do link; unknown ids select nothing
-    if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
+    valid = form.validate_on_submit()
+    if valid and form.expiry_date.data < today(rider.market):
+        form.expiry_date.errors.append("This one has already expired. Upload your new document once you have it.")
+        valid = False
+    if valid and (doc := accept_upload(form, rider, allowed, g.user.id)):
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("rider.home"))
     return render_template("upload.html", form=form, heading="Upload a document", back=url_for("rider.home"),
