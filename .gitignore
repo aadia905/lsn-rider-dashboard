@@ -1,0 +1,22 @@
+# Secrets: never commit
+.env
+*.env
+!.env.example
+secrets/
+certs/
+*.pem
+*.key
+*.crt
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local tooling (reinstall: npx impeccable install --providers=claude --scope=project --yes)
+.claude/settings.local.json
+.claude/skills/impeccable/
+.claude/agents/impeccable-*
+.impeccable/config.local.json
+.impeccable/hook.*.json
