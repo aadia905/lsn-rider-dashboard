@@ -14,6 +14,10 @@ docker compose exec app flask seed           # fake data; prints dummy logins on
 
 Start over: `docker compose exec app flask seed --reset`. Wipe everything: `docker compose down -v`.
 
+### Portainer
+
+`compose.portainer.yaml` is the same stack with no files from this folder, for **Stacks → Add stack → Web editor**. Build the images on the Docker host first with `docker compose build`, then set the secrets from `.env` (or a fresh `init-env.sh` run) under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` unless `APP_PORT` is set. It can't run alongside the plain `docker compose` stack: both use the 172.30.0.0/24 database network that `pg_hba.conf` expects.
+
 ### Operators and the mega operator
 
 Any number of operators, each limited to their markets. One **mega operator** manages them (Team page: add, disable, reset password) and sees every market. Its login is set only in `.env` as `SUPER_OPERATOR_EMAIL` and `SUPER_OPERATOR_PASSWORD` (`init-env.sh` generates the password; change the email to the real person's). The container applies it on every start, so edit `.env` and `docker compose up -d` to change it; it can't be edited or disabled from the UI.

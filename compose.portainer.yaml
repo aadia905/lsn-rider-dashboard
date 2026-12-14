@@ -1,0 +1,66 @@
+# Rider Compliance for a Portainer stack (Stacks > Add stack > Web editor): paste this file in.
+#
+# It runs images, not this folder, so build them once on the Docker host first:
+#     docker compose build        (makes rider-compliance-app:latest and rider-compliance-db:latest)
+# Rebuild after pulling new code, then use "Update the stack" in Portainer.
+#
+# Set these under "Environment variables" in Portainer. Generate the values with
+# scripts/init-env.sh and copy them across; keep them out of git and out of chat.
+#   POSTGRES_PASSWORD, APP_DB_PASSWORD, SECRET_KEY, DATA_ENCRYPTION_KEY,
+#   SUPER_OPERATOR_EMAIL, SUPER_OPERATOR_PASSWORD (12+ characters)
+# Optional: APP_PORT (default 8001), ALERTS_EMAIL_ENABLED (default false).
+#
+# Losing DATA_ENCRYPTION_KEY makes phone numbers, birthdays, document numbers and files unreadable:
+# keep a copy somewhere safe. Demo data: open the app container's Console and run `flask seed --reset`
+# (it deletes everything first).
+
+services:
+  db:
+    image: rider-compliance-db:latest
+    pull_policy: never  # built locally, not on Docker Hub
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+    # No ports: only the app reaches the database, over the internal network.
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "rider"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    image: rider-compliance-app:latest
+    pull_policy: never
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?set DATA_ENCRYPTION_KEY}
+      SUPER_OPERATOR_EMAIL: ${SUPER_OPERATOR_EMAIL:?set SUPER_OPERATOR_EMAIL}
+      SUPER_OPERATOR_PASSWORD: ${SUPER_OPERATOR_PASSWORD:?set SUPER_OPERATOR_PASSWORD}
+      ALERTS_EMAIL_ENABLED: ${ALERTS_EMAIL_ENABLED:-false}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8001}:8000"  # this machine only; share for a demo with `tailscale serve`
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [db, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  db:
+    internal: true  # no route out to the internet or the LAN
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24  # must match docker/postgres/pg_hba.conf
+  web: {}
+
+volumes:
+  db-data:

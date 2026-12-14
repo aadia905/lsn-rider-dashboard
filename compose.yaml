@@ -2,16 +2,14 @@ name: rider-compliance
 
 services:
   db:
-    image: postgres:18.7-trixie
+    build: docker/postgres  # postgres:18.7 plus pg_hba.conf and init.sh
+    image: rider-compliance-db:latest
     restart: unless-stopped  # back after a reboot or a Docker restart; `docker compose stop` keeps it stopped
-    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?run scripts/init-env.sh first}
     volumes:
       - db-data:/var/lib/postgresql
-      - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
-      - ./docker/postgres/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     # No ports: only the app reaches the database, over the internal network.
     networks: [db]
     healthcheck:
@@ -22,6 +20,7 @@ services:
 
   app:
     build: .
+    image: rider-compliance-app:latest
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
