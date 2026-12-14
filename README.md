@@ -33,7 +33,7 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
 
 - **Operators**: Expiring (every document expired or due within 90 days, by bucket and market), Riders (search, filters, missing documents, add and edit riders, CSV export), Fleet (vehicles soonest service first; assign, record maintenance, add pool vehicles), To check (rider uploads), Emirates ID, Pay (orders CSV import, monthly payouts, close a month).
 - **Riders** (phone-first): things to do, documents with upload and the locked contract download, their vehicle, and their pay for closed months (gross, each deduction named, net).
-- **Pay**: gross = orders × rate card (placeholder AED 9.00, labelled in the UI); net = gross minus the named onboarding-cost instalment. When the 12-month clock starts and whether the instalment is fixed or a share of earnings are rows in the `setting` table, not code. The seed imports `data/sample-orders.csv` (static, fake) and closes the first month.
+- **Pay**: the operator types each rider's salary as monthly or yearly (a yearly one is paid in twelfths) and, optionally, an onboarding cost to recover: it is taken off in 12 equal monthly deductions, named on the payslip, starting the month it was entered. Pay → Calculate builds this month from active riders' salaries; a raise is just an edit, and closed months keep their figures. The seed gives every rider a fake salary and closes last month.
 - **Email alerts**: `docker compose exec app flask send-alerts` (run it daily from cron if wanted). Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending; no email provider is configured.
 
 ## Develop and test

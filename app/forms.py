@@ -125,16 +125,19 @@ class RiderForm(FlaskForm):
     nationality = StringField("Nationality", filters=[lambda v: v.strip() if v else v], validators=[DataRequired(message="Enter the nationality."), Length(max=60)])
     phone = StringField("Phone (optional)", filters=[lambda v: v.strip() if v else v], render_kw={"inputmode": "tel", "autocomplete": "off"},
                         validators=[Optional(), Regexp(r"^\+?[0-9 ]{7,20}$", message="Use digits, spaces and an optional + at the start.")])
-    date_of_birth = DateField("Date of birth (optional, unlocks the contract PDF)", validators=[Optional(), _check_birth_year])
+    date_of_birth = DateField("Date of birth (optional)", validators=[Optional(), _check_birth_year])
     deployment_date = DateField("Deployed on (optional)", validators=[Optional()])
     status = SelectField("Status", choices=[SelectChoice("onboarding", "Onboarding"), SelectChoice("active", "Active"),
                                             SelectChoice("inactive", "Inactive")])
     manpower_partner = StringField("Manpower partner (optional)", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=120)])
+    salary = DecimalField("Salary in AED (optional)", places=2, render_kw={"inputmode": "decimal"},
+                          validators=[Optional(), NumberRange(min=0, max=10_000_000, message="Enter an amount from 0 to 10,000,000.")])
+    salary_period = SelectField("Salary is", default="monthly", choices=[SelectChoice("monthly", "Monthly"), SelectChoice("yearly", "Yearly")])
+    recovery_amount = DecimalField("Onboarding cost to recover in AED (optional; taken off in 12 equal months)", places=2,
+                                   render_kw={"inputmode": "decimal"},
+                                   validators=[Optional(), NumberRange(min=0, max=1_000_000, message="Enter an amount from 0 to 1,000,000.")])
 
 
-class OrdersForm(FlaskForm):
-    file = FileField("Orders CSV (rider_email,date,orders; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
-                     validators=[FileRequired(message="Choose the CSV file.")])
 
 
 def _not_future(form, field):

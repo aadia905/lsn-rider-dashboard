@@ -122,34 +122,24 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Onboarding costs</h2><span class="label">AED {{ '%.2f' % cost_total }}</span></div>
-  {% if costs %}
-  <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
-<table class="board list compact">
-    <thead><tr><th scope="col">Item</th><th scope="col">Funded</th><th scope="col" class="num">Amount</th></tr></thead>
-    <tbody>
-    {% for c in costs %}
-      <tr><td>{{ c.item }}</td><td>{{ c.funded_date.strftime('%d %b %Y') }}</td><td class="num">AED {{ '%.2f' % c.amount }}</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
-  {% else %}
-  <div class="panel-body"><p class="muted">No onboarding costs recorded.</p></div>
-  {% endif %}
+  <div class="panel-head"><h2>Salary and recovery</h2><a class="label" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></div>
+  <div class="panel-body"><dl class="facts">
+    <div><dt class="label">Salary</dt><dd>{% if rider.salary is not none %}{{ rider.salary | aed }} {{ rider.salary_period }}{% if rider.salary_period == 'yearly' %} ({{ rider.monthly_salary | aed }} a month){% endif %}{% else %}Not set{% endif %}</dd></div>
+    <div><dt class="label">To recover</dt><dd>{% if rider.recovery_amount %}{{ rider.recovery_amount | aed }}: {{ recovery_part | aed }} a month from {{ rider.recovery_start.strftime('%b %Y') }}, 12 months{% else %}Nothing{% endif %}</dd></div>
+  </dl></div>
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Payouts</h2><span class="label">Placeholder rate</span></div>
+  <div class="panel-head"><h2>Payouts</h2><span class="label">Monthly</span></div>
   {% if payouts %}
   <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
-    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
+    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Salary</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
     <tbody>
     {% for p in payouts %}
       <tr>
         <td><a href="{{ url_for('operator.period', period_id=p.period_id) }}">{{ p.period.start_date.strftime('%b %Y') }}</a> <span class="muted">{{ 'Final' if p.period.closed_at else 'Open' }}</span></td>
-        <td class="num">{{ p.orders }}</td><td class="num">{{ p.gross | aed }}</td>
+        <td class="num">{{ p.gross | aed }}</td>
         <td class="num">{{ p.deductions | sum(attribute='amount') | aed }}</td><td class="num">{{ p.net | aed }}</td>
       </tr>
     {% endfor %}
@@ -157,7 +147,7 @@
   </table>
 </div>
   {% else %}
-  <div class="panel-body"><p class="muted">No payouts yet. Import the orders CSV on the Pay page.</p></div>
+  <div class="panel-body"><p class="muted">No payouts yet. Set a salary, then calculate the month on the Pay page.</p></div>
   {% endif %}
 </section>
 {% endblock %}

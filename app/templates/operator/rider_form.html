@@ -6,7 +6,7 @@
   <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span><span class="label">Rider</span></div>
   <div class="panel-body">
     <h1 dir="auto">{{ rider.full_name if rider else 'New rider' }}</h1>
-    <p>Phone and date of birth are stored encrypted. {% if not rider %}Add their documents and a login from the rider's page next.{% endif %}</p>
+    <p>Phone and date of birth are stored encrypted; the date of birth unlocks the contract PDF. {% if not rider %}Add their documents and a login from the rider's page next.{% endif %}</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.full_name, 'off') }}
@@ -19,6 +19,11 @@
       </div>
       {{ field(form.status) }}
       {{ field(form.manpower_partner, 'off') }}
+      <div class="pair">
+        {{ field(form.salary, 'off') }}
+        {{ field(form.salary_period) }}
+      </div>
+      {{ field(form.recovery_amount, 'off') }}
       <div class="actions">
         <button type="submit" class="btn">{{ 'Save changes' if rider else 'Add rider' }}</button>
         <a href="{{ url_for('operator.rider', rider_id=rider.id) if rider else url_for('operator.home') }}">Cancel</a>

@@ -65,3 +65,12 @@ def test_riders_still_must_attach_a_file(client):
         "document_type": str(medical.id), "document_number": "TEST-M", "issue_date": "2026-12-01", "expiry_date": "2027-12-01"})
     assert "Choose a file." in page.get_data(as_text=True)
     assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 0
+
+
+def test_edit_page_shows_a_stored_birthday(client):
+    rider = make_rider()
+    rider.date_of_birth = "1995-04-03"
+    make_user("op@example.com", role="operator")
+    db.session.commit()
+    login(client, "op@example.com")
+    assert 'value="1995-04-03"' in client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)

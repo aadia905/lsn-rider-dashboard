@@ -2,8 +2,7 @@
 
 import random
 import secrets
-from datetime import date, timedelta
-from pathlib import Path
+from datetime import timedelta
 from decimal import Decimal
 
 import click
@@ -17,10 +16,7 @@ from .models import (
     Document,
     DocumentType,
     MaintenanceEvent,
-    OnboardingCost,
     OperatorMarket,
-    PayoutPeriod,
-    RateCard,
     Rider,
     Setting,
     User,
@@ -30,7 +26,6 @@ from .models import (
 )
 
 MARKET = "UAE"
-SAMPLE_ORDERS = Path(__file__).resolve().parent.parent / "data" / "sample-orders.csv"
 FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imran", "Jomon", "Kiran",
          "Lakshan", "Manoj", "Nabin", "Omar", "Prakash", "Rashid", "Sanjay", "Tariq", "Umesh", "Vikram"]
 LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", "Dummyar", "Fixture"]
@@ -47,12 +42,8 @@ EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 150, 240, 330, 420, 510]
 EXPIRY_WEIGHTS = [2, 3, 3, 3, 4, 4, 4, 4, 4, 15, 15, 15, 12, 12]
 SETTINGS = {
     "payout_period": "calendar_month",  # placeholder: unconfirmed, see docs/open-questions.md
-    "instalment_clock": "deployment_date",  # or "common_date"
-    "instalment_common_date": "",
-    "instalment_mode": "fixed",  # or "earnings_linked"
-    "instalment_months": "12",
 }
-ONBOARDING_COSTS = {"Visa": "3000.00", "Medical test": "350.00", "Emirates ID": "370.00", "Driving licence": "2400.00"}
+RECOVERY = Decimal("6120.00")  # fake onboarding cost (visa, medical, Emirates ID, licence) to win back
 RIDERS = 25
 WITHOUT_LOGIN = 2  # left without a login to demo "create login"
 
@@ -86,7 +77,6 @@ def seed_command(reset: bool) -> None:
     contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
     medical_pdf = fake_pdf("FAKE MEDICAL TEST - TEST DATA ONLY")
     db.session.add_all(types)
-    db.session.add(RateCard(market=MARKET, per_order_rate=Decimal("9.00"), effective_from=date(now.year - 1, 1, 1), is_placeholder=True))
     db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
 
     add_login("operator@example.com", "operator", operator_markets=[OperatorMarket(market=MARKET)])
@@ -126,8 +116,9 @@ def seed_command(reset: bool) -> None:
                 file_type="application/pdf" if contract else None,
                 file_name="employment-contract.pdf" if contract else None,
             ))
-        for item, amount in ONBOARDING_COSTS.items():
-            db.session.add(OnboardingCost(rider=rider, item=item, amount=Decimal(amount), funded_date=rider.deployment_date))
+        # Fake pay: most monthly, every fifth yearly; recovery runs from the deployment month.
+        rider.salary, rider.salary_period = (Decimal(rng.randrange(36000, 55200, 600)), "yearly") if n % 5 == 0 else (Decimal(rng.randrange(3000, 4600, 50)), "monthly")
+        rider.recovery_amount, rider.recovery_start = RECOVERY, rider.deployment_date.replace(day=1)
         if n <= RIDERS - 3:  # the last three riders have no asset yet
             interval = rng.choice([30, 60, 90])
             last = now - timedelta(days=rng.randint(0, interval + 20))
@@ -148,12 +139,11 @@ def seed_command(reset: bool) -> None:
         db.session.add(Asset(market=MARKET, type="bike", identifier=f"TEST-BK-P{n:02d}", service_interval_days=60, last_service_date=now))
 
     db.session.commit()
-    # Fake order counts (data/sample-orders.csv, static): the earliest month is closed so riders see a final ledger.
-    imported, problems = payouts.import_orders(SAMPLE_ORDERS.read_bytes(), [MARKET])
-    first = db.session.scalar(sa.select(PayoutPeriod).where(PayoutPeriod.market == MARKET).order_by(PayoutPeriod.start_date))
-    if first:
-        payouts.close(first)
+    # Last month is calculated and closed so riders see a final ledger; this month stays open.
+    last_month = payouts.period_for(MARKET, now.replace(day=1) - timedelta(days=1))
+    payouts.calculate(last_month)
+    payouts.close(last_month)
+    payouts.calculate(payouts.period_for(MARKET, now))
     click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
     for role, email, password in logins:
         click.echo(f"  {role:<8} {email:<26} {password}")
-    click.echo(f"Imported {imported} fake order rows ({len(problems)} skipped).")

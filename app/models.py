@@ -1,6 +1,6 @@
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
@@ -57,9 +57,25 @@ class Rider(db.Model):
     deployment_date: Mapped[date | None]
     status: Mapped[str] = mapped_column(choice("status", "onboarding", "active", "inactive"), default="onboarding")
     manpower_partner: Mapped[str | None] = mapped_column(sa.String(120))
+    salary: Mapped[Decimal | None] = mapped_column(Money)  # as the operator typed it, per salary_period; changed only for a raise
+    salary_period: Mapped[str] = mapped_column(choice("salary_period", "monthly", "yearly"), default="monthly")
+    recovery_amount: Mapped[Decimal | None] = mapped_column(Money)  # onboarding cost to win back, in 12 equal months
+    recovery_start: Mapped[date | None]  # first day of the first month a recovery deduction is taken
 
     documents: Mapped[list["Document"]] = relationship(back_populates="rider")
     user: Mapped["User | None"] = relationship(back_populates="rider")
+
+    __table_args__ = (
+        sa.CheckConstraint("salary >= 0", name="salary_not_negative"),
+        sa.CheckConstraint("recovery_amount > 0", name="recovery_positive"),
+    )
+
+    @property
+    def monthly_salary(self) -> Decimal | None:
+        """Each month's gross: a yearly salary is paid in twelve equal parts."""
+        if self.salary is None:
+            return None
+        return self.salary if self.salary_period == "monthly" else (self.salary / 12).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     def missing_types(self) -> list["DocumentType"]:
         """Document types of this rider's market with no current document."""
@@ -161,31 +177,6 @@ class MaintenanceEvent(db.Model):
     __table_args__ = (sa.CheckConstraint("cost >= 0", name="cost_not_negative"),)
 
 
-class RateCard(db.Model):
-    id: Mapped[uuid.UUID] = uuid_pk()
-    market: Mapped[str] = mapped_column(sa.String(8))
-    per_order_rate: Mapped[Decimal] = mapped_column(Money)
-    effective_from: Mapped[date]
-    is_placeholder: Mapped[bool] = mapped_column(default=True)
-
-    __table_args__ = (
-        sa.UniqueConstraint("market", "effective_from"),
-        sa.CheckConstraint("per_order_rate > 0", name="rate_positive"),
-    )
-
-
-class OnboardingCost(db.Model):
-    id: Mapped[uuid.UUID] = uuid_pk()
-    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
-    item: Mapped[str] = mapped_column(sa.String(80))
-    amount: Mapped[Decimal] = mapped_column(Money)
-    funded_date: Mapped[date]
-
-    rider: Mapped[Rider] = relationship()
-
-    __table_args__ = (sa.CheckConstraint("amount > 0", name="amount_positive"),)
-
-
 class PayoutPeriod(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
     market: Mapped[str] = mapped_column(sa.String(8))
@@ -203,7 +194,6 @@ class Payout(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
     period_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("payout_period.id"))
     rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
-    orders: Mapped[int]
     gross: Mapped[Decimal] = mapped_column(Money)
     net: Mapped[Decimal] = mapped_column(Money)  # may go negative; see docs/open-questions.md
 
@@ -213,7 +203,6 @@ class Payout(db.Model):
 
     __table_args__ = (
         sa.UniqueConstraint("period_id", "rider_id"),
-        sa.CheckConstraint("orders >= 0", name="orders_not_negative"),
         sa.CheckConstraint("gross >= 0", name="gross_not_negative"),
     )
 
@@ -225,20 +214,6 @@ class PayoutDeduction(db.Model):
     amount: Mapped[Decimal] = mapped_column(Money)
 
     __table_args__ = (sa.CheckConstraint("amount >= 0", name="amount_not_negative"),)
-
-
-class DailyOrders(db.Model):
-    """Order counts per rider per day, imported from the (fake) orders CSV. Re-importing a day replaces it."""
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
-    order_date: Mapped[date]
-    orders: Mapped[int]
-
-    __table_args__ = (
-        sa.UniqueConstraint("rider_id", "order_date"),
-        sa.CheckConstraint("orders >= 0", name="orders_not_negative"),
-    )
 
 
 class Setting(db.Model):

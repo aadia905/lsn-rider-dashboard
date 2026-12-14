@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>{{ period.start_date.strftime('%B %Y') }} · {{ period.market }}</h1>
-    <p>{% if period.closed_at %}Closed {{ period.closed_at.strftime('%d %b %Y') }}. Riders see these figures.{% else %}Open: figures change when orders are imported again. Riders can't see it yet. Recalculate also redoes any later open month.{% endif %}</p>
+    <p>{% if period.closed_at %}Closed {{ period.closed_at.strftime('%d %b %Y') }}. Riders see these figures.{% else %}Open: riders can't see it yet. Recalculate after adding a rider, a salary or a recovery amount.{% endif %}</p>
   </div>
   {% if not period.closed_at %}
   <div class="actions">
@@ -18,24 +18,22 @@
   {% endif %}
 </div>
 <dl class="facts rules">
-  <div><dt class="label">Rate</dt><dd>{% if rate %}{{ rate.per_order_rate | aed }} per order{% if rate.is_placeholder %} (placeholder){% endif %}{% else %}No rate card{% endif %}</dd></div>
-  <div><dt class="label">Instalment</dt><dd>{{ 'Fixed' if rules.instalment_mode == 'fixed' else rules.instalment_percent ~ '% of gross' }} over {{ rules.instalment_months }} months</dd></div>
-  <div><dt class="label">Clock starts</dt><dd>{{ 'Each rider\'s deployment' if rules.instalment_clock != 'common_date' or not rules.instalment_common_date else rules.instalment_common_date | fmt_iso_date }}</dd></div>
+  <div><dt class="label">Gross</dt><dd>Each active rider's salary (yearly ÷ 12)</dd></div>
+  <div><dt class="label">Recovery</dt><dd>Amount ÷ 12, for 12 months</dd></div>
 </dl>
 <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
-  <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
+  <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Salary</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
   <tbody>
   {% for p in rows %}
     <tr>
       <td><a href="{{ url_for('operator.rider', rider_id=p.rider_id) }}">{{ p.rider.full_name }}</a></td>
-      <td class="num">{{ p.orders }}</td>
       <td class="num">{{ p.gross | aed }}</td>
       <td>{% for d in p.deductions %}{{ d.name }}: {{ d.amount | aed }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">None</span>{% endfor %}</td>
       <td class="num">{{ p.net | aed }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="empty">No orders imported for this month yet.</td></tr>
+    <tr><td colspan="4" class="empty">No active rider has a salary yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>

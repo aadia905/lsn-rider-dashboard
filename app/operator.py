@@ -11,8 +11,8 @@ from wtforms.fields import SelectChoice
 
 from . import payouts
 from .files import accept_upload, send
-from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OrdersForm, ReviewForm, RiderForm, ServiceForm
-from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, OnboardingCost, Payout, Rider, User, db, today, utcnow
+from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, ReviewForm, RiderForm, ServiceForm
+from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -202,6 +202,12 @@ def _save_rider(form: RiderForm, rider: Rider) -> None:
     rider.date_of_birth = form.date_of_birth.data.isoformat() if form.date_of_birth.data else None
     rider.deployment_date, rider.status = form.deployment_date.data, form.status.data
     rider.manpower_partner = form.manpower_partner.data or None
+    rider.salary, rider.salary_period = form.salary.data, form.salary_period.data  # a raise: closed months keep the old figure
+    rider.recovery_amount = form.recovery_amount.data or None
+    if rider.recovery_amount is None:
+        rider.recovery_start = None
+    elif rider.recovery_start is None:  # the 12 months start in the month the amount is first entered
+        rider.recovery_start = today(rider.market).replace(day=1)
 
 
 def _rider_form(**prefill) -> RiderForm:
@@ -226,7 +232,9 @@ def new_rider():
 @bp.route("/riders/<uuid:rider_id>/edit", methods=["GET", "POST"])
 def edit_rider(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    form = _rider_form(obj=rider, date_of_birth=date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None)
+    form = _rider_form(obj=rider)
+    if not form.is_submitted():  # stored as ISO text (encrypted); `obj` would hand the field a string
+        form.date_of_birth.data = date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None
     if form.validate_on_submit():
         _save_rider(form, rider)
         db.session.commit()
@@ -249,8 +257,7 @@ def rider(rider_id: uuid.UUID):
         .order_by(MaintenanceEvent.event_date.desc())
         .limit(10)
     ).all()
-    costs = db.session.scalars(sa.select(OnboardingCost).where(OnboardingCost.rider_id == rider.id).order_by(OnboardingCost.funded_date)).all()
-    payouts = db.session.scalars(
+    ledger = db.session.scalars(
         sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id).order_by(PayoutPeriod.start_date.desc()).limit(12)
     ).all()
     audit("rider_viewed", g.user.id, f"rider={rider.id}")  # the page shows phone numbers: keep a trail
@@ -261,9 +268,8 @@ def rider(rider_id: uuid.UUID):
         history=[d for d in documents if d.state != "current"],
         assets=assets,
         events=events,
-        costs=costs,
-        cost_total=sum((c.amount for c in costs), start=0),
-        payouts=payouts,
+        recovery_part=payouts.monthly_part(rider.recovery_amount) if rider.recovery_amount else None,
+        payouts=ledger,
         missing=rider.missing_types(),
         emirates_id=EMIRATES_ID,
     )
@@ -438,23 +444,22 @@ def _period_or_404(period_id: uuid.UUID) -> PayoutPeriod:
 
 @bp.route("/pay", methods=["GET", "POST"])
 def pay():
-    """Pay periods, newest first, and the orders CSV import."""
-    form = OrdersForm()
-    result = None
-    if form.validate_on_submit():
-        imported, problems = payouts.import_orders(form.file.data.read(payouts.MAX_CSV_BYTES + 1), g.user.markets)
-        audit("orders_imported", g.user.id, f"rows={imported} problems={len(problems)}")
-        result = {"imported": imported, "problems": problems}
+    """Pay periods, newest first; POST calculates this month from each active rider's salary."""
+    if request.method == "POST":
+        errors = [e for market in g.user.markets if (e := payouts.calculate(payouts.period_for(market, today())))]
+        audit("payouts_calculated", g.user.id)
+        flash(" ".join(errors) or f"{today():%B %Y} calculated from each active rider's salary.")
+        return redirect(url_for("operator.pay"))
     totals = (
-        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.orders), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
+        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
         .group_by(Payout.period_id).subquery()
     )
     periods = db.session.execute(
-        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3], totals.c[4])
+        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3])
         .outerjoin(totals, totals.c.period_id == PayoutPeriod.id)
         .where(PayoutPeriod.market.in_(g.user.markets)).order_by(PayoutPeriod.start_date.desc())
     ).all()
-    return render_template("operator/pay.html", form=form, result=result, periods=periods)
+    return render_template("operator/pay.html", periods=periods, month=today())
 
 
 @bp.get("/pay/<uuid:period_id>")
@@ -463,13 +468,13 @@ def period(period_id: uuid.UUID):
     rows = db.session.scalars(
         sa.select(Payout).join(Rider).where(Payout.period_id == period.id).order_by(Rider.full_name)
     ).all()
-    return render_template("operator/period.html", period=period, rows=rows, rate=payouts.rate_for(period), rules=payouts.settings(period.market))
+    return render_template("operator/period.html", period=period, rows=rows)
 
 
 @bp.post("/pay/<uuid:period_id>/recalculate")
 def recalculate(period_id: uuid.UUID):
     period = _period_or_404(period_id)
-    flash(payouts.calculate_from(period) or "Recalculated from the imported orders and current settings.")
+    flash(payouts.calculate(period) or "Recalculated from each active rider's salary and recovery amount.")
     audit("payouts_recalculated", g.user.id, f"period={period.id}")
     return redirect(url_for("operator.period", period_id=period.id))
 

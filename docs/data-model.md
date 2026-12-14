@@ -15,18 +15,15 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 
 | Table | Purpose | Key rules |
 |---|---|---|
-| `rider` | One delivery rider | `status`: onboarding / active / inactive. `phone` encrypted. |
+| `rider` | One delivery rider | `status`: onboarding / active / inactive. `phone` encrypted. `salary` + `salary_period` (monthly / yearly), CHECK `salary >= 0`. `recovery_amount` (CHECK `> 0`) is deducted in 12 equal months from `recovery_start` (the month it was first entered). |
 | `document_type` | A document a market requires (visa, medical test, Emirates ID, driving licence, employment contract) | Unique per `(market, name)`. `renewal_cycle_months` nullable = not known yet. `required_before`: onboarding / first_delivery / unknown. |
 | `document` | One copy of a document held by a rider | CHECK `expiry_date > issue_date`. `state`: current / superseded / revoked. At most one **current** document per rider and type (partial unique index). A renewal is a new row; the old row becomes superseded, so history stays. |
 | `asset` | A bike or cycle | `owner`: lsn / partner / rider / unknown. `rider_id` null = in the pool. CHECK `service_interval_days > 0`. |
 | `maintenance_event` | Service, repair, inspection | CHECK `cost >= 0`. Logging a `service` updates `asset.last_service_date` when it is later. |
-| `rate_card` | Per-order rate for a market from a date | Unique `(market, effective_from)`. `is_placeholder` until LSN gives real rates. |
-| `onboarding_cost` | Costs LSN funded for a rider (visa, licence…) | CHECK `amount > 0`. Recovered by the monthly instalment. |
 | `payout_period` | A pay period for a market | `closed_at` null = open (figures may change); set = frozen. |
 | `payout` | One rider's pay for one period | Unique `(period_id, rider_id)`. `gross` ≥ 0. `net` may go negative (open question). |
 | `payout_deduction` | A named line taken off gross | CHECK `amount >= 0`. |
-| `daily_orders` | Orders per rider per day, from the orders CSV | Unique `(rider_id, order_date)`: re-importing a day replaces it. CHECK `orders >= 0`. |
-| `setting` | Unconfirmed business rules as data | Key `(key, market)`. Seeded: `payout_period`, `instalment_clock`, `instalment_common_date`, `instalment_mode`, `instalment_months`. `instalment_percent` (earnings-linked mode) defaults to 10 in `app/payouts.py`. |
+| `setting` | Unconfirmed business rules as data | Key `(key, market)`. Seeded: `payout_period`. |
 | `user` | A login | `email` unique, lower-case. Argon2id `password_hash`. CHECK: `role = 'rider'` exactly when `rider_id` is set. `must_change_password` + `temp_password_expires_at` (72 h) for operator-issued temporary passwords. |
 | `operator_market` | Which markets an operator manages | Key `(user_id, market)`. |
 | `audit_event` | Logins, failed logins, permission denials, password events, exports | Ids and route names only, never personal data. No FK to `user`, so the trail outlives deletions. |

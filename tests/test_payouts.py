@@ -1,4 +1,4 @@
-"""Payout maths, the orders CSV import, closing a month, and who sees which ledger."""
+"""Payout maths (salary minus a recovery split over 12 months), closing a month, and who sees which ledger."""
 
 from datetime import date
 from decimal import Decimal
@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 
 from app import payouts
-from app.models import DailyOrders, OnboardingCost, Payout, PayoutPeriod, RateCard, Setting, db
+from app.models import Payout, PayoutPeriod, Rider, db, today
 
 from .conftest import login, make_rider, make_user
 
@@ -17,114 +17,90 @@ def _app_context(app):
     yield
 
 
-def world(deployed=date(2026, 10, 15), cost="6120.00"):
-    db.session.add(RateCard(market="UAE", per_order_rate=Decimal("9.00"), effective_from=date(2026, 1, 1)))
+def world(salary="4500.00", period="monthly", recovery="6120.00", start=date(2026, 10, 1)):
     rider = make_rider()
-    rider.deployment_date = deployed
-    db.session.add(OnboardingCost(rider=rider, item="Visa", amount=Decimal(cost), funded_date=deployed))
+    rider.status, rider.salary, rider.salary_period = "active", Decimal(salary), period
+    rider.recovery_amount, rider.recovery_start = (Decimal(recovery), start) if recovery else (None, None)
     make_user("rider@example.com", rider=rider)
     db.session.commit()
     return rider
-
-
-def csv(*rows):
-    return ("rider_email,date,orders\n" + "".join(f"{r}\n" for r in rows)).encode()
-
-
-def month_of(email, year_month, total, days=20):
-    """`total` orders spread evenly over `days` days of the month, as CSV lines."""
-    return [f"{email},{year_month}-{d:02d},{total // days}" for d in range(1, days + 1)]
 
 
 def payout_for(rider, month):
     return db.session.scalar(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id, PayoutPeriod.start_date == month))
 
 
-def set_rule(key, value):
-    db.session.merge(Setting(key=key, market="UAE", value=value))
-    db.session.commit()
+def calc(month):
+    period = payouts.period_for("UAE", month)
+    assert payouts.calculate(period) is None
+    return period
 
 
-def test_gross_minus_named_fixed_instalment_is_net():
+def test_salary_minus_named_recovery_is_net():
     rider = world()
-    imported, problems = payouts.import_orders(csv(*month_of("rider@example.com", "2026-11", 480), "RIDER@example.com,2026-11-30,20"), ["UAE"])
-    assert (imported, problems) == (21, [])
+    calc(date(2026, 11, 1))
     p = payout_for(rider, date(2026, 11, 1))
-    assert (p.orders, p.gross) == (500, Decimal("4500.00"))
+    assert p.gross == Decimal("4500.00")
     assert [(d.name, d.amount) for d in p.deductions] == [("Onboarding cost recovery (2 of 12)", Decimal("510.00"))]
     assert p.net == Decimal("3990.00")
 
 
-def test_fixed_instalments_add_up_exactly_and_stop_after_twelve():
-    rider = world(deployed=date(2026, 1, 20), cost="1000.00")  # 1000 / 12 = 83.33..., the last takes the remainder
-    rules = payouts.settings("UAE")
-    amounts = []
-    for month in range(1, 14):
-        period = payouts.period_for("UAE", date(2026 + (month - 1) // 12, (month - 1) % 12 + 1, 1))
-        amounts.append(payouts.instalment(rider, period, Decimal("4000"), rules))
+def test_a_yearly_salary_is_paid_in_twelfths():
+    rider = world(salary="50000.00", period="yearly", recovery=None)
+    calc(date(2026, 11, 1))
+    assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("4166.67")
+
+
+def test_recovery_adds_up_exactly_and_stops_after_twelve():
+    rider = world(recovery="1000.00", start=date(2026, 1, 1))  # 1000 / 12 = 83.33..., the last takes the remainder
+    amounts = [payouts.instalment(rider, payouts.period_for("UAE", date(2026 + (m - 1) // 12, (m - 1) % 12 + 1, 1))) for m in range(1, 14)]
     assert [a[1] for a in amounts[:11]] == [Decimal("83.33")] * 11
     assert amounts[11] == ("Onboarding cost recovery (12 of 12)", Decimal("83.37"))
     assert sum(a[1] for a in amounts[:12]) == Decimal("1000.00")
-    assert amounts[12] is None  # month 13: nothing owed
+    assert amounts[12] is None
+    assert payouts.instalment(rider, payouts.period_for("UAE", date(2025, 12, 1))) is None  # nothing before the start
 
 
-def test_common_date_clock_and_no_deduction_before_it():
-    rider = world(deployed=date(2025, 1, 1))  # alone, the 12 months would be long over
-    set_rule("instalment_clock", "common_date")
-    set_rule("instalment_common_date", "2026-12-01")
-    rules = payouts.settings("UAE")
-    assert payouts.instalment(rider, payouts.period_for("UAE", date(2026, 11, 1)), Decimal("4000"), rules) is None
-    assert payouts.instalment(rider, payouts.period_for("UAE", date(2026, 12, 1)), Decimal("4000"), rules)[0].endswith("(1 of 12)")
+def test_only_active_riders_with_a_salary_are_paid():
+    world()
+    db.session.add_all([make_rider("No Salary"), make_rider("Gone Rider")])
+    gone = db.session.scalar(sa.select(Rider).where(Rider.full_name == "Gone Rider"))
+    gone.status, gone.salary = "inactive", Decimal("4000")
+    db.session.commit()
+    period = calc(date(2026, 11, 1))
+    assert db.session.scalar(sa.select(sa.func.count()).where(Payout.period_id == period.id)) == 1
 
 
-def test_earnings_linked_takes_a_share_and_never_more_than_owed():
-    rider = world(cost="700.00")
-    set_rule("instalment_mode", "earnings_linked")
-    payouts.import_orders(csv(*month_of("rider@example.com", "2026-10", 500), *month_of("rider@example.com", "2026-11", 500)), ["UAE"])
-    assert payout_for(rider, date(2026, 10, 1)).deductions[0].amount == Decimal("450.00")  # 10% of 4500
-    assert payout_for(rider, date(2026, 11, 1)).deductions[0].amount == Decimal("250.00")  # only 250 still owed
-
-
-def test_import_reports_bad_lines_and_replaces_rather_than_doubles():
+def test_a_raise_changes_open_months_but_never_a_closed_one():
     rider = world()
-    make_rider("Ksa Rider", market="KSA")
-    imported, problems = payouts.import_orders(csv(
-        "rider@example.com,2026-11-02,10",
-        "nobody@example.com,2026-11-02,10",
-        "rider@example.com,02/11/2026,10",
-        "rider@example.com,2026-11-03,ten",
-        "rider@example.com,2026-11-04,9999",
-        "rider@example.com,2026-11-05,-1",
-    ), ["UAE"])
-    assert imported == 1 and [p.split(":")[0] for p in problems] == ["Line 3", "Line 4", "Line 5", "Line 6", "Line 7"]
-    payouts.import_orders(csv("rider@example.com,2026-11-02,30"), ["UAE"])
-    assert db.session.scalar(sa.select(sa.func.sum(DailyOrders.orders))) == 30
-    assert payout_for(rider, date(2026, 11, 1)).orders == 30
-    assert payouts.import_orders(b"email,day,count\nx,y,z\n", ["UAE"]) == (0, ["The first line must be exactly: rider_email,date,orders"])
-    assert payouts.import_orders(b"\xff\xfe junk", ["UAE"])[1] == ["The file isn't a UTF-8 CSV."]
+    november = calc(date(2026, 11, 1))
+    payouts.close(november)
+    rider.salary = Decimal("5000.00")
+    db.session.commit()
+    assert payouts.calculate(november) == "This period is closed. Its figures can't change."
+    calc(date(2026, 12, 1))
+    assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("4500.00")
+    assert payout_for(rider, date(2026, 12, 1)).gross == Decimal("5000.00")
 
 
-def test_a_closed_month_cannot_change():
-    rider = world()
-    payouts.import_orders(csv("rider@example.com,2026-11-02,100"), ["UAE"])
-    period = payout_for(rider, date(2026, 11, 1)).period
-    payouts.close(period)
-    imported, problems = payouts.import_orders(csv("rider@example.com,2026-11-03,100"), ["UAE"])
-    assert imported == 0 and "closed" in problems[0]
-    assert payouts.calculate(period) == "This period is closed. Its figures can't change."
-    assert payout_for(rider, date(2026, 11, 1)).orders == 100
-
-
-def test_operator_imports_closes_and_only_then_the_rider_sees_their_ledger(app, client):
-    rider = world()
+def test_operator_sets_pay_calculates_closes_and_only_then_the_rider_sees_it(client):
+    rider = make_rider()
+    make_user("rider@example.com", rider=rider)
     other = make_rider("Other Rider")
-    make_user("other@example.com", rider=other)
+    other.status, other.salary = "active", Decimal("1234.00")
     make_user("op@example.com", role="operator")
+    db.session.commit()
     login(client, "op@example.com")
-    page = client.post("/operator/pay", content_type="multipart/form-data", data={
-        "file": (__import__("io").BytesIO(csv(*month_of("rider@example.com", "2026-11", 500), "other@example.com,2026-11-02,123")), "orders.csv")})
-    assert "Every line imported" in page.get_data(as_text=True)
-    period = payout_for(rider, date(2026, 11, 1)).period
+    client.post(f"/operator/riders/{rider.id}/edit", data={
+        "full_name": rider.full_name, "market": "UAE", "nationality": rider.nationality, "status": "active",
+        "salary": "54000", "salary_period": "yearly", "recovery_amount": "1200"})
+    db.session.refresh(rider)
+    assert (rider.salary, rider.salary_period, rider.recovery_start) == (Decimal("54000.00"), "yearly", today().replace(day=1))
+    page = client.get(f"/operator/riders/{rider.id}").get_data(as_text=True)
+    assert "AED 54,000.00 yearly (AED 4,500.00 a month)" in page and "AED 100.00 a month from" in page
+    assert 'value="54000.00"' in client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)  # a raise starts from here
+    client.post("/operator/pay")
+    period = payout_for(rider, today().replace(day=1)).period
 
     client.post("/logout")
     login(client, "rider@example.com")
@@ -138,8 +114,19 @@ def test_operator_imports_closes_and_only_then_the_rider_sees_their_ledger(app, 
     client.post("/logout")
     login(client, "rider@example.com")
     home = client.get("/me/").get_data(as_text=True)
-    assert "November 2026" in home and "AED 4,500.00" in home and "Onboarding cost recovery (2 of 12)" in home and "AED 3,990.00" in home
-    assert "1,107.00" not in home  # the other rider's 123 orders x 9
+    assert "AED 4,500.00" in home and "Onboarding cost recovery (1 of 12)" in home and "AED 4,400.00" in home
+    assert "1,234.00" not in home  # the other rider's salary
+
+
+def test_clearing_the_recovery_clears_its_start(client):
+    rider = world()
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    client.post(f"/operator/riders/{rider.id}/edit", data={
+        "full_name": rider.full_name, "market": "UAE", "nationality": rider.nationality, "status": "active",
+        "salary": "4500", "salary_period": "monthly", "recovery_amount": ""})
+    db.session.refresh(rider)
+    assert (rider.recovery_amount, rider.recovery_start) == (None, None)
 
 
 def test_pay_pages_are_scoped_to_the_operators_markets(client):
@@ -151,12 +138,3 @@ def test_pay_pages_are_scoped_to_the_operators_markets(client):
     assert client.get(f"/operator/pay/{ksa_period.id}").status_code == 404
     assert client.post(f"/operator/pay/{ksa_period.id}/close").status_code == 404
     assert "November 2026" not in client.get("/operator/pay").get_data(as_text=True)
-
-
-def test_a_month_without_a_rate_is_reported_and_later_months_still_calculate():
-    rider = world()
-    db.session.execute(sa.update(RateCard).values(effective_from=date(2026, 12, 1)))
-    db.session.commit()
-    imported, problems = payouts.import_orders(csv("rider@example.com,2026-11-02,10", "rider@example.com,2026-12-02,10"), ["UAE"])
-    assert imported == 2 and problems == ["No rate card covers November 2026, so it wasn't calculated."]
-    assert payout_for(rider, date(2026, 11, 1)) is None and payout_for(rider, date(2026, 12, 1)).gross == Decimal("90.00")
