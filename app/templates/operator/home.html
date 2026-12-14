@@ -27,7 +27,7 @@
   </nav>
   <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
 </div>
-<table class="board">
+<table class="board linked">
   <thead>
     <tr>
       <th scope="col" class="p2">Expires</th>
@@ -46,7 +46,7 @@
     <tr>
       <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
       <td class="days">{% if doc %}{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small>{% else %}—{% endif %}</td>
-      <td class="who"><a href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>
       <td class="p2">{{ doc.document_type.name if doc else '—' }}</td>
       <td class="state">{% if doc %}{{ status(doc.expiry_date, today) }}{% else %}<span class="status is-none">None</span>{% endif %}</td>
       <td class="p3 muted">{{ rider.manpower_partner or '—' }}</td>

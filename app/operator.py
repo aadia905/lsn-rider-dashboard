@@ -298,6 +298,30 @@ def create_login(rider_id: uuid.UUID):
     return render_template("operator/create_login.html", rider=rider, form=form)
 
 
+@bp.route("/riders/<uuid:rider_id>/delete", methods=["GET", "POST"])
+def delete_rider(rider_id: uuid.UUID):
+    """Delete a rider and everything that is only theirs. Their vehicle goes back to the pool."""
+    rider = get_rider_or_404(g.user, rider_id)
+    documents = db.session.scalars(sa.select(Document).where(Document.rider_id == rider.id)).all()
+    payslips = db.session.scalars(sa.select(Payout).where(Payout.rider_id == rider.id)).all()
+    vehicle = db.session.scalar(sa.select(Asset).where(Asset.rider_id == rider.id))
+    if request.method == "GET":
+        return render_template("operator/delete_rider.html", rider=rider, documents=len(documents),
+                               payslips=len(payslips), vehicle=vehicle)
+    name = rider.full_name
+    for row in [*documents, *payslips]:  # payslips take their deduction lines with them
+        db.session.delete(row)
+    if vehicle:
+        vehicle.rider_id = None
+    if rider.user:
+        db.session.delete(rider.user)  # their sessions stop working at the next request
+    db.session.delete(rider)
+    db.session.commit()
+    audit("rider_deleted", g.user.id, f"rider={rider_id}")
+    flash(f"{name} was deleted.")
+    return redirect(url_for("operator.home"))
+
+
 @bp.get("/riders/<uuid:rider_id>/reset-password")
 def confirm_reset(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)

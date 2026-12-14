@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ rider.full_name }}{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>Delete rider</span><span class="label">{{ rider.market }}</span></div>
+  <div class="panel-body">
+    <h1 dir="auto">{{ rider.full_name }}</h1>
+    <p>This deletes the rider and everything that belongs only to them:</p>
+    <ul>
+      <li>{{ documents }} document{{ 's' if documents != 1 }}, with any uploaded files</li>
+      <li>{{ payslips }} payslip{{ 's' if payslips != 1 }}{% if payslips %}, including closed months{% endif %}</li>
+      <li>{% if rider.user %}Their login ({{ rider.user.email }}){% else %}No login to remove{% endif %}</li>
+    </ul>
+    {% if vehicle %}<p>{{ vehicle.identifier }} goes back to the pool.</p>{% endif %}
+    <p><strong>This can't be undone.</strong> To keep the record, set the status to Inactive instead.</p>
+    <form method="post" action="{{ url_for('operator.delete_rider', rider_id=rider.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions">
+        <button type="submit" class="btn">Delete rider</button>
+        <a href="{{ url_for('operator.rider', rider_id=rider.id) }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

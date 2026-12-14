@@ -1,5 +1,7 @@
 """Operators add and edit riders, and record documents with or without a scan."""
 
+from datetime import date
+
 import sqlalchemy as sa
 
 from app.models import Document, DocumentType, Rider, db
@@ -84,3 +86,46 @@ def test_nationality_comes_from_the_list_and_an_older_value_survives_an_edit(cli
     assert '<option selected value="Testland">' in page and '<option value="Nepal">' in page
     assert "Choose the nationality." in client.post("/operator/riders/new", data={**NEW, "nationality": ""}).get_data(as_text=True)
     assert "Not a valid choice" in client.post("/operator/riders/new", data={**NEW, "nationality": "Atlantis"}).get_data(as_text=True)
+
+
+def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
+    from app.models import Asset, AuditEvent, Payout, PayoutPeriod, User
+    from app import payouts
+    rider = make_rider()
+    rider.status, rider.salary = "active", 4000
+    other = make_rider("Other Rider")
+    visa = DocumentType(market="UAE", name="Visa")
+    db.session.add_all([Document(rider=rider, document_type=visa, document_number="TEST-1", issue_date=date(2025, 1, 1),
+                                 expiry_date=date(2027, 1, 1), file_data=b"%PDF", file_type="application/pdf", file_name="v.pdf"),
+                        Asset(market="UAE", type="bike", identifier="B1", rider=rider, service_interval_days=30)])
+    db.session.commit()
+    payouts.calculate(payouts.period_for("UAE", date(2026, 11, 1)))
+    make_user("rider@example.com", rider=rider)
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+
+    page = client.get(f"/operator/riders/{rider.id}/delete").get_data(as_text=True)
+    assert "1 document," in page and "1 payslip" in page and "rider@example.com" in page and "B1 goes back to the pool" in page
+    rider_id = rider.id
+    assert client.post(f"/operator/riders/{rider_id}/delete").status_code == 302
+
+    db.session.expire_all()
+    assert db.session.get(Rider, rider_id) is None and db.session.get(Rider, other.id) is not None
+    assert db.session.scalar(sa.select(sa.func.count()).select_from(Document)) == 0
+    assert db.session.scalar(sa.select(sa.func.count()).select_from(Payout)) == 0
+    assert db.session.scalar(sa.select(User).where(User.email == "rider@example.com")) is None
+    assert db.session.scalar(sa.select(Asset)).rider_id is None
+    assert db.session.scalar(sa.select(AuditEvent.detail).where(AuditEvent.event == "rider_deleted")) == f"rider={rider_id}"
+
+
+def test_a_rider_cannot_delete_and_an_operator_cannot_reach_another_market(client):
+    ksa = make_rider("Ksa Rider", market="KSA")
+    rider = make_rider()
+    make_user("rider@example.com", rider=rider)
+    make_user("op@example.com", role="operator", markets=("UAE",))
+    login(client, "rider@example.com")
+    assert client.post(f"/operator/riders/{rider.id}/delete").status_code == 403
+    client.post("/logout")
+    login(client, "op@example.com")
+    assert client.post(f"/operator/riders/{ksa.id}/delete").status_code == 404
+    assert db.session.get(Rider, ksa.id) is not None

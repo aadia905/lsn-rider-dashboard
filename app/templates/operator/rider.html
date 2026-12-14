@@ -23,7 +23,8 @@
     <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
     <div><dt class="label">Status</dt><dd>{{ rider.status | capitalize }}</dd></div>
   </dl>
-  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit details</a></div>
+  <div class="panel-body actions"><a class="btn secondary small" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit details</a>
+    <a href="{{ url_for('operator.delete_rider', rider_id=rider.id) }}">Delete rider</a></div>
 </section>
 
 <section class="panel">

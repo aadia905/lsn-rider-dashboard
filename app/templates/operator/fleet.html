@@ -12,7 +12,7 @@
     <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
   </dl>
 </div>
-<table class="board list">
+<table class="board list linked">
   <thead>
     <tr>
       <th scope="col">Plate</th>
@@ -25,7 +25,7 @@
   <tbody>
   {% for a in assets %}
     <tr>
-      <td class="days"><a href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
+      <td class="days"><a class="row-link" href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
       <td class="state">{{ a.type | capitalize }}</td>
       <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
       <td class="p2 muted">{{ a.owner | capitalize }}</td>

@@ -18,7 +18,7 @@
     {% endfor %}
   </nav>
 </div>
-<table class="board">
+<table class="board linked">
   <thead>
     <tr>
       <th scope="col" class="p2">Expires</th>
@@ -35,7 +35,7 @@
     <tr>
       <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') }}</td>
       <td class="days">{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small></td>
-      <td class="who"><a href="{{ url_for('operator.rider', rider_id=doc.rider_id) }}">{{ doc.rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name }}</span>{% if g.user.markets | length > 1 %} · {{ doc.rider.market }}{% endif %}</span></td>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=doc.rider_id) }}">{{ doc.rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name }}</span>{% if g.user.markets | length > 1 %} · {{ doc.rider.market }}{% endif %}</span></td>
       <td class="p2">{{ doc.document_type.name }}</td>
       <td class="state">{{ status(doc.expiry_date, today) }}</td>
       <td class="p3 muted">{{ doc.rider.manpower_partner or '—' }}</td>

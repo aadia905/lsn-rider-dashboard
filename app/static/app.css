@@ -404,6 +404,12 @@ main > .panel { margin: 0 0 var(--space-5); }
 .account a { color: var(--bar-text); font-weight: 600; }
 .account a:hover, .account a[aria-current="page"] { color: var(--on-bar); }
 
+/* Whole row opens the rider or vehicle: the row's main link stretches over it; other links and buttons stay on top */
+.board.linked tbody tr { position: relative; }
+.board.linked .row-link::after { content: ""; position: absolute; inset: 0; }
+.board.linked tbody a:not(.row-link), .board.linked tbody form, .board.linked tbody button { position: relative; z-index: 1; }
+.panel-body.actions { margin-top: 0; }
+
 @media (max-width: 1500px) {
   .account > span { display: none; }  /* keeps the header on one row; the Password page shows the login */
 }
