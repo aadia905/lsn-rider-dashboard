@@ -88,3 +88,11 @@ def test_mega_operator_cannot_be_changed_from_the_ui(app, client, monkeypatch):
     assert client.post(f"/operator/team/{rider_user.id}/active", data={"active": "0"}).status_code == 404
     db.session.refresh(mega)
     assert mega.active
+
+
+def test_seed_reset_keeps_the_mega_operator(app, client, monkeypatch):
+    make_mega(app, monkeypatch)
+    result = app.test_cli_runner().invoke(args=["seed", "--reset"])
+    assert result.exit_code == 0, result.output
+    assert "Mega operator ready." in result.output
+    assert login(client, "mega@example.com", MEGA_PW).headers["Location"] == "/operator/"

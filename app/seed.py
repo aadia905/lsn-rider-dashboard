@@ -10,6 +10,7 @@ import sqlalchemy as sa
 from flask.cli import with_appcontext
 
 from . import payouts
+from .bootstrap import ensure_super_operator
 from .files import fake_pdf
 from .models import (
     Asset,
@@ -147,3 +148,5 @@ def seed_command(reset: bool) -> None:
     click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
     for role, email, password in logins:
         click.echo(f"  {role:<8} {email:<26} {password}")
+    if reset:  # --reset deleted the mega operator too; bring it back from the environment (after the logins are shown)
+        click.get_current_context().invoke(ensure_super_operator)
