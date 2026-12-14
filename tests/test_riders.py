@@ -6,7 +6,7 @@ from app.models import Document, DocumentType, Rider, db
 
 from .conftest import login, make_rider, make_user
 
-NEW = {"full_name": "New Test Rider", "market": "UAE", "nationality": "Testland", "phone": "+971 50 000 1234",
+NEW = {"full_name": "New Test Rider", "market": "UAE", "nationality": "Nepal", "phone": "+971 50 000 1234",
        "date_of_birth": "1995-04-03", "deployment_date": "2026-11-01", "status": "onboarding", "manpower_partner": "Partner Z (fake)"}
 
 
@@ -74,3 +74,13 @@ def test_edit_page_shows_a_stored_birthday(client):
     db.session.commit()
     login(client, "op@example.com")
     assert 'value="1995-04-03"' in client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)
+
+
+def test_nationality_comes_from_the_list_and_an_older_value_survives_an_edit(client):
+    rider = make_rider()  # nationality "Testland", saved before the list
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    page = client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)
+    assert '<option selected value="Testland">' in page and '<option value="Nepal">' in page
+    assert "Choose the nationality." in client.post("/operator/riders/new", data={**NEW, "nationality": ""}).get_data(as_text=True)
+    assert "Not a valid choice" in client.post("/operator/riders/new", data={**NEW, "nationality": "Atlantis"}).get_data(as_text=True)

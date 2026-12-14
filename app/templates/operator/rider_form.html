@@ -11,7 +11,7 @@
       {{ form.hidden_tag() }}
       {{ field(form.full_name, 'off') }}
       {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
-      {{ field(form.nationality, 'off') }}
+      {{ field(form.nationality) }}
       {{ field(form.phone) }}
       <div class="pair">
         {{ field(form.date_of_birth) }}

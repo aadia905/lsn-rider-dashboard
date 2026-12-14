@@ -11,6 +11,7 @@ from wtforms.fields import SelectChoice
 
 from . import payouts
 from .files import accept_upload, send
+from .nationalities import NATIONALITIES
 from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, ReviewForm, RiderForm, ServiceForm
 from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
@@ -213,6 +214,8 @@ def _save_rider(form: RiderForm, rider: Rider) -> None:
 def _rider_form(**prefill) -> RiderForm:
     form = RiderForm(**prefill)
     form.market.choices = [SelectChoice(m, m) for m in g.user.markets]  # never a market outside the operator's own
+    if prefill.get("obj") and prefill["obj"].nationality not in NATIONALITIES:  # a value saved before the list existed stays valid
+        form.nationality.choices.append(SelectChoice(prefill["obj"].nationality, prefill["obj"].nationality))
     return form
 
 

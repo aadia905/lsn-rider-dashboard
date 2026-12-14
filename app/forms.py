@@ -9,6 +9,7 @@ from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
 from .models import today
+from .nationalities import NATIONALITIES
 
 PASSWORD_MIN = 12
 UPLOAD_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"  # phones offer the right pickers
@@ -122,7 +123,8 @@ def _check_birth_year(form, field):
 class RiderForm(FlaskForm):
     full_name = StringField("Full name", filters=[lambda v: v.strip() if v else v], validators=[DataRequired(message="Enter the rider's name."), Length(max=120)])
     market = SelectField("Market")
-    nationality = StringField("Nationality", filters=[lambda v: v.strip() if v else v], validators=[DataRequired(message="Enter the nationality."), Length(max=60)])
+    nationality = SelectField("Nationality", validators=[DataRequired(message="Choose the nationality.")],
+                              choices=[SelectChoice("", "Choose a country")] + [SelectChoice(n, n) for n in NATIONALITIES])
     phone = StringField("Phone (optional)", filters=[lambda v: v.strip() if v else v], render_kw={"inputmode": "tel", "autocomplete": "off"},
                         validators=[Optional(), Regexp(r"^\+?[0-9 ]{7,20}$", message="Use digits, spaces and an optional + at the start.")])
     date_of_birth = DateField("Date of birth (optional)", validators=[Optional(), _check_birth_year])
