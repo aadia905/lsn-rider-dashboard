@@ -45,9 +45,6 @@ services:
 networks:
   db:
     internal: true  # no route out to the internet or the LAN
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
   web: {}
 
 volumes:

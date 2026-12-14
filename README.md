@@ -16,7 +16,7 @@ Start over: `docker compose exec app flask seed --reset`. Wipe everything: `dock
 
 ### Portainer
 
-`compose.portainer.yaml` is the same stack with no files from this folder, for **Stacks → Add stack → Web editor**. Build the images on the Docker host first with `docker compose build`, then set the secrets from `.env` (or a fresh `init-env.sh` run) under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` unless `APP_PORT` is set. It can't run alongside the plain `docker compose` stack: both use the 172.30.0.0/24 database network that `pg_hba.conf` expects.
+`compose.portainer.yaml` is the same stack with no files from this folder, for **Stacks → Add stack → Web editor**. Build the images on the Docker host first with `docker compose build`, then set the secrets from `.env` (or a fresh `init-env.sh` run) under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` unless `APP_PORT` is set. The images exist only where they were built: for another machine (a home server), see *Another Docker host* below.
 
 ### Operators and the mega operator
 
@@ -66,7 +66,7 @@ Dependencies are pinned with hashes: edit `requirements.in`, then `pip-compile -
 - **Temporary passwords**: an operator creates a rider's login by email; the app generates a password, shows it once, and it expires after 72 hours. The rider must choose their own password at first login. Changing or resetting a password ends all older sessions.
 - **Sessions**: new session on login, 30-minute idle timeout, `Secure` / `HttpOnly` / `SameSite=Lax` cookies.
 - **CSRF** tokens on every form. **Headers**: CSP, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, HSTS over HTTPS. Logged-in pages are `no-store`.
-- **Database network**: Postgres has **no published port**. Only the app reaches it, over an internal Compose network with no route out. `pg_hba.conf` accepts only the app, only from that network, only over TLS (`hostssl`). An optional `compose.lan.yaml` binds Postgres to one LAN IP for a database tool. **Docker-published ports bypass ufw/iptables**, so the IP binding is the protection there, never `0.0.0.0`.
+- **Database network**: Postgres has **no published port**. Only the app reaches it, over an internal Compose network with no route out. `pg_hba.conf` accepts only the app, only from networks the database container is on (`samenet`), only over TLS (`hostssl`). An optional `compose.lan.yaml` binds Postgres to one LAN IP for a database tool. **Docker-published ports bypass ufw/iptables**, so the IP binding is the protection there, never `0.0.0.0`.
 - **In transit**: Postgres generates a self-signed certificate on first start; the app connects with `sslmode=require`.
 - **Uploads** (medical tests, licences from riders; any document from operators): PDF, PNG or JPG only, decided from the file's own first bytes, never its name; 5 MB cap; file names cleaned; stored **encrypted inside Postgres** (no files on disk); always downloaded as attachments with `no-store`; every upload and download is audit-logged. A rider reaches only their own files.
 - **Upload checks**: a rider's upload waits in the operators' "To check" queue. Turning it down needs a reason the rider sees, and restores their previous record.
