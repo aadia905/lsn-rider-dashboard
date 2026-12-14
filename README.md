@@ -14,6 +14,8 @@ docker compose exec app flask seed           # fake data; prints dummy logins on
 
 Start over: `docker compose exec app flask seed --reset`. Wipe everything: `docker compose down -v`.
 
+Three containers run: `db`, `app` (the site and `/api/v1`, migrating the database on start) and `scheduler`, which runs `flask run-daily` and `flask send-alerts` on start and every 24 hours after.
+
 ### Portainer
 
 `compose.portainer.yaml` is the same stack for **Stacks → Add stack → Web editor** on any Docker host, such as a home server. It pulls both images from GitHub's container registry (`ghcr.io/gamershamer905/lsn-rider-dashboard-app` and `-db`), which `.github/workflows/images.yml` publishes after the tests pass on every push to `main`. The images are private: add `ghcr.io` under Portainer's **Registries** with a GitHub token that has only `read:packages`. Set the secrets under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` (the host itself) unless `APP_PORT` is set.

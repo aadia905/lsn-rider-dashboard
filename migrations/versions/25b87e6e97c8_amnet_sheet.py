@@ -390,7 +390,7 @@ def upgrade():
                "FROM payout p JOIN rider r ON r.id = p.rider_id WHERE p.calculated IS NOT NULL")
 
     with op.batch_alter_table('payout', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('final', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('final', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('locked_at', sa.DateTime(), nullable=True))
         batch_op.add_column(sa.Column('transfer_status', sa.Enum('pending', 'sent', 'rejected', 'resolved', name='transfer_status', native_enum=False, create_constraint=True, length=20), server_default='pending', nullable=False))
         batch_op.add_column(sa.Column('transfer_note', sa.String(length=200), nullable=True))
@@ -428,7 +428,7 @@ def upgrade():
         batch_op.add_column(sa.Column('last_contact_on', sa.Date(), nullable=True))
         batch_op.add_column(sa.Column('blocked_at', sa.DateTime(), nullable=True))
         batch_op.add_column(sa.Column('blocked_reason', sa.String(length=200), nullable=True))
-        batch_op.add_column(sa.Column('blocked_by_rule', sa.Boolean(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('blocked_by_rule', sa.Boolean(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('exit_date', sa.Date(), nullable=True))
         batch_op.add_column(sa.Column('exit_checks', sa.String(length=200), nullable=True))
         batch_op.drop_index(batch_op.f('ix_rider_client_id'))
@@ -530,7 +530,7 @@ def downgrade():
         batch_op.add_column(sa.Column('rate', sa.NUMERIC(precision=10, scale=2), nullable=True))
         batch_op.add_column(sa.Column('rate_card_id', sa.Uuid(), nullable=True))
         batch_op.add_column(sa.Column('fuel', sa.NUMERIC(precision=10, scale=2), nullable=True))
-        batch_op.add_column(sa.Column('mg_applied', sa.BOOLEAN(), server_default=sa.text('0'), nullable=False))
+        batch_op.add_column(sa.Column('mg_applied', sa.BOOLEAN(), server_default=sa.false(), nullable=False))
         batch_op.add_column(sa.Column('base', sa.NUMERIC(precision=10, scale=2), nullable=True))
         batch_op.create_foreign_key(batch_op.f('fk_payout_rate_card_id_rate_card'), 'rate_card', ['rate_card_id'], ['id'])
         batch_op.drop_column('transfer_note')
