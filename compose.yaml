@@ -3,6 +3,7 @@ name: rider-compliance
 services:
   db:
     image: postgres:18.7-trixie
+    restart: unless-stopped  # back after a reboot or a Docker restart; `docker compose stop` keeps it stopped
     command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
@@ -21,6 +22,7 @@ services:
 
   app:
     build: .
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
       SECRET_KEY: ${SECRET_KEY:?run scripts/init-env.sh first}
