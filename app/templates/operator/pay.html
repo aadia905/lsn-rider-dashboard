@@ -5,7 +5,8 @@
 <div class="page-head">
   <div>
     <h1>Pay</h1>
-    <p>What LSN pays each rider for a cycle: one line per client, from their orders and the <a href="{{ url_for('operator.rate_cards') }}">rate card</a> in force for that client (and store), then the <a href="{{ url_for('operator.deduction_heads') }}">deductions engine</a>. Monthly clients are paid monthly, weekly clients weekly (Monday to Sunday). Riders see a cycle once you close it.</p>
+    <p>What LSN pays each rider for a cycle. Riders see a cycle once you close it.</p>
+    <details class="about"><summary>How this works</summary><p>One line per client, from their orders and the <a href="{{ url_for('operator.rate_cards') }}">rate card</a> in force for that client (and store), then the <a href="{{ url_for('operator.deduction_heads') }}">deductions engine</a>. Monthly clients are paid monthly, weekly clients weekly (Monday to Sunday).</p></details>
   </div>
 </div>
 {% if result %}
@@ -23,20 +24,21 @@
 </div>
 {% endif %}
 <section class="panel">
-  <div class="panel-head"><h2>Import orders</h2><span class="label">CSV</span></div>
+  <div class="panel-head"><h2>Import orders</h2></div>
   <div class="panel-body">
     <form method="post" enctype="multipart/form-data" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.file) }}
-      <p class="muted">One line per rider, client and day, matched by staff ID or login email (the client column can be left out for a rider with one client). Each day with a line counts as a day present, even with 0 orders. Re-importing a day replaces it. Closed cycles can't change. Attendance, fines and rosters import on <a href="{{ url_for('operator.imports_page') }}">Imports</a>; client systems can push them by <a href="{{ url_for('operator.integrations') }}">API</a>.</p>
+      <details class="about"><summary>File format</summary><p>One line per rider, client and day, matched by staff ID or login email (the client column can be left out for a rider with one client). Each day with a line counts as a day present, even with 0 orders. Re-importing a day replaces it. Closed cycles can't change. Attendance, fines and rosters import on <a href="{{ url_for('operator.imports_page') }}">Imports</a>; client systems can push them by <a href="{{ url_for('operator.integrations') }}">API</a>.</p></details>
       <div class="actions"><button type="submit" class="btn">Import</button></div>
     </form>
   </div>
 </section>
 <section class="panel">
-  <div class="panel-head"><h2>Run payroll</h2><span class="label">This cycle</span></div>
+  <div class="panel-head"><h2>Run payroll</h2></div>
   <div class="panel-body">
-    <p class="muted">Calculates this month (and this week, for weekly clients) for every rider: earnings per client, then deductions by priority with caps and the net-pay floor. Run it again after anything changes. Figures typed by hand and settled exits stay.</p>
+    <p class="muted">Works out the open cycle for every rider. Run it again after anything changes.</p>
+    <details class="about"><summary>What it calculates</summary><p>Calculates this month (and this week, for weekly clients) for every rider: earnings per client, then deductions by priority with caps and the net-pay floor. Figures typed by hand and settled exits stay.</p></details>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="actions"><button type="submit" name="calculate" value="1" class="btn">Run payroll</button></div>

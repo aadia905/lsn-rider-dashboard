@@ -6,7 +6,8 @@
 <div class="page-head">
   <div>
     <h1>Deduction heads · {{ market }}</h1>
-    <p>Each pay cycle the engine takes what riders owe in priority order (1 first), up to each head's cap, and stops when pay would drop below the net-pay floor (in <a href="{{ url_for('operator.market_settings', market=market) }}">Settings</a>). What it can't take carries to the next cycle. A final settlement takes everything.</p>
+    <p>What riders owe comes off their pay in priority order (1 first), up to each head's cap.</p>
+    <details class="about"><summary>How this works</summary><p>Each pay cycle the engine stops when pay would drop below the net-pay floor (in <a href="{{ url_for('operator.market_settings', market=market) }}">Settings</a>). What it can't take carries to the next cycle. A final settlement takes everything.</p></details>
   </div>
 </div>
 {% if g.user.markets | length > 1 %}<nav class="chips" aria-label="Market">{% for m in g.user.markets %}<a href="{{ url_for('operator.deduction_heads', market=m) }}"{% if m == market %} aria-current="true"{% endif %}>{{ m }}</a>{% endfor %}</nav>{% endif %}
@@ -28,7 +29,7 @@
   </tbody>
 </table></div>
 <div class="narrow panel">
-  <div class="panel-head"><span>Add a head</span><span class="label">For recurring deductions</span></div>
+  <div class="panel-head"><span>Add a head</span></div>
   <div class="panel-body">
     <form method="post" novalidate>
       {{ form.hidden_tag() }}

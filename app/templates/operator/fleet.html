@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>Fleet · {{ g.user.markets | join(' + ') }}</h1>
-    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.live_map') }}">Live map</a> · <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a> · <a href="{{ url_for('operator.lookup') }}">Who had a plate?</a> · <a href="{{ url_for('operator.fines') }}">Fines</a> · <a href="{{ url_for('operator.damage') }}">Damage</a> · <a href="{{ url_for('operator.incidents') }}">Accidents</a></p>
+    <p>Soonest service first. Riders add their own vehicle; you add pool vehicles.</p>
   </div>
   <dl class="counts" aria-label="Vehicles by type">
     <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
@@ -12,6 +12,16 @@
     <div{% if by_status['in_repair'] %} class="is-30"{% endif %}><dt>In repair</dt><dd>{{ by_status['in_repair'] }}</dd></div>
     <div><dt>Off road</dt><dd>{{ by_status['off_road'] }}</dd></div>
   </dl>
+</div>
+<div class="board-tools">
+<a class="btn small" href="{{ url_for('operator.new_asset') }}">Add vehicle</a>
+<nav class="chips" aria-label="Fleet">
+  <a href="{{ url_for('operator.live_map') }}">Live map</a>
+  <a href="{{ url_for('operator.lookup') }}">Who had a plate?</a>
+  <a href="{{ url_for('operator.fines') }}">Fines</a>
+  <a href="{{ url_for('operator.damage') }}">Damage</a>
+  <a href="{{ url_for('operator.incidents') }}">Accidents</a>
+</nav>
 </div>
 <table class="board list linked">
   <thead>

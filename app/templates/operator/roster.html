@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Roster · {{ day.strftime('%A %d %b %Y') }}</h1>
-    <p>Type each rider's shift and break. Leave both times empty for a day off. Riders who can't work this day say why: blocked, on leave, an expired visa or licence, or a vehicle in the workshop.</p>
+    <p>Type each rider's shift and break. Leave both times empty for a day off.</p>
   </div>
   <nav class="actions" aria-label="Day">
     <a class="btn small secondary" href="{{ url_for('operator.roster', date=(day - timedelta(days=1)).isoformat(), market=market) }}">← Previous day</a>

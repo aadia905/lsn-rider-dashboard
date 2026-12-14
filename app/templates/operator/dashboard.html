@@ -9,7 +9,7 @@
 </dl>
 <div class="two-col">
   <div class="panel">
-    <div class="panel-head"><span>Riders</span><span class="label">Activation funnel</span></div>
+    <div class="panel-head"><span>Riders</span></div>
     <div class="panel-body">
       <div class="table-scroll"><table class="board list compact"><tbody>
         <tr><th scope="row">Onboarding</th><td class="num">{{ status_counts.get('onboarding', 0) }}</td></tr>
@@ -23,7 +23,7 @@
     </div>
   </div>
   <div class="panel">
-    <div class="panel-head"><span>Documents expiring</span><span class="label">Compliance ageing</span></div>
+    <div class="panel-head"><span>Documents expiring</span></div>
     <div class="panel-body">
       <div class="table-scroll"><table class="board list compact"><tbody>
         {% for label, n in ageing.items() %}<tr><th scope="row">{{ label }}</th><td class="num">{% if loop.first and n %}<span class="status is-expired">{{ n }}</span>{% else %}{{ n }}{% endif %}</td></tr>{% endfor %}

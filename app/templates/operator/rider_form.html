@@ -3,7 +3,7 @@
 {% block title %}{{ 'Edit ' ~ rider.full_name if rider else 'Add rider' }}{% endblock %}
 {% block content %}
 <div class="narrow panel">
-  <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span><span class="label">Rider</span></div>
+  <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span></div>
   <div class="panel-body">
     <h1 dir="auto">{{ rider.full_name if rider else 'New rider' }}</h1>
     <p>Phone, date of birth, emergency phone and IBAN are stored encrypted.{% if rider %} Staff ID {{ rider.staff_id }}.{% else %} The staff ID is given on saving. Add their documents and a login from the rider's page next.{% endif %}</p>

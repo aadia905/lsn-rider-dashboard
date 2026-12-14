@@ -29,7 +29,7 @@
 {% endfor %}
 
 <section class="panel">
-  <div class="panel-head"><h2>Profile</h2><span class="label">Rider</span></div>
+  <div class="panel-head"><h2>Profile</h2></div>
   <dl class="segments">
     <div><dt class="label">Nationality</dt><dd>{{ rider.nationality }}</dd></div>
     <div><dt class="label">Phone</dt><dd>{{ rider.phone or 'Not recorded' }}</dd></div>
@@ -50,7 +50,7 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Login</h2><span class="label">Access</span></div>
+  <div class="panel-head"><h2>Login</h2></div>
   <div class="panel-body split">
     {% if rider.user %}
     <dl class="facts">
@@ -116,7 +116,7 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Vehicle</h2><span class="label">Fleet</span></div>
+  <div class="panel-head"><h2>Vehicle</h2></div>
   {% for a in assets %}
   <dl class="segments">
     <div><dt class="label">Plate</dt><dd><a href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a> · {{ a.status | replace('_', ' ') }}</dd></div>
@@ -153,19 +153,18 @@
 <section class="panel">
   <div class="panel-head"><h2>Owed to LSN</h2><a class="label" href="{{ url_for('operator.adjust', rider_id=rider.id) }}">Recovery or write-off</a></div>
   <div class="panel-body">
-    <p class="muted">Taken through the deductions engine each pay cycle, by priority, within caps and the net-pay floor.</p>
-    <dl class="facts">
+    {% if owed %}<dl class="facts">
       {% for key, source, reference, remaining, row in owed %}<div><dt class="label">{{ reference }}</dt><dd>{{ remaining | money(rider.market) }}{% if key == 'loan' %} · {{ row.instalment | money(rider.market) }} a cycle from {{ row.first_deduction.strftime('%d %b %Y') }}{% if row.status == 'frozen' %} · frozen{% endif %}{% endif %}</dd></div>
-      {% else %}<div><dt class="label">Nothing</dt><dd>No loans, fines or other balances</dd></div>{% endfor %}
-      {% if owed %}<div><dt class="label">Outstanding</dt><dd><strong>{{ outstanding | money(rider.market) }}</strong> after recoveries and write-offs</dd></div>{% endif %}
-    </dl>
+      {% endfor %}
+      <div><dt class="label">Outstanding</dt><dd><strong>{{ outstanding | money(rider.market) }}</strong> after recoveries and write-offs</dd></div>
+    </dl>{% else %}<p>Nothing owed: no loans, fines or other balances.</p>{% endif %}
     <p><strong>Recurring:</strong> {% for d in rider.deductions %}{{ d.name }} {{ d.amount | money(rider.market) }} a cycle{% if d.ends_on %} until {{ d.ends_on.strftime('%d %b %Y') }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %} · <a href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></p>
     {% if fines %}<p><strong>Fines:</strong> {% for f in fines %}<a href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.fine_number }}</a> {{ f.amount | money(rider.market) }} ({{ f.status }}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
   </div>
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Leave, accidents and conversations</h2><span class="label">People</span></div>
+  <div class="panel-head"><h2>Leave, accidents and conversations</h2></div>
   <div class="panel-body">
     <p><strong>Leave:</strong> {% for l in leave %}{{ l.start_date.strftime('%d %b') }}–{{ l.end_date.strftime('%d %b %Y') }} {{ l.status }}{% if l.status == 'approved' %} ({{ 'paid' if l.paid else 'unpaid' }}){% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</p>
     <p><strong>Accidents:</strong> {% for i in incidents %}<a href="{{ url_for('operator.incident', incident_id=i.id) }}">{{ i.occurred_on.strftime('%d %b %Y') }}</a> ({{ i.status }}){% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</p>
@@ -175,7 +174,7 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Payslips</h2><span class="label">Pay</span></div>
+  <div class="panel-head"><h2>Payslips</h2></div>
   {% if payouts %}
   <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">

@@ -21,7 +21,7 @@
 </dl>
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Rider and servicing</h2><span class="label">Settings</span></div>
+    <div class="panel-head"><h2>Rider and servicing</h2></div>
     <form class="panel-body" method="post" action="{{ url_for('operator.asset', asset_id=asset.id) }}" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.rider) }}
@@ -34,7 +34,7 @@
     </form>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Record maintenance</h2><span class="label">Log</span></div>
+    <div class="panel-head"><h2>Record maintenance</h2></div>
     <form class="panel-body" method="post" action="{{ url_for('operator.record_service', asset_id=asset.id) }}" novalidate>
       {{ service_form.hidden_tag() }}
       <div class="pair">

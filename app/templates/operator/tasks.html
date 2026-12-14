@@ -5,7 +5,8 @@
 <div class="page-head">
   <div>
     <h1>Tasks</h1>
-    <p>Renewals open on their own (visa 60 days ahead, licence, Emirates ID, labour contract and insurance 30, vehicle registration and servicing), and close when the new document or service is recorded. Give each one an owner.</p>
+    <p>Renewals open and close on their own. Give each one an owner.</p>
+    <details class="about"><summary>How this works</summary><p>A visa renewal opens 60 days ahead; licence, Emirates ID, labour contract and insurance 30 days ahead; vehicle registration and servicing too. Each closes when the new document or service is recorded.</p></details>
   </div>
 </div>
 {{ market_chips('operator.tasks', market, {}) }}
@@ -37,7 +38,7 @@
 </table>
 </div>
 <div class="narrow panel">
-  <div class="panel-head"><span>Add a task</span><span class="label">Task</span></div>
+  <div class="panel-head"><span>Add a task</span></div>
   <div class="panel-body">
     <form method="post" novalidate>
       {{ form.hidden_tag() }}

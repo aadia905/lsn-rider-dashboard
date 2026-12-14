@@ -234,7 +234,7 @@ Flat. There are no shadows anywhere. Depth comes from tonal layering (slate grou
 ## Components
 
 ### Header Bar
-The gate board's top edge. Ink background, white bold wordmark (1.0625rem) with the PROTOTYPE · FAKE DATA tag (yellow mono capitals in a 1px yellow outline), nav links in bar text (600 weight) that turn white on hover; the current page is yellow with a 2px yellow underline. Account email and a small outlined LOG OUT button sit right; the email hides under 720px.
+The gate board's top edge. Ink background, white bold wordmark (1.0625rem) with the FAKE DATA tag (yellow mono capitals in a 1px yellow outline), nav links in bar text (600 weight) that turn white on hover; the current page is yellow with a 2px yellow underline. Password and a small outlined LOG OUT button sit right. It fits one row at 1280px; under 720px the nav becomes one swipeable row below the wordmark.
 
 ### Count Bar
 A definition list in the page head: big mono figure, then a marker square and mono label. Three groups only: EXPIRED, WITHIN 30 DAYS, 31–90 DAYS. Three equal columns on phones.
@@ -257,7 +257,7 @@ A boxed mono capital word (0.75rem, 700, 2px border, 4px radius, 5px by 8px padd
 Row actions live in the board's last column. A rider with no login gets a small primary CREATE LOGIN; a rider with a login gets a quiet underlined RESET PASSWORD. Every action carries an aria-label naming the rider. A destructive action never fires from the board: it opens a narrow confirm panel that states the consequence in plain words, with a primary button repeating the action name and a plain "Cancel" link beside it.
 
 ### Panel
-A white box with a 1px hairline border and 4px radius, opened by an ink panel head (mono capitals: the page's purpose left, context such as the market or "Shown once" right in bar text). Body padding 24px; intro text in steel.
+A white box with a 1px hairline border and 4px radius, opened by an ink panel head (the panel's name left; right only when it carries information: a count, a state such as "Estimate" or "Shown once", or a link. Never a category tag that repeats the name). Body padding 24px; intro text in steel.
 
 ### Inputs
 Label above (600 weight), then a 48px input with a 2px steel border and 4px radius, body type. Hover darkens the border to ink; focus adds the 3px focus outline at 0 offset. Invalid inputs get `aria-invalid` (border thickens to 3px ink) and a bold ink error line below, marked with "!". Form problems use the yellow alert box, never red: red means expired.
@@ -266,7 +266,10 @@ Label above (600 weight), then a 48px input with a 2px steel border and 4px radi
 Flash messages and the rider's "expired document" warning: a yellow-tint fill with a full 2px yellow border and 600 weight text, `role="status"`. Always a full border, never a side stripe.
 
 ### Boarding-pass Segments
-A definition list of side-by-side boxes split by hairlines: mono capital label (0.6875rem, steel) over a mono 1.25rem value. Used for the one-time temporary password (EMAIL | PASSWORD | WORKS FOR) and the rider's bike (TYPE | NUMBER | NEXT SERVICE).
+A definition list of side-by-side boxes split by hairlines: mono capital label (0.6875rem, steel) over a 600-weight body-type value (words are not set in mono). Boxes are at least 11rem wide; two columns on phones. Used for the rider's profile, the temporary password and vehicles.
+
+### How This Works
+A page head or panel says what it is for in one line. Longer how-it-works detail sits in a closed `<details class="about">` under it (summary "How this works", or what it covers, such as "File format"), never as a paragraph above the work.
 
 ### Document List
 The rider's documents: one row per document, name (700, 1.0625rem) and status word on the first line, mono days-left figure, then "Expires dd Mon yyyy" in steel.

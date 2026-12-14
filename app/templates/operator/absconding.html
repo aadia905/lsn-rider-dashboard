@@ -4,7 +4,8 @@
 <div class="page-head">
   <div>
     <h1>Absconding</h1>
-    <p>Riders with no login and no contact for {% for m, d in days.items() %}{{ d }} days in {{ m }}{% if not loop.last %}, {% endif %}{% endfor %} (set in Settings). Try to reach them first. Marking a rider absconded blocks their login, takes them off the roster and freezes their loans; what they owe stays on the liability book until recovered or written off.</p>
+    <p>Riders with no login and no contact for {% for m, d in days.items() %}{{ d }} days in {{ m }}{% if not loop.last %}, {% endif %}{% endfor %} (set in Settings). Try to reach them first.</p>
+    <details class="about"><summary>How this works</summary><p>Marking a rider absconded blocks their login, takes them off the roster and freezes their loans; what they owe stays on the liability book until recovered or written off.</p></details>
   </div>
 </div>
 <h2>No login, no contact</h2>
