@@ -8,7 +8,8 @@ from flask import Blueprint, flash, g, redirect, render_template, request, sessi
 
 from . import limiter
 from .forms import ChangePasswordForm, LoginForm
-from .models import User, db, utcnow
+from .crypto import blind_index
+from .models import Rider, User, db, phone_key, utcnow
 from .policy import audit, home_url, safe_next, session_fingerprint, start_session
 
 bp = Blueprint("auth", __name__)
@@ -16,7 +17,7 @@ bp = Blueprint("auth", __name__)
 hasher = PasswordHasher()  # Argon2id
 _DUMMY_HASH = hasher.hash(secrets.token_urlsafe(16))  # verified when the email is unknown, so timing reveals nothing
 TEMP_PASSWORD_LIFETIME = timedelta(hours=72)
-LOGIN_FAILED = "That email and password don't match, or your temporary password has expired."
+LOGIN_FAILED = "That email or phone and password don't match, or your temporary password has expired."
 
 
 def check_password(user: User | None, password: str) -> bool:
@@ -41,6 +42,16 @@ def _temp_expired(user: User) -> bool:
     return user.must_change_password and expires is not None and expires < utcnow()
 
 
+def _find(login: str) -> User | None:
+    """By email, or for a rider by the phone number on their profile (digits compared, through its keyed hash)."""
+    if "@" in login:
+        return db.session.scalar(sa.select(User).where(User.email == login.lower()))
+    digits = phone_key(login)
+    if len(digits) < 7:
+        return None
+    return db.session.scalar(sa.select(User).join(Rider, User.rider_id == Rider.id).where(Rider.phone_index == blind_index(digits)).limit(1))
+
+
 @bp.get("/")
 def index():
     return redirect(home_url(g.user))
@@ -56,7 +67,7 @@ def login():
     form = LoginForm()
     error = None
     if form.validate_on_submit():
-        user = db.session.scalar(sa.select(User).where(User.email == form.email.data.strip().lower()))
+        user = _find(form.email.data.strip())
         if check_password(user, form.password.data) and user.active and not _temp_expired(user):
             if hasher.check_needs_rehash(user.password_hash):
                 user.password_hash = hasher.hash(form.password.data)

@@ -286,7 +286,7 @@ The rider's documents: one row per document, name (700, 1.0625rem) and status wo
 - **Don't** use Alert Yellow (#ffd400) as a hover, a decoration or a fill for anything that is not "act now".
 - **Don't** use Expired Red (#c8102e) for anything except EXPIRED.
 - **Don't** let colour carry meaning alone: no bare coloured dots, no colour-only rows.
-- **Don't** add inline `style` attributes, inline scripts or any JavaScript.
+- **Don't** add inline `style` attributes, inline scripts or any JavaScript. The one exception is `app/static/map.js`, the live map (asked for by the user): a self-hosted file, no library, loaded with `defer`. Its pins use fixed ink, never Alert Yellow.
 - **Don't** add shadows, gradients, rounded corners above 4px, or side-stripe accent borders.
 - **Don't** build stat cards or a sidebar; the count bar and the board are the dashboard.
 - **Don't** set sentences in mono capitals; that voice is for labels the board announces.

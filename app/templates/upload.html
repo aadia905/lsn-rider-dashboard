@@ -7,21 +7,38 @@
   <div class="panel-body">
     <h1>{{ heading }}</h1>
     <p>{{ intro }}</p>
+    {% if not form %}
+    {# Step 1: each document type has its own fields, so the type comes first. #}
+    <form method="get" novalidate>
+      <div class="field">
+        <label for="type">Document</label>
+        <select id="type" name="type">{% for value, label in chooser %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn">Next</button>
+        <a href="{{ back }}">Cancel</a>
+      </div>
+    </form>
+    {% else %}
+    <p><strong>{{ picked }}</strong> · <a href="?">Choose another document</a></p>
     <form method="post" enctype="multipart/form-data" novalidate>
       {{ form.hidden_tag() }}
-      {{ field(form.document_type) }}
-      {% if form.other_name %}<div class="other-name">{{ field(form.other_name, 'off') }}</div>{% endif %}
+      <input type="hidden" name="document_type" value="{{ form.document_type.data }}">
+      {% for e in form.document_type.errors %}<p class="error">{{ e }}</p>{% endfor %}
+      {% if form.other_name and form.document_type.data == 'other' %}{{ field(form.other_name, 'off') }}{% endif %}
       {{ field(form.document_number, 'off') }}
       <div class="pair">
         {{ field(form.issue_date) }}
         {{ field(form.expiry_date) }}
       </div>
+      {% for f in form if f.name.startswith('x_') %}{{ field(f, 'off') }}{% endfor %}
       {{ field(form.file) }}
       <div class="actions">
         <button type="submit" class="btn">Upload</button>
         <a href="{{ back }}">Cancel</a>
       </div>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Performance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Performance</h1>
+    <p>Engagement first. Each flag below is a reason to talk to the rider: log what you agreed and when to check again. Blocking is a last step, and only in markets that turn it on in Settings.</p>
+  </div>
+</div>
+<h2>Flagged in the last 30 days</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {% for r, reasons in flagged %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a> <span class="muted">{{ r.market }}</span></th>
+      <td>{{ reasons | join('; ') }}</td>
+      <td><a href="{{ url_for('operator.intervention', rider_id=r.id, flag=reasons | join('; ')) }}">Log a conversation</a>{% if allowed[r.market] and not r.blocked_at %} · <a href="{{ url_for('operator.block_rider', rider_id=r.id) }}">Block</a>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="3" class="empty">Nobody flagged.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2>Blocked</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Since</th><th scope="col">Reason</th><th scope="col"><span class="visually-hidden">Unblock</span></th></tr></thead>
+  <tbody>
+  {% for r in blocked %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a></th>
+      <td>{{ r.blocked_at.strftime('%d %b %Y') }}</td>
+      <td>{{ r.blocked_reason }}{% if r.blocked_by_rule %} <span class="label">Rule</span>{% endif %}</td>
+      <td><form method="post" action="{{ url_for('operator.unblock_rider', rider_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Unblock</button></form></td>
+    </tr>
+  {% else %}<tr><td colspan="4" class="empty">Nobody is blocked.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2>Recent conversations</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Date</th><th scope="col">Rider</th><th scope="col">Flag</th><th scope="col">Action plan</th><th scope="col">Follow up</th></tr></thead>
+  <tbody>
+  {% for i in recent %}
+    <tr><td>{{ i.logged_on.strftime('%d %b') }}</td><td><a href="{{ url_for('operator.rider', rider_id=i.rider_id) }}">{{ i.rider.full_name }}</a></td><td>{{ i.flag }}</td><td>{{ i.action_plan }}{% if i.outcome %}<br><span class="muted">{{ i.outcome }}</span>{% endif %}</td>
+      <td>{% if i.follow_up_on %}{% if i.follow_up_on < today %}<span class="status is-30">Due</span> {% endif %}{{ i.follow_up_on.strftime('%d %b') }}{% else %}—{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">None logged yet.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

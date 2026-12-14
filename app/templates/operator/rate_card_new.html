@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Add a rate card{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>Add a rate card</span><span class="label">Rates</span></div>
+  <div class="panel-body">
+    <h1>New rate card</h1>
+    {% if not form.client.choices %}
+    <p>Add a client first: every card belongs to one. <a href="{{ url_for('operator.clients') }}">Clients</a></p>
+    {% else %}
+    <p>The card for the same client, store and mode that is in force now ends the day before this one starts. Leave the store empty for a card covering every store of the client.</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="pair">{{ field(form.client) }}{{ field(form.mode) }}</div>
+      <div class="pair">{{ field(form.store, 'off') }}{{ field(form.effective_from) }}</div>
+      {{ field(form.fixed_salary, 'off') }}
+      <fieldset class="checks">
+        <legend>Minimum guarantee</legend>
+        {{ field(form.minimum_guarantee, 'off') }}
+        <div class="pair">{{ field(form.mg_min_days, 'off') }}{{ field(form.mg_min_orders, 'off') }}</div>
+      </fieldset>
+      <fieldset class="checks">
+        <legend>Order bands</legend>
+        <p class="muted">Each band starts one order after the last. Leave "up to" empty on the last band. A single band, or none (pays only the MG), is fine. Every order in the month is paid at the rate of the band the total reaches.</p>
+        {% for row in form.slabs %}
+        <div class="pair">{{ field(row.form.up_to, 'off') }}{{ field(row.form.rate, 'off') }}</div>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="checks">
+        <legend>Incentives</legend>
+        <p class="muted">Paid on top when the rider reaches the orders and/or days in the cycle. Leave the name empty to skip a row.</p>
+        {% for row in form.incentives %}
+        <div class="pair">{{ field(row.form.name, 'off') }}{{ field(row.form.amount, 'off') }}</div>
+        <div class="pair">{{ field(row.form.min_orders, 'off') }}{{ field(row.form.min_days, 'off') }}</div>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="checks">
+        <legend>Fuel surcharge</legend>
+        {{ field(form.fuel_type) }}
+        {{ field(form.fuel_value, 'off') }}
+        <div class="pair">{{ field(form.fuel_review_floor, 'off') }}{{ field(form.fuel_review_ceiling, 'off') }}</div>
+      </fieldset>
+      <div class="actions">
+        <button type="submit" class="btn">Save rate card</button>
+        <a href="{{ url_for('operator.rate_cards') }}">Cancel</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

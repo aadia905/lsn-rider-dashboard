@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}New API key{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-body">
+    <h1>Key for {{ key.name }}</h1>
+    <p>Copy it now. It won't be shown again; if it's lost, revoke it and make a new one.</p>
+    <p><code>{{ token }}</code></p>
+    <div class="actions"><a class="btn" href="{{ url_for('operator.integrations') }}">Done</a></div>
+  </div>
+</div>
+{% endblock %}

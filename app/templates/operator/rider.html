@@ -6,9 +6,23 @@
 <div class="page-head">
   <div>
     <h1>{{ rider.full_name }}</h1>
-    <p>{{ rider.status | capitalize }} · {{ rider.manpower_partner or 'No partner recorded' }} · {{ rider.market }}</p>
+    <p>{{ rider.staff_id }} · {{ statuses[rider.status] }} · {{ rider.manpower_partner or 'No partner recorded' }} · {{ rider.market }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn small secondary" href="{{ url_for('operator.add_leave', rider_id=rider.id) }}">Leave</a>
+    <a class="btn small secondary" href="{{ url_for('operator.new_incident', rider_id=rider.id) }}">Accident</a>
+    <a class="btn small secondary" href="{{ url_for('operator.new_loan', rider_id=rider.id) }}">Loan</a>
+    <a class="btn small secondary" href="{{ url_for('operator.intervention', rider_id=rider.id) }}">Conversation</a>
+    {% if rider.status not in ('exited',) %}<a class="btn small secondary" href="{{ url_for('operator.exit_rider', rider_id=rider.id) }}">Exit</a>{% endif %}
   </div>
 </div>
+
+{% if rider.blocked_at %}
+<div class="alert-box"><p><strong>Blocked</strong> since {{ rider.blocked_at.strftime('%d %b %Y') }}: {{ rider.blocked_reason }}{% if rider.blocked_by_rule %} (automatic rule){% endif %}.</p>
+  {% if rider.status != 'absconded' %}<form method="post" action="{{ url_for('operator.unblock_rider', rider_id=rider.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Unblock</button></form>{% endif %}</div>
+{% elif roster_reason and rider.status in ('active', 'on_hold') %}
+<p class="notice" role="status">Can't be rostered today: {{ roster_reason }}.</p>
+{% endif %}
 
 {% for doc in current if doc.card_ready_at %}
 <p class="notice" role="status">{{ doc.document_type.name }} card is with you, waiting for the rider to collect it.</p>
@@ -21,7 +35,15 @@
     <div><dt class="label">Phone</dt><dd>{{ rider.phone or 'Not recorded' }}</dd></div>
     <div><dt class="label">Date of birth</dt><dd>{{ rider.date_of_birth | fmt_iso_date if rider.date_of_birth else 'Not on file' }}</dd></div>
     <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
-    <div><dt class="label">Status</dt><dd>{{ rider.status | capitalize }}</dd></div>
+    <div><dt class="label">Status</dt><dd>{{ statuses[rider.status] }}{% if rider.exit_date %} (last day {{ rider.exit_date.strftime('%d %b %Y') }}){% endif %}</dd></div>
+    <div><dt class="label">Rides as</dt><dd>{{ modes[rider.mode] }}</dd></div>
+    <div><dt class="label">Clients</dt><dd>{% for l in rider.client_links %}{{ l.client.name }}{% if l.store %} ({{ l.store }}){% endif %}{% if not loop.last %}, {% endif %}{% else %}None yet{% endfor %}</dd></div>
+    <div><dt class="label">Accommodation</dt><dd>{{ rider.accommodation or '—' }}</dd></div>
+    <div><dt class="label">Visa sponsor</dt><dd>{{ rider.visa_sponsor or '—' }}</dd></div>
+    <div><dt class="label">Emergency contact</dt><dd>{{ rider.emergency_contact_name or '—' }}{% if rider.emergency_contact_phone %}, {{ rider.emergency_contact_phone }}{% endif %}</dd></div>
+    <div><dt class="label">Bank</dt><dd>{{ rider.bank_name or '—' }} · IBAN {{ rider.iban | mask }}</dd></div>
+    <div><dt class="label">Last contact</dt><dd>{{ rider.last_contact_on.strftime('%d %b %Y') if rider.last_contact_on else '—' }}
+      <form method="post" action="{{ url_for('operator.contacted', rider_id=rider.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="rider"><button type="submit" class="btn quiet small">Reached today</button></form></dd></div>
   </dl>
   <div class="panel-body actions"><a class="btn secondary small" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit details</a>
     <a href="{{ url_for('operator.delete_rider', rider_id=rider.id) }}">Delete rider</a></div>
@@ -57,9 +79,11 @@
       <span class="doc-name">{{ doc.document_type.name }}</span>
       {{ status(doc.expiry_date, today) }}
       <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
-      <span class="doc-date">No. ••••{{ doc.document_number[-4:] }} · Issued {{ doc.issue_date.strftime('%d %b %Y') }} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
+      <span class="doc-date">No. ••••{{ doc.document_number[-4:] }}{% if doc.issue_date %} · Issued {{ doc.issue_date.strftime('%d %b %Y') }}{% endif %} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }}{% if doc.verified_at %} · Verified {{ doc.verified_at.strftime('%d %b %Y') }}{% endif %}</span>
+      {% set own = doc_details(rider.market, doc.document_type.name, doc.details) %}
+      {% if own %}<details class="doc-details"><summary>Details</summary><dl class="facts">{% for label, value in own %}<div><dt class="label">{{ label }}</dt><dd dir="auto">{{ value }}</dd></div>{% endfor %}</dl></details>{% endif %}
       {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file{% if doc.document_type.password_protected %} (unlocked copy){% endif %}</a>{% endif %}
-      {% if doc.file_uploaded_at and not doc.reviewed_at %}<a class="doc-action pending" href="{{ url_for('operator.uploads') }}">Uploaded by the rider, not checked yet</a>{% endif %}
+      {% if doc.file_uploaded_at and not doc.verified_at %}<a class="doc-action pending" href="{{ url_for('operator.uploads') }}">Uploaded by the rider, not checked yet</a>{% endif %}
       {% if doc.document_type.name == emirates_id %}
       <form class="doc-action" method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -95,7 +119,7 @@
   <div class="panel-head"><h2>Vehicle</h2><span class="label">Fleet</span></div>
   {% for a in assets %}
   <dl class="segments">
-    <div><dt class="label">Plate</dt><dd>{{ a.identifier }}</dd></div>
+    <div><dt class="label">Plate</dt><dd><a href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a> · {{ a.status | replace('_', ' ') }}</dd></div>
     <div><dt class="label">Type</dt><dd>{{ a.type | capitalize }}</dd></div>
     <div><dt class="label">Owner</dt><dd>{{ a.owner | capitalize }}</dd></div>
     <div><dt class="label">Next service</dt><dd>{{ a.next_service_due.strftime('%d %b %Y') if a.next_service_due else 'Not known yet' }}</dd></div>
@@ -103,8 +127,12 @@
   {% else %}
   <div class="panel-body"><p class="muted">No vehicle yet. The rider adds it from their own page.</p></div>
   {% endfor %}
+  <div class="panel-body"><p class="muted">Last seen (riders' app): {% if last_seen %}{{ last_seen.latitude }}, {{ last_seen.longitude }}{% if last_seen.accuracy_m is not none %} (± {{ last_seen.accuracy_m }} m){% endif %} at {{ last_seen.recorded_at | local_time(rider.market) }}{% else %}no location received yet{% endif %}.</p></div>
+  {% if vehicle_history %}
+  <div class="panel-body"><p class="muted">Vehicle log: {% for v in vehicle_history %}{{ v.asset.identifier }} {{ v.start_at.strftime('%d %b %Y %H:%M') }}–{{ v.end_at.strftime('%d %b %Y %H:%M') if v.end_at else 'now' }}{% if not loop.last %}; {% endif %}{% endfor %}</p></div>
+  {% endif %}
   {% if events %}
-  <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
+  <div class="scroll" role="region" aria-label="Service history" tabindex="0">
 <table class="board list compact">
     <thead><tr><th scope="col">Date</th><th scope="col">Work</th><th scope="col" class="p2">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
     <tbody>
@@ -113,7 +141,7 @@
         <td>{{ e.event_date.strftime('%d %b %Y') }}</td>
         <td>{{ e.type | capitalize }}</td>
         <td class="p2 muted">{{ e.notes or '—' }}</td>
-        <td class="num">{{ 'AED %.2f' % e.cost if e.cost is not none else '—' }}</td>
+        <td class="num">{{ e.cost | money(rider.market) if e.cost is not none else '—' }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -123,32 +151,49 @@
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Salary and recovery</h2><a class="label" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></div>
-  <div class="panel-body"><dl class="facts">
-    <div><dt class="label">Salary</dt><dd>{% if rider.salary is not none %}{{ rider.salary | aed }} {{ rider.salary_period }}{% if rider.salary_period == 'yearly' %} ({{ rider.monthly_salary | aed }} a month){% endif %}{% else %}Not set{% endif %}</dd></div>
-    <div><dt class="label">To recover</dt><dd>{% if rider.recovery_amount %}{{ rider.recovery_amount | aed }}: {{ recovery_part | aed }} a month from {{ rider.recovery_start.strftime('%b %Y') }}, 12 months{% else %}Nothing{% endif %}</dd></div>
-  </dl></div>
+  <div class="panel-head"><h2>Owed to LSN</h2><a class="label" href="{{ url_for('operator.adjust', rider_id=rider.id) }}">Recovery or write-off</a></div>
+  <div class="panel-body">
+    <p class="muted">Taken through the deductions engine each pay cycle, by priority, within caps and the net-pay floor.</p>
+    <dl class="facts">
+      {% for key, source, reference, remaining, row in owed %}<div><dt class="label">{{ reference }}</dt><dd>{{ remaining | money(rider.market) }}{% if key == 'loan' %} · {{ row.instalment | money(rider.market) }} a cycle from {{ row.first_deduction.strftime('%d %b %Y') }}{% if row.status == 'frozen' %} · frozen{% endif %}{% endif %}</dd></div>
+      {% else %}<div><dt class="label">Nothing</dt><dd>No loans, fines or other balances</dd></div>{% endfor %}
+      {% if owed %}<div><dt class="label">Outstanding</dt><dd><strong>{{ outstanding | money(rider.market) }}</strong> after recoveries and write-offs</dd></div>{% endif %}
+    </dl>
+    <p><strong>Recurring:</strong> {% for d in rider.deductions %}{{ d.name }} {{ d.amount | money(rider.market) }} a cycle{% if d.ends_on %} until {{ d.ends_on.strftime('%d %b %Y') }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %} · <a href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></p>
+    {% if fines %}<p><strong>Fines:</strong> {% for f in fines %}<a href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.fine_number }}</a> {{ f.amount | money(rider.market) }} ({{ f.status }}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+  </div>
 </section>
 
 <section class="panel">
-  <div class="panel-head"><h2>Payouts</h2><span class="label">Monthly</span></div>
+  <div class="panel-head"><h2>Leave, accidents and conversations</h2><span class="label">People</span></div>
+  <div class="panel-body">
+    <p><strong>Leave:</strong> {% for l in leave %}{{ l.start_date.strftime('%d %b') }}–{{ l.end_date.strftime('%d %b %Y') }} {{ l.status }}{% if l.status == 'approved' %} ({{ 'paid' if l.paid else 'unpaid' }}){% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</p>
+    <p><strong>Accidents:</strong> {% for i in incidents %}<a href="{{ url_for('operator.incident', incident_id=i.id) }}">{{ i.occurred_on.strftime('%d %b %Y') }}</a> ({{ i.status }}){% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</p>
+    <p><strong>Conversations:</strong> {% for i in interventions %}{{ i.logged_on.strftime('%d %b') }}: {{ i.flag }} → {{ i.action_plan }}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %}</p>
+    {% if not rider.blocked_at %}<p><a href="{{ url_for('operator.block_rider', rider_id=rider.id) }}">Block this rider</a></p>{% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Payslips</h2><span class="label">Pay</span></div>
   {% if payouts %}
   <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
-    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Salary</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
+    <thead><tr><th scope="col">Cycle</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Payable by LSN</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
     <tbody>
     {% for p in payouts %}
       <tr>
-        <td><a href="{{ url_for('operator.period', period_id=p.period_id) }}">{{ p.period.start_date.strftime('%b %Y') }}</a> <span class="muted">{{ 'Final' if p.period.closed_at else 'Open' }}</span></td>
-        <td class="num">{{ p.gross | aed }}</td>
-        <td class="num">{{ p.deductions | sum(attribute='amount') | aed }}</td><td class="num">{{ p.net | aed }}</td>
+        <td><a href="{{ url_for('operator.payslip', payout_id=p.id) }}">{{ p.period.label }}</a> <span class="muted">{{ 'Settlement' if p.final else ('Final' if p.fixed else 'Open') }}</span></td>
+        <td class="num">{{ p.orders if p.orders is not none else '—' }}</td>
+        <td class="num">{{ p.gross | money(rider.market) }}{% if p.override_reason %} <span class="label">By hand</span>{% endif %}</td>
+        <td class="num">{{ p.deductions | sum(attribute='amount') | money(rider.market) }}</td><td class="num">{{ p.net | money(rider.market) }}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
   {% else %}
-  <div class="panel-body"><p class="muted">No payouts yet. Set a salary, then calculate the month on the Pay page.</p></div>
+  <div class="panel-body"><p class="muted">No payslips yet. Give the rider a client, import their orders and run payroll on the Pay page.</p></div>
   {% endif %}
 </section>
 {% endblock %}

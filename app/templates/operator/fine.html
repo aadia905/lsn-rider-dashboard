@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Fine {{ row.fine_number }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.fines') }}">← Traffic fines</a></p>
+<div class="narrow panel">
+  <div class="panel-head"><span>Fine {{ row.fine_number }}</span><span class="label">{{ statuses[row.status] }}</span></div>
+  <div class="panel-body">
+    <dl class="facts">
+      <div><dt class="label">When</dt><dd>{{ row.offence_at.strftime('%d %b %Y %H:%M') }}</dd></div>
+      <div><dt class="label">Plate</dt><dd>{{ row.plate }}</dd></div>
+      <div><dt class="label">Amount</dt><dd>{{ row.amount | money(row.market) }}</dd></div>
+      <div><dt class="label">Matched to</dt><dd>{{ row.rider.full_name if row.rider else 'Nobody had this plate then' }}</dd></div>
+      {% if row.dispute_note %}<div><dt class="label">Notes</dt><dd>{{ row.dispute_note }}</dd></div>{% endif %}
+    </dl>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.rider) }}
+      {{ field(form.note, 'off') }}
+      <div class="actions">
+        <button type="submit" name="charge" value="1" class="btn">Charge the rider</button>
+        <button type="submit" name="waive" value="1" class="btn secondary">Waive it</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

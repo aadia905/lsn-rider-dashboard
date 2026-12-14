@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Absconding{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Absconding</h1>
+    <p>Riders with no login and no contact for {% for m, d in days.items() %}{{ d }} days in {{ m }}{% if not loop.last %}, {% endif %}{% endfor %} (set in Settings). Try to reach them first. Marking a rider absconded blocks their login, takes them off the roster and freezes their loans; what they owe stays on the liability book until recovered or written off.</p>
+  </div>
+</div>
+<h2>No login, no contact</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Last seen</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {% for r, last in suspects %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a> <span class="muted">{{ r.staff_id }}</span></th>
+      <td>{{ last.strftime('%d %b %Y') if last else 'Never' }}</td>
+      <td class="row-actions">
+        <form method="post" action="{{ url_for('operator.contacted', rider_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Reached them today</button></form>
+        <form method="post" action="{{ url_for('operator.mark_absconded', rider_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small">Mark absconded</button></form>
+      </td>
+    </tr>
+  {% else %}<tr><td colspan="3" class="empty">Nobody.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2>Absconded</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Since</th><th scope="col" class="num">Still owed</th><th scope="col"><span class="visually-hidden">Recovery</span></th></tr></thead>
+  <tbody>
+  {% for r, owed in gone %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a></th>
+      <td>{{ r.blocked_at.strftime('%d %b %Y') if r.blocked_at else '—' }}</td>
+      <td class="num">{{ owed | money(r.market) }}</td>
+      <td><a href="{{ url_for('operator.adjust', rider_id=r.id) }}">Record a recovery or ask for a write-off</a></td>
+    </tr>
+  {% else %}<tr><td colspan="4" class="empty">Nobody.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

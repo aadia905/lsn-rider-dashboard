@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Exit · {{ rider.full_name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.rider', rider_id=rider.id) }}">← {{ rider.full_name }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>Exit: {{ rider.full_name }}</h1>
+    <p>Set the last working day, get everything back, then settle. The final settlement pays orders up to the last day and nets every liability (no cap, no floor). It goes in the next bank file and the rider gets a settlement payslip.</p>
+  </div>
+</div>
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-head"><span>1. Last working day</span></div>
+    <div class="panel-body">
+      <form method="post" novalidate>
+        {{ form.hidden_tag() }}
+        {{ field(form.exit_date) }}
+        <div class="actions"><button type="submit" class="btn secondary">Save</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><span>2. Return checklist</span></div>
+    <div class="panel-body">
+      <form method="post" novalidate>
+        {{ checks.hidden_tag() }}
+        <fieldset class="checks"><legend class="visually-hidden">Returned</legend>{{ checks.checks() }}</fieldset>
+        <p class="small-print">Ticking the vehicle takes it off the rider and back into the pool.</p>
+        <div class="actions"><button type="submit" name="save_checks" value="1" class="btn secondary">Save checklist</button></div>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="panel">
+  <div class="panel-head"><span>3. What they owe</span><span class="label">Netted in full</span></div>
+  <div class="panel-body">
+    <div class="table-scroll"><table class="board list compact">
+      <tbody>
+      {% for key, source, reference, remaining, row in owed %}<tr><td>{{ reference }}</td><td class="num">{{ remaining | money(rider.market) }}</td></tr>
+      {% else %}<tr><td class="empty">Nothing owed.</td></tr>{% endfor %}
+      </tbody>
+      {% if owed %}<tfoot><tr><th scope="row">Total after recoveries and write-offs</th><td class="num">{{ outstanding | money(rider.market) }}</td></tr></tfoot>{% endif %}
+    </table></div>
+    <form method="post" action="{{ url_for('operator.settle_rider', rider_id=rider.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions"><button type="submit" class="btn"{% if not rider.exit_date or (exit_checks.keys() | list | reject('in', rider.checks) | list) %} disabled{% endif %}>Final settlement</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

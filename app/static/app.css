@@ -154,6 +154,24 @@ main { max-width: 1240px; margin: 0 auto; padding: var(--space-6); }
   white-space: nowrap;
 }
 .board td { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--rule); vertical-align: middle; }
+/* A row's own name (a rider, a client, a line) is content, not a label: body voice, and it may wrap */
+.board tbody th, .board tfoot th { font: 600 1rem/1.4 var(--sans); text-transform: none; letter-spacing: normal; color: var(--ink);
+  white-space: normal; padding: var(--space-3) var(--space-4); vertical-align: middle; }
+.board .plate { font-family: var(--mono); white-space: nowrap; }
+.board tbody th .muted { display: block; font: 400 0.875rem var(--mono); white-space: nowrap; }  /* staff ID or market under the name */
+.table-scroll, .scroll { position: relative; }  /* hidden labels inside stay inside, or they widen the page */
+.table-scroll { max-width: 100%; overflow-x: auto; }  /* a wide table scrolls inside itself, never the page */
+.table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* Controls inside a row (roster times, deduction heads, task owners): the field look at row size */
+.board input:not([type="hidden"], [type="checkbox"], [type="radio"]), .board select {
+  min-height: 44px; padding: 0 var(--space-2); font: 400 1rem var(--mono); font-variant-numeric: tabular-nums; color: var(--ink);
+  background: var(--surface); border: 2px solid var(--steel); border-radius: var(--radius); caret-color: var(--ink); }
+.board select { font-family: var(--sans); max-width: 14rem; }
+.board input[type="number"], .board input[inputmode="decimal"] { width: 6.5em; }
+.board input:hover:not(:disabled), .board select:hover { border-color: var(--ink); }
+.board input:focus-visible, .board select:focus-visible { border-color: var(--ink); outline: 3px solid var(--focus); outline-offset: 0; }
+.board input:disabled { border-color: var(--rule); color: var(--steel); cursor: not-allowed; }
+.board .inline-form { flex-wrap: nowrap; align-items: center; gap: var(--space-2); padding: 0; border-top: 0; }
 .board tbody tr:hover { background: var(--surface-2); }
 .board .days { font: 700 1.375rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board .days small { font: 600 0.75rem var(--sans); color: var(--steel); margin-left: 4px; }
@@ -348,6 +366,8 @@ main > .panel { margin: 0 0 var(--space-5); }
 .search input { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--space-3); font: 400 1rem var(--sans); color: var(--ink);
   background: var(--surface); border: 2px solid var(--steel); border-radius: var(--radius); }
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+main > .chips { margin: 0 0 var(--space-2); }  /* filters set straight on a page (not in .board-tools) stack with a small gap */
+main > .chips:not(:has(+ .chips)) { margin-bottom: var(--space-4); }
 .chips a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-3); font: 700 0.75rem var(--mono);
   letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); text-decoration: none; border: 1px solid var(--rule);
   border-radius: var(--radius); background: var(--surface); }
@@ -381,6 +401,7 @@ main > .panel { margin: 0 0 var(--space-5); }
 .ledger dl div { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--rule); }
 .ledger dl div:first-child { border-top: 0; }
 .ledger dt { min-width: 0; overflow-wrap: anywhere; }
+.ledger dt .sub, .segments dd .sub { display: block; margin-top: var(--space-1); font: 400 0.875rem/1.4 var(--sans); color: var(--steel); }
 .ledger dd { margin: 0; font: 700 1rem/1.4 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ledger .net { border-top: 2px solid var(--rule-strong); font-weight: 700; }
 .ledger .net dd { font-size: 1.25rem; }
@@ -455,6 +476,8 @@ form:has(select[name="document_type"] option[value="other"]:not(:checked)) .othe
   .board.compact tbody { display: table-row-group; }
   .board.compact tr { display: table-row; padding: 0; }
   .board.compact th, .board.compact td { display: table-cell; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--rule); }
+  .board.compact th, .board.compact td { padding: var(--space-3); }
+  .table-scroll .board tbody th { min-width: 8rem; }
   .counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
   .counts div { grid-template-columns: 1fr; row-gap: var(--space-1); }
   .counts dd { font-size: 1.625rem; }
@@ -466,3 +489,25 @@ form:has(select[name="document_type"] option[value="other"]:not(:checked)) .othe
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* Live map (map.js positions tiles and pins with transforms) */
+.map { position: relative; height: 60vh; min-height: 360px; overflow: hidden; margin: var(--space-4) 0 var(--space-2);
+  background: var(--surface-2); border: 1px solid var(--rule); border-radius: var(--radius); touch-action: none; cursor: grab; }
+.map:active { cursor: grabbing; }
+.map:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.map-tiles, .map-pins { position: absolute; inset: 0; }
+.map-tiles img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; user-select: none; }
+/* Pins sit on light map tiles in both themes, so they use the fixed light-theme ink, never the alert yellow */
+.map-pin { position: absolute; left: 0; top: 0; translate: -50% calc(-100% - 6px); padding: 2px 6px; white-space: nowrap;
+  font: 700 0.75rem var(--mono); letter-spacing: 0.04em; color: #ffffff; background: #0b0d10; border: 2px solid #0b0d10;
+  border-radius: var(--radius); text-decoration: none; }
+.map-pin::after { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0;
+  border: 6px solid transparent; border-top-color: #0b0d10; }
+.map-pin.is-stale { background: #ffffff; color: #0b0d10; }
+.map-pin:hover, .map-pin:focus-visible { z-index: 1; outline: 3px solid #0b0d10; outline-offset: 2px; }
+.map-zoom { position: absolute; top: var(--space-3); right: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+.map-zoom button { width: 44px; height: 44px; font: 700 1.25rem var(--sans); color: #0b0d10; background: #ffffff;
+  border: 2px solid #0b0d10; border-radius: var(--radius); cursor: pointer; }
+.map-credit { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px 6px; font-size: 0.75rem;
+  color: #0b0d10; background: rgb(255 255 255 / 0.85); }
+.map-credit a { color: inherit; }

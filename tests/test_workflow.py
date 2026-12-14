@@ -97,7 +97,7 @@ def test_rider_upload_goes_to_the_queue_and_is_checked(client):
     assert "Test Rider" in queue and 'To check <span class="nav-count">1</span>' in queue
     new = db.session.scalar(sa.select(Document).where(Document.state == "current"))
     client.post(f"/operator/documents/{new.id}/review", data={"approve": "Looks right"})
-    assert db.session.get(Document, new.id).reviewed_at is not None
+    assert db.session.get(Document, new.id).verified_at is not None
     assert "Nothing to check" in client.get("/operator/uploads").get_data(as_text=True)
     # Once checked it is gone from the queue: reviewing again is a 404.
     assert client.post(f"/operator/documents/{new.id}/review", data={"approve": "Looks right"}).status_code == 404
@@ -143,11 +143,11 @@ def test_operator_upload_counts_as_checked(client):
     rider = make_rider()
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
-    assert f'selected value="{medical.id}"' in client.get(f"/operator/riders/{rider.id}/upload?type={medical.id}").get_data(as_text=True)
+    assert f'name="document_type" value="{medical.id}"' in client.get(f"/operator/riders/{rider.id}/upload?type={medical.id}").get_data(as_text=True)
     client.post(f"/operator/riders/{rider.id}/upload", content_type="multipart/form-data", data={
         "document_type": str(medical.id), "document_number": "TEST-OP", "issue_date": "2026-12-01",
         "expiry_date": "2027-12-01", "file": (io.BytesIO(PDF), "scan.pdf")})
-    assert db.session.scalar(sa.select(Document)).reviewed_at is not None
+    assert db.session.scalar(sa.select(Document)).verified_at is not None
     assert "nav-count" not in client.get("/operator/uploads").get_data(as_text=True)
 
 
@@ -162,4 +162,4 @@ def test_rider_to_do_list(client):
     assert "Your Medical test runs out on" in home and f"/me/upload?type={medical.id}" in home
     assert "have your Driving licence yet" in home and f"/me/upload?type={licence.id}" in home
     assert "Add your vehicle" in home
-    assert f'selected value="{licence.id}"' in client.get(f"/me/upload?type={licence.id}").get_data(as_text=True)
+    assert f'name="document_type" value="{licence.id}"' in client.get(f"/me/upload?type={licence.id}").get_data(as_text=True)

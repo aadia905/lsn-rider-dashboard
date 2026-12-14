@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Set payout by hand{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>{{ payout.period.label }}</span><span class="label">Exception</span></div>
+  <div class="panel-body">
+    <h1>{{ payout.rider.full_name }}</h1>
+    <p>Calculated: <strong>{{ payout.calculated | money(payout.period.market) if payout.calculated is not none else 'not calculated' }}</strong>{% if payout.orders is not none %} ({{ payout.orders }} orders, {{ payout.attendance_days }} days){% endif %}. The figure you type replaces it as what LSN pays, and stays when the cycle is recalculated. Deductions still come off it.</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.amount, 'off') }}
+      {{ field(form.reason, 'off') }}
+      <div class="actions">
+        <button type="submit" class="btn">Save final payout</button>
+        <a href="{{ url_for('operator.period', period_id=payout.period_id) }}">Cancel</a>
+      </div>
+    </form>
+    {% if payout.override_reason %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions"><button type="submit" name="clear" value="1" class="btn quiet small">Go back to the calculated figure</button></div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

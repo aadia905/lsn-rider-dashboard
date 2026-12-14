@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Insurance claims{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.incidents') }}">← Accidents</a></p>
+<div class="page-head">
+  <div>
+    <h1>Insurance claims</h1>
+    <p>File a claim from an accident. Each vehicle's policy and its renewal date are on the vehicle's page; renewals open a task 30 days ahead.</p>
+  </div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Claim</th><th scope="col">Rider</th><th scope="col">Vehicle</th><th scope="col" class="num">Claimed</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Rider's share</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for c in rows %}
+    <tr>
+      <td><a href="{{ url_for('operator.claim', claim_id=c.id) }}">{{ c.insurer }} {{ c.claim_number }}</a></td>
+      <td>{{ c.rider.full_name if c.rider else '—' }}</td>
+      <td>{{ c.asset.identifier if c.asset else '—' }}</td>
+      <td class="num">{{ c.claim_amount | money(c.market) }}</td>
+      <td class="num">{{ c.settled_amount | money(c.market) if c.settled_amount is not none else '—' }}</td>
+      <td class="num">{{ c.rider_recovery | money(c.market) if c.rider_recovery is not none else '—' }}</td>
+      <td>{{ c.status | capitalize }}</td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="empty">No claims.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -84,7 +84,7 @@ def test_turned_down_document_is_listed_once(client):
     medical = setup(client)
     rider = db.session.scalar(sa.select(Rider))
     db.session.add(Document(rider=rider, document_type=medical, document_number="TEST-R", issue_date=today() - timedelta(days=3),
-                            expiry_date=today() + timedelta(days=300), state="revoked", reviewed_at=today(), rejection_reason="Blurry"))
+                            expiry_date=today() + timedelta(days=300), state="revoked", verified_at=today(), rejection_reason="Blurry"))
     db.session.commit()
     page = client.get("/me/").get_data(as_text=True)
     assert "turned down: Blurry" in page and "have your Medical test yet" not in page

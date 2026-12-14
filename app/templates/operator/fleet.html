@@ -4,12 +4,13 @@
 <div class="page-head">
   <div>
     <h1>Fleet · {{ g.user.markets | join(' + ') }}</h1>
-    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a></p>
+    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.live_map') }}">Live map</a> · <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a> · <a href="{{ url_for('operator.lookup') }}">Who had a plate?</a> · <a href="{{ url_for('operator.fines') }}">Fines</a> · <a href="{{ url_for('operator.damage') }}">Damage</a> · <a href="{{ url_for('operator.incidents') }}">Accidents</a></p>
   </div>
   <dl class="counts" aria-label="Vehicles by type">
     <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
     <div><dt>Cycles</dt><dd>{{ by_type['cycle'] }}</dd></div>
-    <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
+    <div{% if by_status['in_repair'] %} class="is-30"{% endif %}><dt>In repair</dt><dd>{{ by_status['in_repair'] }}</dd></div>
+    <div><dt>Off road</dt><dd>{{ by_status['off_road'] }}</dd></div>
   </dl>
 </div>
 <table class="board list linked">
@@ -26,10 +27,10 @@
   {% for a in assets %}
     <tr>
       <td class="days"><a class="row-link" href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
-      <td class="state">{{ a.type | capitalize }}</td>
+      <td class="state">{{ a.type | capitalize }}{% if a.status != 'active' %} · {{ a.status | replace('_', ' ') }}{% endif %}</td>
       <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
       <td class="p2 muted">{{ a.owner | capitalize }}</td>
-      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}</td>
+      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}{% if a.km_to_service is not none %}<span class="sub">{{ 'Over by ' ~ (-a.km_to_service) ~ ' km' if a.km_to_service < 0 else a.km_to_service ~ ' km to go' }}</span>{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="5" class="empty">No vehicles yet. Riders add theirs from their own page.</td></tr>

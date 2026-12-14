@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ back }}">← Back</a></p>
+<div class="narrow panel">
+  <div class="panel-body">
+    <h1>{{ heading }}</h1>
+    {% if intro %}<p>{{ intro }}</p>{% endif %}
+    {% set buttons = form | selectattr('type', 'equalto', 'SubmitField') | list %}
+    <form method="post" novalidate{% if form | selectattr('type', 'equalto', 'FileField') | list %} enctype="multipart/form-data"{% endif %}>
+      {{ form.hidden_tag() }}
+      {% for f in form if f.type not in ('CSRFTokenField', 'HiddenField', 'SubmitField') %}{{ field(f, 'off') }}{% endfor %}
+      <div class="actions">
+        {% for b in buttons %}<button type="submit" name="{{ b.name }}" value="1" class="btn{% if not loop.first %} secondary{% endif %}">{{ b.label.text }}</button>
+        {% else %}<button type="submit" class="btn">{{ submit }}</button>{% endfor %}
+        <a href="{{ back }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

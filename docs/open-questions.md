@@ -4,26 +4,57 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 
 | # | Question | How the prototype handles it now |
 |---|---|---|
-| 1 | Is a payout period a calendar month, and when is a ledger final? | Setting `payout_period = calendar_month`; an operator closes a period (`payout_period.closed_at`); riders see closed periods only. |
-| 2 | When does the 12-month recovery start? | **Answered:** the operator enters the amount to recover; it is split into 12 equal monthly deductions starting the month it is entered. |
-| 3 | Is the instalment fixed, or does it vary with earnings? | **Answered:** fixed, amount ÷ 12 (the last month takes the rounding remainder). |
-| 4 | What if deductions exceed gross pay? | `payout.net` may go negative; no carry-over rule yet. |
+| 1 | Is a payout period a calendar month, and when is a ledger final? | **Changed by the AMNET sheet:** each client is paid monthly (calendar month) or weekly (Monday to Sunday). An operator closes a cycle (`payout_period.closed_at`); riders see payslips of closed cycles and a live estimate of open ones. |
+| 2 | When does the 12-month recovery start? | **Superseded** by the build pack: partner deductions are typed in per rider as named monthly amounts; no ÷12 maths in the app. |
+| 3 | Is the instalment fixed, or does it vary with earnings? | **Superseded** (see 2). |
+| 4 | What if deductions exceed gross pay? | **Answered by the sheet:** deductions are taken by head priority, each up to its per-cycle cap, never below the market's net-pay floor (setting, default AED 500); what isn't taken carries into the next cycle first. A final settlement takes everything, with no caps and no floor. |
 | 5 | Which documents are needed before onboarding vs first delivery? | `document_type.required_before = unknown`. |
 | 6 | What is each document's renewal cycle? | `document_type.renewal_cycle_months` left empty. |
 | 7 | Who notices expiries today, and what happens when a document lapses? | Expiry view + in-app alerts only; no automatic status change. |
-| 8 | UAE vs KSA field differences | `market` on every table; KSA document types not seeded. |
+| 8 | UAE vs KSA field differences | **Built from the build pack:** UAE tracks Emirates ID, Driving licence, Insurance card; KSA tracks Iqama, Driving licence, Insurance card. Each type has its own fields (`app/documents.py`). Real KSA examples still to come to check the field list. |
 | 9 | Who owns bikes and cycles, and who pays for maintenance? | `asset.owner = unknown`. |
-| 10 | What triggers maintenance: distance, time, or fault? | Time-based interval only (`service_interval_days`). |
+| 10 | What triggers maintenance: distance, time, or fault? | Time (`service_interval_days`) or distance (`service_interval_km` against the odometer), whichever comes first. A service task opens 7 days or 200 km before. |
 | 11 | Who uses the dashboard day to day? | Operator screens designed for desktop and phone equally. |
 | 12 | Most common onboarding failure | Not modelled. |
 | 13 | What does LSN deploy on, and which database does it standardise on? | Host-agnostic 12-factor app; Postgres. |
-| 14 | Real rate card and term sheet | **Answered:** pay is a salary the operator types in (monthly or yearly), not orders × rate. |
-| 15 | Should inactive riders still be able to log in? | They can; no rule yet. |
-| 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle per rider; riders enter type and plate themselves; no operator check yet. |
+| 14 | Real rate card and term sheet | Pay is a rate card per market, client, mode and optionally store: a fixed salary, slabs × orders, fuel for motorcyclists, a minimum guarantee, and incentives (an amount for reaching orders and/or days). Seeded figures are invented. Real cards are typed in on Rate cards, never written into code. |
+| 15 | Should inactive riders still be able to log in? | Inactive and exited riders can; absconded riders' logins are switched off when marked. |
+| 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle at a time. Every handover is kept in the vehicle log (`vehicle_assignment`) so fines and damage can be matched to whoever had it. Rider-entered plates are still not checked. |
 | 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", the rider sees "now available", operator marks "handed over". |
 | 18 | Is a date-of-birth PDF password acceptable for contracts? It can be guessed in seconds once the file leaves the portal. | Built as asked (DDMMYYYY), behind a re-typed account password. A random per-download password shown on screen would be stronger. |
 | 19 | How long should uploaded scans be kept, and who may delete them? | Kept forever; superseded uploads stay as history; no delete yet. |
 | 20 | Who checks a rider's uploaded medical test or licence before it counts? | Any operator in the rider's market, from the "To check" queue. The upload counts as current while it waits; turning it down restores the previous record. Should it count only once checked? |
 | 21 | Is the riders CSV export allowed, and where may it be kept? | Names, partner, next expiry, missing documents, login yes/no. No phone or document numbers. Every export is audit-logged. |
 | 22 | Do HEIC photos reach the upload page from a real iPhone? | Refused with a clear message for now; Safari should convert to JPEG given the `accept` hint. Test on a real iPhone during the week. If HEIC still arrives, convert it to JPEG on the server (pillow-heif) and strip photo metadata such as GPS. |
-| 23 | What happens to a recovery instalment in a month a rider isn't paid (inactive, or no salary yet)? | No payout row, so that month's instalment is skipped, not carried over: the 12 months run by calendar. |
+| 23 | What happens to a partner deduction in a month a rider isn't paid? | Nothing is taken that cycle; liabilities (loans, fines, damage) stay owed and are taken from the next payout. Recurring per-rider deductions are not charged for a cycle with no payout. |
+| 24 | Slab basis: are all orders paid at the band reached, or each band at its own rate? | **Answered:** all orders at the rate of the band reached (301 orders on the sample card = 301 × 9.00). |
+| 25 | Is the MG test on base pay or on base + fuel? | Built as base + fuel against the MG. Fuel is paid only when the rider is not topped up to the MG. So a rider with base under the MG but base + fuel over it gets base + fuel (sample card: 342 orders pays 3,231.90, not 3,200). Confirm. |
+| 26 | Attendance shortfall | **Answered:** the operator sets the days needed on each card (`mg_min_days`, optional `mg_min_orders`); a rider short of them loses the MG entirely and is paid base + fuel. |
+| 27 | What if the calculated payout is wrong for a reason the card can't express? | **Answered:** the operator sets the final payout by hand with a reason (Pay → month → Set by hand). It survives recalculation, shows "By hand", and is locked once the month closes. The rider doesn't see the reason. |
+| 28 | Is a rate card ever scoped below client (store, hub, city)? | **Changed by the sheet:** a card may name a store; a rider's store on that client picks it, else the client's general card. One store per rider per client. Slot-level cards are not built. |
+| 29 | Effective dating | A cycle uses the card in force on its first day. A new card ends the previous one (same client, mode and store) the day before; a start inside a closed cycle is refused. Mid-cycle card changes are not split. |
+| 30 | Where do orders and attendance come from? | Imports (More → Imports) take CSVs keyed by staff ID or email, with a `client` column when a rider has more than one client. Client systems can push orders, attendance, fines and roster to `/api/v1/<kind>` with a per-market key. Attendance has its own import (login, logout, idle minutes). |
+| 31 | Clients | **Changed by the sheet:** a rider can work for several clients at once; each payout has one line per client. Each client is paid monthly or weekly and has a billing rate for the margin report. Seeded clients are fake. |
+| 32 | KSA rate cards | None seeded: KSA riders show "no rate card in force" until an operator adds one. |
+| 33 | Is the KSA insurance card required? Is a residence visa tracked in UAE? | **Changed by the sheet:** UAE now requires the Visa and the Labour contract (the old Employment contract type, renamed) as well. Insurance required in both markets. |
+| 34 | Insurance card fields | Inferred (policy number, insurer, insured party, cover type, vehicle, start and expiry). Confirm with ops. |
+| 35 | Which extra document fields are required? | Only licence class. Everything else is optional so a partial card can still be recorded. |
+| 36 | ID number checks | Format only (Emirates ID `784-YYYY-NNNNNNN-C`, Iqama 10 digits starting 2); the check digit is not verified, and the seed deliberately uses wrong check digits so no seeded number can be real. |
+| 37 | Licence rules | Motorcyclists must hold a licence of class Motorcycle (otherwise it counts as missing); cyclists need no licence. A KSA licence number must equal the rider's Iqama number. |
+| 38 | Scan-to-populate (read fields off a photo) | Noted in the build pack; not scoped. |
+| 39 | Should partner deductions have per-mode defaults? | No: typed per rider, up to four named lines. |
+| 40 | AMNET sheet rows that need a live outside system | **Live GPS:** the riders' existing app pushes positions to `POST /api/v1/locations` (see 53). **Not built:** a direct Amazon / LSN-stack connection, zero-upload payroll and an AI support agent. The nearest working version: imports plus a pushable API (`/api/v1`) for orders, attendance, fines and roster; grievances in the rider app (Help) with operator replies. |
+| 41 | Bank file format (WPS / SIF) | A generic CSV (staff ID, name, bank, IBAN, amount, currency, reference) per cycle, which marks each line sent; failed transfers are marked rejected and go back in the next file. The real WPS SIF layout needs the bank's spec. |
+| 42 | Arabic payslips | Not built: payslips are English only. |
+| 43 | IBAN checks | Format only (AE and 21 digits, or SA and 22). The mod-97 check is not enforced, so seeded IBANs (which deliberately fail it) can be stored. |
+| 44 | Instant withdrawal (advance) limit | `advance_percent` (default 50) of the gross on the rider's open payouts as of the last payroll run, less advances already taken this cycle. Only active, unblocked riders. Confirm the percentage and whether it should use live orders. |
+| 45 | Recurring per-rider deductions with weekly and monthly clients | Charged once per payout they fall in, so a rider paid both weekly and monthly is charged on each. Confirm whether they should be monthly only. |
+| 46 | Weekly rate cards | Seeded weekly cards are a quarter of the monthly figures (invented). Real weekly cards are typed in. |
+| 47 | Loans and moratorium | Each loan has a principal, an instalment and a moratorium in days (e.g. a driving licence loan with 30 days' grace). Renewal costs can become a loan when a task is closed. Absconding freezes loans; a write-off needs a second operator (four-eyes, also enforced in the database). |
+| 48 | Roster gates | A rider can't be rostered with an expired visa (per-market switch), a missing or expired licence (motorcyclists), approved leave, a block, or a vehicle booked in for service. Confirm the list. |
+| 49 | Blocking | Off by default in every market (performance flags and interventions instead). When on, a rule can block after N fines in 30 days, lift after N days and charge a penalty. |
+| 50 | Absconding | Flagged after `absconding_days` (default 7) with no orders and no recorded contact; an operator confirms. |
+| 51 | Renewal tasks | Visa at 60 days before expiry; licence, insurance and Emirates ID at 30; vehicle registration and insurance at 30; services at 7 days or 200 km. A task closes itself once renewed or serviced. |
+| 52 | Unpaid leave and the fixed salary | Fixed salary is cut pro rata by unpaid leave days; paid leave counts as days present for the MG. A final settlement pays fixed salary to the exit date. |
+| 53 | Locations from the riders' app | Built to receive CSV rows `rider,at,latitude,longitude[,accuracy_m]` with a market API key; `at` must carry its zone (`+04:00` or `Z`). Operators see each rider's last position on the rider page. Points are kept `location_days` (default 90) and pruned by `flask run-daily`. To confirm with whoever runs the app: its real export format (JSON? field names?), how often it sends (the API allows 30 calls a minute per address, so it should batch), and that riders have been told and the purpose is written down (UAE data protection). **Answered:** the app's GPS is on only during a shift, so a point from the last 15 minutes means on shift now. Coordinates are not encrypted in the app; the host's disk encryption covers them. |
+| 54 | Live map tiles | Fleet → Live map draws OpenStreetMap's free tiles with a small built-in script (no library) and refreshes every 30 seconds. Their usage policy allows light use only and the operator's browser fetches tiles straight from OpenStreetMap (it sees which area is viewed, never who). Before wider use, pick a paid tile provider (MapTiler, Mapbox, Stadia…) and change the tile address in `app/static/map.js` and `img-src` in `app/__init__.py`. |

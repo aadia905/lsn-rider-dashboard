@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{{ row.subject }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.grievances') }}">← Rider issues</a></p>
+<div class="narrow panel">
+  <div class="panel-head"><span>{{ categories[row.category] }}</span><span class="label">{{ row.status | capitalize }}</span></div>
+  <div class="panel-body">
+    <h1>{{ row.subject }}</h1>
+    <p class="muted"><a href="{{ url_for('operator.rider', rider_id=row.rider_id) }}">{{ row.rider.full_name }}</a>, {{ row.created_at.strftime('%d %b %Y %H:%M') }} UTC</p>
+    <p>{{ row.body }}</p>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.reply, 'off') }}
+      <div class="actions">
+        <button type="submit" name="send" value="1" class="btn">Send reply</button>
+        <button type="submit" name="close" value="1" class="btn secondary">Send and close</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
