@@ -410,6 +410,9 @@ main > .panel { margin: 0 0 var(--space-5); }
 .board.linked tbody a:not(.row-link), .board.linked tbody form, .board.linked tbody button { position: relative; z-index: 1; }
 .panel-body.actions { margin-top: 0; }
 
+/* The document name box shows only when "Other" is picked (CSS :has; older browsers just always show it) */
+form:has(select[name="document_type"] option[value="other"]:not(:checked)) .other-name { display: none; }
+
 @media (max-width: 1500px) {
   .account > span { display: none; }  /* keeps the header on one row; the Password page shows the login */
 }

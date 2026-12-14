@@ -102,9 +102,10 @@ def _board_query():
     elif show == "30":
         query = query.where(Rider.id.in_(current.where(Document.expiry_date.between(now, now + timedelta(days=30)))))
     elif show == "missing":
-        types = sa.select(sa.func.count(DocumentType.id)).where(DocumentType.market == Rider.market).correlate(Rider).scalar_subquery()
-        have = (sa.select(sa.func.count(Document.id))
-                .where(Document.rider_id == Rider.id, Document.state == "current").correlate(Rider).scalar_subquery())
+        types = (sa.select(sa.func.count(DocumentType.id)).where(DocumentType.market == Rider.market, DocumentType.required)
+                 .correlate(Rider).scalar_subquery())
+        have = (sa.select(sa.func.count(Document.id)).join(DocumentType)
+                .where(Document.rider_id == Rider.id, Document.state == "current", DocumentType.required).correlate(Rider).scalar_subquery())
         query = query.where(have < types)
     elif show == "nologin":
         query = query.where(~Rider.user.has())
@@ -125,7 +126,8 @@ def _board_rows(riders):
     for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)):
         next_doc.setdefault(doc.rider_id, doc)
         have.add((doc.rider_id, doc.document_type_id))
-    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market.in_(g.user.markets)).order_by(DocumentType.name)).all()
+    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market.in_(g.user.markets), DocumentType.required)
+                               .order_by(DocumentType.name)).all()
     missing = {r.id: [t.name for t in types if t.market == r.market and (r.id, t.id) not in have] for r in riders}
     return next_doc, missing
 
@@ -352,6 +354,19 @@ def fleet():
 
 
 EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
+DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False}  # name: locked PDF download
+OTHER = "other"
+
+
+def _document_types(market: str) -> list[DocumentType]:
+    """The market's document types, creating the defaults on first use (a fresh install has none)."""
+    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
+    missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
+    if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
+        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n]) for n in missing)
+        db.session.commit()
+        types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
+    return list(types)
 
 
 @bp.get("/emirates-id")
@@ -432,19 +447,40 @@ def set_operator_active(user_id: uuid.UUID):
 
 # --- Document files -------------------------------------------------------------------
 
+def _resolve_other(form: DocumentForm, market: str, allowed: list[DocumentType]) -> bool:
+    """"Other" + a typed name becomes a document type of that market (reused when the name exists). False on a problem."""
+    if form.document_type.data != OTHER:
+        return True
+    if not form.other_name.data:
+        form.other_name.errors.append("Enter the name of the document.")
+        return False
+    doc_type = next((t for t in allowed if t.name.casefold() == form.other_name.data.casefold()), None)  # "visa" is Visa
+    if doc_type is None:
+        doc_type = DocumentType(market=market, name=form.other_name.data, required=False)
+        db.session.add(doc_type)
+        db.session.flush()  # committed only with the document
+        allowed.append(doc_type)
+    form.document_type.data = str(doc_type.id)
+    return True
+
+
 @bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    allowed = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == rider.market).order_by(DocumentType.name)).all()
+    allowed = _document_types(rider.market)
     form = DocumentForm()
-    form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
+    form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed] + [SelectChoice(OTHER, "Other")]
     if request.method == "GET":
         form.document_type.data = request.args.get("type")  # preselect from a "missing" link; unknown ids select nothing
-    if form.validate_on_submit() and (doc := accept_upload(form, rider, allowed, g.user.id)):
+    picked_other = form.document_type.data == OTHER
+    if form.validate_on_submit() and _resolve_other(form, rider.market, allowed) and (doc := accept_upload(form, rider, allowed, g.user.id)):
         doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own entry needs no second check
         db.session.commit()
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
+    if picked_other:
+        db.session.rollback()  # drop a document type made for an upload that didn't save
+        form.document_type.data = OTHER  # shown again as picked; the typed name is still in its box
     return render_template("upload.html", form=form, heading=f"Add a document for {rider.full_name}",
                            back=url_for("operator.rider", rider_id=rider.id),
                            intro="This becomes the rider's current document; the previous one is kept as history. "

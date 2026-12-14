@@ -159,3 +159,36 @@ def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app
                        content_type="multipart/form-data").status_code == 404
     assert client.post(f"/operator/riders/{ksa.id}/edit", data={"full_name": "X", "market": "UAE", "nationality": "X",
                                                                  "status": "active"}).status_code == 404
+
+
+def test_fresh_install_offers_the_default_documents_and_other(client):
+    rider = make_rider()
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    page = client.get(f"/operator/riders/{rider.id}/upload").get_data(as_text=True)
+    for name in ("Emirates ID", "Employment contract", "Visa", "Other"):
+        assert f">{name}</option>" in page
+    contract = db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Employment contract"))
+    assert contract.password_protected and contract.required
+
+
+def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
+    rider, other_rider = make_rider(), make_rider("Other Rider")
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    url = f"/operator/riders/{rider.id}/upload"
+    no_name = client.post(url, data=form("other"), content_type="multipart/form-data").get_data(as_text=True)
+    assert "Enter the name of the document." in no_name and '<option selected value="other">' in no_name
+
+    bad_file = client.post(url, data=form("other", data=b"not a file", filename="x.pdf", other_name="Work permit"),
+                           content_type="multipart/form-data").get_data(as_text=True)
+    assert '<option selected value="other">' in bad_file and 'value="Work permit"' in bad_file
+    assert db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Work permit")) is None  # rolled back
+
+    assert client.post(url, data=form("other", other_name="Work permit"), content_type="multipart/form-data").status_code == 302
+    permit = db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Work permit"))
+    assert current(rider, permit) is not None and not permit.required
+    assert "Work permit" not in [t.name for t in other_rider.missing_types()]
+
+    client.post(url, data=form("other", other_name="work PERMIT", document_number="TEST-2"), content_type="multipart/form-data")
+    assert db.session.scalar(sa.select(sa.func.count()).where(DocumentType.name.ilike("work permit"))) == 1  # reused

@@ -113,6 +113,7 @@ class UploadForm(FlaskForm):
 class DocumentForm(UploadForm):
     """An operator may record a document's details without a scan."""
     file = FileField("File (optional: PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT})
+    other_name = StringField("Name of the document", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=80)])
 
 
 def _check_birth_year(form, field):

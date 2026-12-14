@@ -10,6 +10,7 @@
     <form method="post" enctype="multipart/form-data" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.document_type) }}
+      {% if form.other_name %}<div class="other-name">{{ field(form.other_name, 'off') }}</div>{% endif %}
       {{ field(form.document_number, 'off') }}
       <div class="pair">
         {{ field(form.issue_date) }}

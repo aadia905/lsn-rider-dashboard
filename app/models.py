@@ -81,7 +81,8 @@ class Rider(db.Model):
         """Document types of this rider's market with no current document."""
         have = sa.select(Document.document_type_id).where(Document.rider_id == self.id, Document.state == "current")
         return list(db.session.scalars(
-            sa.select(DocumentType).where(DocumentType.market == self.market, DocumentType.id.not_in(have)).order_by(DocumentType.name)
+            sa.select(DocumentType).where(DocumentType.market == self.market, DocumentType.required, DocumentType.id.not_in(have))
+            .order_by(DocumentType.name)
         ))
 
 
@@ -94,6 +95,7 @@ class DocumentType(db.Model):
         choice("required_before", "onboarding", "first_delivery", "unknown"), default="unknown"
     )
     rider_uploads: Mapped[bool] = mapped_column(default=False)  # riders upload this one themselves
+    required: Mapped[bool] = mapped_column(default=True, server_default=sa.true())  # False: typed in under "Other"; never "missing"
     password_protected: Mapped[bool] = mapped_column(default=False)  # download is a PDF locked with the rider's birthday
 
     __table_args__ = (sa.UniqueConstraint("market", "name"),)
