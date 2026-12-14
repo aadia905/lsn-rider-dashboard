@@ -31,6 +31,8 @@ services:
       SUPER_OPERATOR_PASSWORD: ${SUPER_OPERATOR_PASSWORD:?run scripts/init-env.sh first}
       # Email alerts: off unless set to true. The sender is a stub that logs; no email provider is configured.
       ALERTS_EMAIL_ENABLED: ${ALERTS_EMAIL_ENABLED:-false}
+      # 1 behind one proxy (tailscale serve, Cloudflare Tunnel), so the login limit is per visitor.
+      PROXY_HOPS: ${PROXY_HOPS:-0}
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"  # this machine only; share for a demo with `tailscale serve`
     depends_on:

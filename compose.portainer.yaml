@@ -9,7 +9,8 @@
 # Set these under "Environment variables" (Advanced mode takes KEY=value lines):
 #   POSTGRES_PASSWORD, APP_DB_PASSWORD, SECRET_KEY, DATA_ENCRYPTION_KEY,
 #   SUPER_OPERATOR_EMAIL, SUPER_OPERATOR_PASSWORD (12+ characters)
-# Optional: APP_PORT (default 8001), ALERTS_EMAIL_ENABLED (default false).
+# Optional: APP_PORT (default 8001), ALERTS_EMAIL_ENABLED (default false),
+#   PROXY_HOPS=1 when served through Cloudflare Tunnel (cloudflared on this host -> http://localhost:8001).
 #
 # Losing DATA_ENCRYPTION_KEY makes phone numbers, birthdays, document numbers and files unreadable:
 # keep a copy somewhere safe. Demo data: open the app container's Console and run `flask seed --reset`
@@ -42,6 +43,8 @@ services:
       SUPER_OPERATOR_EMAIL: ${SUPER_OPERATOR_EMAIL:?set SUPER_OPERATOR_EMAIL}
       SUPER_OPERATOR_PASSWORD: ${SUPER_OPERATOR_PASSWORD:?set SUPER_OPERATOR_PASSWORD}
       ALERTS_EMAIL_ENABLED: ${ALERTS_EMAIL_ENABLED:-false}
+      # 1 behind Cloudflare Tunnel (or one other proxy), so the login limit is per visitor; 0 = no proxy.
+      PROXY_HOPS: ${PROXY_HOPS:-0}
     ports:
       - "127.0.0.1:${APP_PORT:-8001}:8000"  # this machine only; share for a demo with `tailscale serve`
     depends_on:

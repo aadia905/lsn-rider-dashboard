@@ -4,7 +4,7 @@ from datetime import timedelta
 import sqlalchemy as sa
 from markupsafe import escape
 
-from app import limiter
+from app import create_app, limiter
 from app.auth import LOGIN_FAILED as _LOGIN_FAILED
 from app.models import AuditEvent, User, db, utcnow
 
@@ -101,6 +101,25 @@ def test_login_is_rate_limited(app, client):
     limiter.init_app(app)
     codes = [login(client, "nobody@example.com").status_code for _ in range(6)]
     assert codes == [200] * 5 + [429]
+
+
+def test_behind_a_proxy_each_visitor_has_their_own_login_limit(app, monkeypatch):
+    def attempts(app, ip):
+        client = app.test_client()
+        return [client.post("/login", data={"email": "nobody@example.com", "password": "x" * 12},
+                            headers={"X-Forwarded-For": ip}).status_code for _ in range(6)]
+
+    app.config["RATELIMIT_ENABLED"] = True
+    limiter.init_app(app)
+    assert attempts(app, "203.0.113.1")[-1] == 429
+    assert attempts(app, "203.0.113.2")[0] == 429  # no PROXY_HOPS: the header is ignored, one shared limit
+
+    monkeypatch.setenv("PROXY_HOPS", "1")
+    proxied = create_app({**app.config, "RATELIMIT_ENABLED": True})
+    with proxied.app_context():
+        db.create_all()
+        assert attempts(proxied, "203.0.113.3")[-1] == 429
+        assert attempts(proxied, "203.0.113.4")[0] == 200  # a second visitor isn't locked out by the first
 
 
 def test_security_headers(client):

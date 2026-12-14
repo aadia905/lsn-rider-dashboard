@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from flask import Flask, g, render_template
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_migrate import Migrate
 from flask_talisman import Talisman
 from flask_wtf.csrf import CSRFError, CSRFProtect
@@ -53,6 +54,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     if not app.config["SQLALCHEMY_DATABASE_URI"]:
         raise RuntimeError("DATABASE_URL must be set")
     load_key(app.config["DATA_ENCRYPTION_KEY"])
+    if hops := int(env.get("PROXY_HOPS", "0")):
+        # Behind Cloudflare Tunnel (or another proxy): take the visitor's address and https from the
+        # proxy's headers, so the login limit is per visitor. Only set it when the proxy is the sole way in.
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
