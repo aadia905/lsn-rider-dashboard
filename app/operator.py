@@ -13,7 +13,7 @@ from . import payouts
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
 from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, ReviewForm, RiderForm, ServiceForm
-from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, User, db, today, utcnow
+from .models import MARKET_TZ, ensure_document_types, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, User, db, today, utcnow
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -354,19 +354,7 @@ def fleet():
 
 
 EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
-DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False}  # name: locked PDF download
 OTHER = "other"
-
-
-def _document_types(market: str) -> list[DocumentType]:
-    """The market's document types, creating the defaults on first use (a fresh install has none)."""
-    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
-    if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n]) for n in missing)
-        db.session.commit()
-        types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    return list(types)
 
 
 @bp.get("/emirates-id")
@@ -467,7 +455,7 @@ def _resolve_other(form: DocumentForm, market: str, allowed: list[DocumentType])
 @bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    allowed = _document_types(rider.market)
+    allowed = ensure_document_types(rider.market)
     form = DocumentForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed] + [SelectChoice(OTHER, "Other")]
     if request.method == "GET":

@@ -266,3 +266,28 @@ class AuditEvent(db.Model):
     event: Mapped[str] = mapped_column(sa.String(40))
     user_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # no FK: the trail outlives the user
     detail: Mapped[str | None] = mapped_column(sa.String(200))
+
+
+# The documents every market starts with. Operators add others under "Other" on the upload form.
+DEFAULT_DOCUMENT_TYPES = {
+    "Employment contract": {"password_protected": True},  # downloads as a PDF locked with the rider's birthday
+    "Visa": {},
+    "Emirates ID": {},  # the Emirates ID card page finds these by this name
+    "Medical test": {"rider_uploads": True},
+    "Driving licence": {"rider_uploads": True},
+}
+
+
+def ensure_document_types(market: str) -> list[DocumentType]:
+    """The market's document types, adding any missing default first (a fresh install has none)."""
+    def load():
+        return list(db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)))
+    types = load()
+    have = {t.name for t in types}
+    missing = [name for name in DEFAULT_DOCUMENT_TYPES if name not in have]
+    if not missing:
+        return types
+    # shortcut: two first-time requests at the same instant could clash on the unique name; a reload fixes it
+    db.session.add_all(DocumentType(market=market, name=n, **DEFAULT_DOCUMENT_TYPES[n]) for n in missing)
+    db.session.commit()
+    return load()

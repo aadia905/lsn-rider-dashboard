@@ -192,3 +192,20 @@ def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
 
     client.post(url, data=form("other", other_name="work PERMIT", document_number="TEST-2"), content_type="multipart/form-data")
     assert db.session.scalar(sa.select(sa.func.count()).where(DocumentType.name.ilike("work permit"))) == 1  # reused
+
+
+def test_startup_gives_a_fresh_install_every_default_document(app):
+    from app.models import DEFAULT_DOCUMENT_TYPES
+    app.test_cli_runner().invoke(args=["ensure-super-operator"])
+    types = {t.name: t for t in db.session.scalars(sa.select(DocumentType).where(DocumentType.market == "UAE"))}
+    assert set(types) == set(DEFAULT_DOCUMENT_TYPES)
+    assert types["Medical test"].rider_uploads and types["Driving licence"].rider_uploads
+    assert types["Employment contract"].password_protected and not types["Visa"].rider_uploads
+
+
+def test_a_rider_on_a_fresh_install_can_upload_a_medical_test_or_licence(client):
+    rider = make_rider()
+    make_user("rider@example.com", rider=rider)
+    login(client, "rider@example.com")
+    page = client.get("/me/upload").get_data(as_text=True)
+    assert ">Driving licence</option>" in page and ">Medical test</option>" in page and ">Visa</option>" not in page

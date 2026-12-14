@@ -9,7 +9,7 @@ from . import limiter
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
 from .forms import PLATE_RE, UnlockForm, UploadForm, VehicleForm
-from .models import Asset, Document, DocumentType, Payout, PayoutPeriod, Rider, db, today
+from .models import Asset, Document, Payout, PayoutPeriod, Rider, db, ensure_document_types, today
 from .policy import audit, riders_query, role_required
 
 bp = Blueprint("rider", __name__, url_prefix="/me")
@@ -137,9 +137,7 @@ def _my_file(rider: Rider, doc_id: uuid.UUID) -> Document:
 @bp.route("/upload", methods=["GET", "POST"])
 def upload():
     rider = _me()
-    allowed = db.session.scalars(
-        sa.select(DocumentType).where(DocumentType.market == rider.market, DocumentType.rider_uploads).order_by(DocumentType.name)
-    ).all()
+    allowed = [t for t in ensure_document_types(rider.market) if t.rider_uploads]
     form = UploadForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
     if request.method == "GET":
