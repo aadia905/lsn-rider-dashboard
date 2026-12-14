@@ -1,11 +1,12 @@
 # Rider Compliance for a Portainer stack (Stacks > Add stack > Web editor): paste this file in.
 #
-# It runs images, not this folder, so build them once on the Docker host first:
-#     docker compose build        (makes rider-compliance-app:latest and rider-compliance-db:latest)
-# Rebuild after pulling new code, then use "Update the stack" in Portainer.
+# The images come from GitHub's container registry: every push to main tests the code, then
+# publishes them (.github/workflows/images.yml). They are private, so the Docker host must log in once:
+#   Portainer > Registries > Add registry > Custom registry: URL ghcr.io, your GitHub username, and a
+#   classic personal access token with only the read:packages scope.
+# To update: Stacks > this stack > Update the stack, with "Re-pull image" on.
 #
-# Set these under "Environment variables" in Portainer. Generate the values with
-# scripts/init-env.sh and copy them across; keep them out of git and out of chat.
+# Set these under "Environment variables" (Advanced mode takes KEY=value lines):
 #   POSTGRES_PASSWORD, APP_DB_PASSWORD, SECRET_KEY, DATA_ENCRYPTION_KEY,
 #   SUPER_OPERATOR_EMAIL, SUPER_OPERATOR_PASSWORD (12+ characters)
 # Optional: APP_PORT (default 8001), ALERTS_EMAIL_ENABLED (default false).
@@ -16,8 +17,7 @@
 
 services:
   db:
-    image: rider-compliance-db:latest
-    pull_policy: never  # built locally, not on Docker Hub
+    image: ghcr.io/gamershamer905/lsn-rider-dashboard-db:latest
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -33,8 +33,7 @@ services:
       retries: 12
 
   app:
-    image: rider-compliance-app:latest
-    pull_policy: never
+    image: ghcr.io/gamershamer905/lsn-rider-dashboard-app:latest
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require

@@ -16,7 +16,7 @@ Start over: `docker compose exec app flask seed --reset`. Wipe everything: `dock
 
 ### Portainer
 
-`compose.portainer.yaml` is the same stack with no files from this folder, for **Stacks → Add stack → Web editor**. Build the images on the Docker host first with `docker compose build`, then set the secrets from `.env` (or a fresh `init-env.sh` run) under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` unless `APP_PORT` is set. The images exist only where they were built: for another machine (a home server), see *Another Docker host* below.
+`compose.portainer.yaml` is the same stack for **Stacks → Add stack → Web editor** on any Docker host, such as a home server. It pulls both images from GitHub's container registry (`ghcr.io/gamershamer905/lsn-rider-dashboard-app` and `-db`), which `.github/workflows/images.yml` publishes after the tests pass on every push to `main`. The images are private: add `ghcr.io` under Portainer's **Registries** with a GitHub token that has only `read:packages`. Set the secrets under **Environment variables**; the file's header lists them. It serves on `127.0.0.1:8001` (the host itself) unless `APP_PORT` is set.
 
 ### Operators and the mega operator
 
