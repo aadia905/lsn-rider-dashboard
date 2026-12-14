@@ -270,7 +270,7 @@ class AuditEvent(db.Model):
 
 # The documents every market starts with. Operators add others under "Other" on the upload form.
 DEFAULT_DOCUMENT_TYPES = {
-    "Employment contract": {"password_protected": True},  # downloads as a PDF locked with the rider's birthday
+    "Employment contract": {"password_protected": True},  # nosec B105: a flag, not a password. Downloads as a PDF locked with the birthday
     "Visa": {},
     "Emirates ID": {},  # the Emirates ID card page finds these by this name
     "Medical test": {"rider_uploads": True},
