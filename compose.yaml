@@ -2,7 +2,7 @@ name: rider-compliance
 
 services:
   db:
-    image: postgres:18.7-trixie
+    image: postgres:19.0-trixie
     restart: unless-stopped  # back after a reboot or a Docker restart; `docker compose stop` keeps it stopped
     command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
     environment:
