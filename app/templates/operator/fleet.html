@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Fleet{% endblock %}
+{% from "_macros.html" import filter_select, active_filters %}
 {% block content %}
 <div class="page-head">
   <div>
@@ -12,6 +13,40 @@
     <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
   </dl>
 </div>
+{%- set owners = {'lsn': 'LSN', 'partner': 'Partner', 'rider': 'Rider', 'unknown': 'Not known'} %}
+{%- set labels = {} %}
+{%- if filters.q %}{% set _ = labels.update(q=('Search', filters.q)) %}{% endif %}
+{%- if filters.type %}{% set _ = labels.update(type=('Type', asset_types[filters.type])) %}{% endif %}
+{%- if filters.assigned %}{% set _ = labels.update(assigned=('Assigned', assigned_options[filters.assigned])) %}{% endif %}
+{%- if filters.service %}{% set _ = labels.update(service=('Service', service_options[filters.service])) %}{% endif %}
+{%- if filters.owner %}{% set _ = labels.update(owner=('Owner', owners[filters.owner])) %}{% endif %}
+<div class="board-tools">
+  <nav class="chips" aria-label="Service">
+    <a href="{{ url_for('operator.fleet', **merge(filters, service=None)) }}"{% if not filters.service %} aria-current="true"{% endif %}>All</a>
+    {% for key, label in service_options.items() %}
+    <a href="{{ url_for('operator.fleet', **merge(filters, service=key)) }}"{% if filters.service == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+</div>
+<form class="filters" method="get" action="{{ url_for('operator.fleet') }}" role="search">
+  <div class="search">
+    <label for="q" class="visually-hidden">Find a vehicle by plate or rider</label>
+    <input id="q" name="q" type="search" value="{{ filters.q or '' }}" placeholder="Plate or rider name" autocomplete="off">
+    <button type="submit" class="btn secondary small">Find</button>
+  </div>
+  {% if filters.service %}<input type="hidden" name="service" value="{{ filters.service }}">{% endif %}
+  <details class="more-filters">
+    <summary>More filters{% set n = [filters.type, filters.assigned, filters.owner] | select | list | length %}{% if n %} ({{ n }}){% endif %}</summary>
+    <div class="filter-grid">
+      {{ filter_select('type', 'Type', asset_types.items(), filters.type) }}
+      {{ filter_select('assigned', 'Assigned', assigned_options.items(), filters.assigned) }}
+      {{ filter_select('owner', 'Owner', owners.items(), filters.owner) }}
+    </div>
+    <div class="actions"><button type="submit" class="btn small">Apply filters</button></div>
+  </details>
+</form>
+{{ active_filters('operator.fleet', filters, labels) }}
+<p class="result-count muted">{{ assets | length }} of {{ total }} {{ 'vehicle' if total == 1 else 'vehicles' }}</p>
 <table class="board list linked">
   <thead>
     <tr>
@@ -32,7 +67,7 @@
       <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="empty">No vehicles yet. Riders add theirs from their own page.</td></tr>
+    <tr><td colspan="5" class="empty">{% if labels %}No vehicles match these filters. <a href="{{ url_for('operator.fleet') }}">Clear the filters</a>{% else %}No vehicles yet. Riders add theirs from their own page.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>

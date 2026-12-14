@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, counts_bar, market_chips %}
+{% from "_macros.html" import status, counts_bar, market_chips, filter_select, active_filters %}
 {% block title %}Riders{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -9,31 +9,58 @@
   </div>
   {{ counts_bar(counts) }}
 </div>
+{%- set labels = {} %}
+{%- if q %}{% set _ = labels.update(q=('Search', q)) %}{% endif %}
+{%- if show %}{% set _ = labels.update(show=('Show', show_filters[show])) %}{% endif %}
+{%- if filters.status %}{% set _ = labels.update(status=('Status', statuses[filters.status])) %}{% endif %}
+{%- if filters.partner %}{% set _ = labels.update(partner=('Partner', 'None recorded' if filters.partner == no_partner else filters.partner)) %}{% endif %}
+{%- if filters.nationality %}{% set _ = labels.update(nationality=('Nationality', filters.nationality)) %}{% endif %}
+{%- if filters.doc %}{% set _ = labels.update(doc=('Document', filters.doc)) %}{% endif %}
+{%- if filters.vehicle %}{% set _ = labels.update(vehicle=('Vehicle', vehicle_options[filters.vehicle])) %}{% endif %}
+{%- if filters.sort %}{% set _ = labels.update(sort=('Sorted by', sorts[filters.sort])) %}{% endif %}
 <div class="board-tools">
   <a class="btn small" href="{{ url_for('operator.new_rider') }}">Add rider</a>
-  <form class="search" method="get" action="{{ url_for('operator.home') }}" role="search">
-    <label for="q" class="visually-hidden">Find a rider by name</label>
-    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Find a rider by name" autocomplete="off">
-    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
-    {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
-    <button type="submit" class="btn secondary small">Find</button>
-  </form>
-  {{ market_chips('operator.home', market, {'show': show, 'q': q or None}) }}
+  <a class="btn secondary small" href="{{ url_for('operator.bulk_upload') }}">Upload many scans</a>
+  {{ market_chips('operator.home', market, merge(filters, market=None)) }}
   <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.home', q=q or None, market=market) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
-    {% for key, label in filters.items() %}
-    <a href="{{ url_for('operator.home', show=key, q=q or None, market=market) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('operator.home', **merge(filters, show=None)) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
+    {% for key, label in show_filters.items() %}
+    <a href="{{ url_for('operator.home', **merge(filters, show=key)) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
+  <a class="export" href="{{ url_for('operator.export', **filters) }}">Download as spreadsheet (CSV)</a>
 </div>
+<form class="filters" method="get" action="{{ url_for('operator.home') }}" role="search">
+  <div class="search">
+    <label for="q" class="visually-hidden">Find a rider</label>
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Name, partner, plate or document number" autocomplete="off">
+    <button type="submit" class="btn secondary small">Find</button>
+  </div>
+  {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+  {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
+  <details class="more-filters">
+    <summary>More filters{% if more %} ({{ more | length }}){% endif %}</summary>
+    <div class="filter-grid">
+      {{ filter_select('status', 'Status', statuses.items(), filters.status) }}
+      {{ filter_select('doc', 'Document', options.documents, filters.doc) }}
+      {{ filter_select('partner', 'Partner', options.partners + [(no_partner, 'None recorded')], filters.partner) }}
+      {{ filter_select('nationality', 'Nationality', options.nationalities, filters.nationality) }}
+      {{ filter_select('vehicle', 'Vehicle', vehicle_options.items(), filters.vehicle) }}
+      {{ filter_select('sort', 'Sort by', sort_options, filters.sort, any_label='Soonest expiry') }}
+    </div>
+    <p class="small-print muted">A document narrows the Expired, 30-day and Missing filters to that document.</p>
+    <div class="actions"><button type="submit" class="btn small">Apply filters</button></div>
+  </details>
+</form>
+{{ active_filters('operator.home', filters, labels) }}
+<p class="result-count muted">{{ page.total }} {{ 'rider' if page.total == 1 else 'riders' }}</p>
 <table class="board linked">
   <thead>
     <tr>
       <th scope="col" class="p2">Expires</th>
       <th scope="col">Days</th>
       <th scope="col">Rider</th>
-      <th scope="col" class="p2">Document</th>
+      <th scope="col" class="p2">{{ filters.doc or 'Document' }}</th>
       <th scope="col">Status</th>
       <th scope="col" class="p3">Partner</th>
       <th scope="col" class="action"><span class="p2">Login</span></th>
@@ -59,15 +86,15 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="7" class="empty">{% if show or q %}No riders match. <a href="{{ url_for('operator.home') }}">Show all riders</a>{% else %}No riders in your market yet. Run <code>flask seed</code> to load the fake data set.{% endif %}</td></tr>
+    <tr><td colspan="7" class="empty">{% if labels %}No riders match these filters. <a href="{{ url_for('operator.home', market=market) }}">Clear the filters</a>{% else %}No riders in your market yet. Run <code>flask seed</code> to load the fake data set.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 {% if page.pages > 1 %}
 <nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num, show=show, q=q or None, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num, **filters) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num, show=show, q=q or None, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num, **filters) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

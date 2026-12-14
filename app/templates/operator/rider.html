@@ -73,7 +73,8 @@
     <li><span class="empty">No documents recorded yet.</span></li>
   {% endfor %}
   </ul>
-  <div class="panel-body"><a class="btn secondary small" href="{{ url_for('operator.upload', rider_id=rider.id) }}">Add a document</a></div>
+  <div class="panel-body actions"><a class="btn secondary small" href="{{ url_for('operator.upload', rider_id=rider.id) }}">Add a document</a>
+    <a href="{{ url_for('operator.bulk_upload', rider=rider.id) }}">Upload several scans for {{ rider.full_name }}</a></div>
   {% if history %}
   <details class="history">
     <summary>Older documents ({{ history | length }})</summary>

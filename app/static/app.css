@@ -413,6 +413,38 @@ main > .panel { margin: 0 0 var(--space-5); }
 /* The document name box shows only when "Other" is picked (CSS :has; older browsers just always show it) */
 form:has(select[name="document_type"] option[value="other"]:not(:checked)) .other-name { display: none; }
 
+/* Filters: a search box, then the rest folded under "More filters"; what is in force shows as removable tags */
+.filters { margin: 0 0 var(--space-3); }
+.filters .search { max-width: 560px; }
+.more-filters { margin-top: var(--space-3); }
+.more-filters > summary { display: inline-flex; align-items: center; min-height: 36px; font-weight: 700; cursor: pointer; }
+.more-filters[open] { padding: var(--space-3) var(--space-4) var(--space-4); background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 var(--space-4); }
+.filter-grid .field select { min-height: 44px; }
+.more-filters .actions { margin-top: var(--space-4); }
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); }
+.active-filters ul { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.active-filters li a { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 32px; padding: 0 var(--space-3); color: var(--ink);
+  text-decoration: none; font-size: 0.875rem; background: var(--surface-2); border: 1px solid var(--ink); border-radius: var(--radius); }
+.active-filters li a:hover { background: var(--surface); }
+.active-filters .clear { font-weight: 600; font-size: 0.875rem; }
+.result-count { margin: 0 0 var(--space-3); font-size: 0.875rem; }
+
+/* Many scans at once: a wide drop box, then one card per waiting scan */
+.drop input[type="file"] { width: 100%; padding: var(--space-6) var(--space-4); border: 2px dashed var(--steel); border-radius: var(--radius); background: var(--surface-2); }
+.drop input[type="file"]:hover { border-color: var(--ink); }
+.bulk-list { list-style: none; margin: 0; padding: 0; counter-reset: scan; }
+.bulk-row { padding: var(--space-4) var(--space-5); border-top: 1px solid var(--rule); }
+.bulk-row.has-error { background: var(--alert-tint); }
+.bulk-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.bulk-file .doc-name { font-weight: 700; overflow-wrap: anywhere; }
+.bulk-file .doc-name::before { counter-increment: scan; content: counter(scan) ". "; font-family: var(--mono); color: var(--steel); }
+.bulk-file .btn.quiet { margin-left: auto; }
+.bulk-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 var(--space-3); }
+.bulk-fields .field input, .bulk-fields .field select { min-height: 44px; }
+.bulk-row .hint { margin: var(--space-2) 0 0; color: var(--steel); font-size: 0.875rem; }
+.bulk-row:has(select.doc-type option[value="other"]:not(:checked)) .other-name { display: none; }
+
 @media (max-width: 1500px) {
   .account > span { display: none; }  /* keeps the header on one row; the Password page shows the login */
 }

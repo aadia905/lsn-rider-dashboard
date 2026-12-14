@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, counts_bar, market_chips %}
+{% from "_macros.html" import status, counts_bar, market_chips, filter_select, active_filters %}
 {% block title %}Expiring{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -9,15 +9,41 @@
   </div>
   {{ counts_bar(counts) }}
 </div>
+{%- set labels = {} %}
+{%- if q %}{% set _ = labels.update(q=('Rider', q)) %}{% endif %}
+{%- if window %}{% set _ = labels.update(window=('Window', windows[window])) %}{% endif %}
+{%- if filters.doc %}{% set _ = labels.update(doc=('Document', filters.doc)) %}{% endif %}
+{%- if filters.status %}{% set _ = labels.update(status=('Status', statuses[filters.status])) %}{% endif %}
+{%- if filters.partner %}{% set _ = labels.update(partner=('Partner', 'None recorded' if filters.partner == no_partner else filters.partner)) %}{% endif %}
 <div class="board-tools">
-  {{ market_chips('operator.expiring', market, {'window': window}) }}
+  {{ market_chips('operator.expiring', market, merge(filters, market=None)) }}
   <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.expiring', market=market) }}"{% if not window %} aria-current="true"{% endif %}>All</a>
+    <a href="{{ url_for('operator.expiring', **merge(filters, window=None)) }}"{% if not window %} aria-current="true"{% endif %}>All</a>
     {% for key, label in windows.items() %}
-    <a href="{{ url_for('operator.expiring', window=key, market=market) }}"{% if window == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('operator.expiring', **merge(filters, window=key)) }}"{% if window == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
 </div>
+<form class="filters" method="get" action="{{ url_for('operator.expiring') }}" role="search">
+  <div class="search">
+    <label for="q" class="visually-hidden">Find a rider by name</label>
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Find a rider by name" autocomplete="off">
+    <button type="submit" class="btn secondary small">Find</button>
+  </div>
+  {% if window %}<input type="hidden" name="window" value="{{ window }}">{% endif %}
+  {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
+  <details class="more-filters">
+    <summary>More filters{% set n = [filters.doc, filters.status, filters.partner] | select | list | length %}{% if n %} ({{ n }}){% endif %}</summary>
+    <div class="filter-grid">
+      {{ filter_select('doc', 'Document', options.documents, filters.doc) }}
+      {{ filter_select('status', 'Rider status', statuses.items(), filters.status) }}
+      {{ filter_select('partner', 'Partner', options.partners + [(no_partner, 'None recorded')], filters.partner) }}
+    </div>
+    <div class="actions"><button type="submit" class="btn small">Apply filters</button></div>
+  </details>
+</form>
+{{ active_filters('operator.expiring', filters, labels) }}
+<p class="result-count muted">{{ page.total }} {{ 'document' if page.total == 1 else 'documents' }}</p>
 <table class="board linked">
   <thead>
     <tr>
@@ -41,15 +67,15 @@
       <td class="p3 muted">{{ doc.rider.manpower_partner or '—' }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="empty">Nothing {{ 'in this window' if window else 'expiring in the next 90 days' }}.</td></tr>
+    <tr><td colspan="6" class="empty">{% if labels %}Nothing matches these filters. <a href="{{ url_for('operator.expiring', market=market) }}">Clear the filters</a>{% else %}Nothing expiring in the next 90 days.{% endif %}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 {% if page.pages > 1 %}
 <nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.prev_num, window=window, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.prev_num, **filters) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.next_num, window=window, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.next_num, **filters) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

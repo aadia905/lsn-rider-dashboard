@@ -2,7 +2,7 @@ import logging
 import os
 from datetime import date, timedelta
 
-from flask import Flask, g, render_template
+from flask import Flask, g, render_template, request, session
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -63,6 +63,14 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     db.init_app(app)
     migrate.init_app(app, db)
+
+    @app.before_request
+    def batch_upload_limit():
+        # Registered before CSRFProtect, which reads the form first: the batch route takes up to 20 files of 5 MB.
+        from .bulk import BATCH_BYTES
+        if request.endpoint == "operator.bulk_stage" and "user_id" in session:  # signed cookie: anonymous posts keep 6 MB
+            request.max_content_length = BATCH_BYTES
+
     csrf.init_app(app)
     limiter.init_app(app)
     Talisman(
