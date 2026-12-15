@@ -477,7 +477,6 @@ def test_rider_advance_leave_help_and_fine_dispute(client):
     assert fine.status == "disputed" and not [b for b in ledger.balances(rider) if b[0] == "fine"]  # not deducted while checked
 
 
-@pytest.mark.skip(reason="rate card pages rebuilt in Task 4")
 def test_every_new_operator_page_renders(client):
     a = Client(market="UAE", name="A", billing_rate=Decimal("12"))
     flat_card(a, "10.00")

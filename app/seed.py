@@ -10,7 +10,7 @@ import click
 import sqlalchemy as sa
 from flask.cli import with_appcontext
 
-from . import documents, ledger, payouts, workflows
+from . import documents, ledger, payouts, ratecards, workflows
 from .bootstrap import ensure_super_operator
 from .models import (
     Advance,
@@ -34,6 +34,7 @@ from .models import (
     MaintenanceEvent,
     OperatorMarket,
     RateCard,
+    RateRule,
     Rider,
     RiderDeduction,
     RiderLocation,
@@ -76,10 +77,14 @@ VALID_DAYS = {documents.EMIRATES_ID: 730, documents.IQAMA: 365, documents.LICENC
               documents.LABOUR: 730}
 # The build pack's sample cards. Every figure is invented: not a Loadshare or client rate. UAE only, from 1 Jan 2026.
 SAMPLE_CARDS = {
-    "biker": {"mg": "3200", "days": 24, "slabs": [(0, 300, "8.00"), (301, 450, "9.00"), (451, None, "10.00")],
-              "fuel": ("flat", "0.45", "3.00", "4.50")},
-    "cyclist": {"mg": "2400", "days": 24, "slabs": [(0, 350, "6.50"), (351, 500, "7.25"), (501, None, "8.00")], "fuel": None},
+    "biker": {"mg": "3200", "days": 24, "tiers": [(300, "8.00"), (450, "9.00"), (None, "10.00")], "fuel": "0.45"},
+    "cyclist": {"mg": "2400", "days": 24, "tiers": [(350, "6.50"), (500, "7.25"), (None, "8.00")], "fuel": None},
 }
+
+
+def rule(kind: str, label: str, position: int, **params: str) -> RateRule:
+    formula, after_mg = ratecards.build(kind, params)
+    return RateRule(position=position, kind=kind, label=label, params=params, formula=formula, after_mg=after_mg)
 DEDUCTIONS = [("Visa recovery", Decimal("510.00")), ("Accommodation", Decimal("350.00"))]  # names of deduction heads
 
 
@@ -152,7 +157,8 @@ def orders_for(rng: random.Random, rider: Rider, clients: list[Client], month_st
     present = rng.sample(days, min(len(days), 20 if n % 7 == 0 else rng.randint(24, 28)))
     per_day = (6, 12) if n % 5 == 0 else (18, 25) if n % 6 == 0 else (10, 19) if rider.mode == "biker" else (12, 21)  # every band and the MG
     return [DailyOrders(rider=rider, client=rng.choice(clients), order_date=d, orders=rng.randint(*per_day),
-                        hours=Decimal(rng.randint(80, 110)) / 10) for d in present]
+                        hours=Decimal(rng.randint(80, 110)) / 10,
+                        figures={"km": str(rng.randint(40, 120))}) for d in present]  # km: invented
 
 
 @click.command("seed")
@@ -191,21 +197,25 @@ def seed_command(reset: bool) -> None:
             for client in clients:
                 weekly = client.frequency == "weekly"
                 for mode, card in SAMPLE_CARDS.items():
-                    fuel = card["fuel"] or (None, None, None, None)
+                    # a weekly client's MG and bands are per week: a quarter of the monthly figures, invented
+                    q = 4 if weekly else 1
+                    tiers = "\n".join(f"{hi // q} {rate}" if hi else rate for hi, rate in card["tiers"])
+                    rules = [rule("tiers", "Orders", 0, figure="orders", tiers=tiers, mode="whole")]
+                    if card["fuel"]:
+                        rules.append(rule("fuel_per_order", "Fuel per order", len(rules), amount=card["fuel"]))
+                    if mode == "biker" and client is clients[0] and not weekly:  # one card shows the stipend and the per-km rule
+                        rules.append(rule("fuel_stipend", "Fuel stipend (fake)", len(rules), amount="5.00", per="day"))
+                        rules.append(rule("per_km", "Distance (fake)", len(rules), rate="0.10", after="50"))
+                    if not weekly:
+                        rules.append(rule("incentive", "Full attendance (fake)", len(rules), amount="150.00", min_days="26"))
                     db.session.add(RateCard(
                         market=market, client=client, mode=mode, effective_from=date(2026, 1, 1), currency=CURRENCY[market],
-                        # a weekly client's MG and bands are per week: a quarter of the monthly figures, invented
-                        minimum_guarantee=Decimal(card["mg"]) / (4 if weekly else 1), mg_min_days=5 if weekly else card["days"],
-                        fuel_type=fuel[0], fuel_value=fuel[1] and Decimal(fuel[1]), fuel_review_floor=fuel[2] and Decimal(fuel[2]),
-                        fuel_review_ceiling=fuel[3] and Decimal(fuel[3]),
-                        slabs=[RateSlab(min_orders=lo // (4 if weekly else 1), max_orders=hi and hi // (4 if weekly else 1), rate=Decimal(rate))
-                               for lo, hi, rate in card["slabs"]],
-                        incentives=[] if weekly else [RateIncentive(name="Full attendance (fake)", min_days=26, amount=Decimal("150.00"))]))
+                        minimum_guarantee=Decimal(card["mg"]) / q, mg_min_days=5 if weekly else card["days"], rules=rules))
             # A store with its own card: fixed salary plus a flat per-order rate (the sheet's UAE shape), invented figures
             db.session.add(RateCard(market=market, client=clients[0], store="Store 7 (fake)", mode="biker", effective_from=date(2026, 1, 1),
-                                    currency=CURRENCY[market], fixed_salary=Decimal("1500.00"), minimum_guarantee=Decimal("0"), mg_min_days=0,
-                                    slabs=[RateSlab(min_orders=0, max_orders=None, rate=Decimal("5.50"))],
-                                    incentives=[RateIncentive(name="400 orders (fake)", min_orders=400, amount=Decimal("250.00"))]))
+                                    currency=CURRENCY[market], minimum_guarantee=Decimal("0"), mg_min_days=0,
+                                    rules=[rule("fixed", "Fixed salary (fake)", 0, amount="1500.00"),
+                                           rule("per_order", "Orders", 1, rate="5.50")]))
 
         names = rng.sample([f"{first} {last}" for first in FIRST for last in LAST], count)
         for n, name in enumerate(names, start=1):
