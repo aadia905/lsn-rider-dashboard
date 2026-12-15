@@ -14,6 +14,7 @@ from werkzeug.datastructures import MultiDict
 
 from .crypto import blind_index
 from .files import MAX_UPLOAD_BYTES, read_upload, store
+from . import documents
 from .forms import DocumentDetailsForm
 from .models import Document, DocumentType, Rider, StagedFile, User, db, utcnow
 
@@ -22,13 +23,16 @@ MAX_STAGED = 60  # waiting per operator: past this, file or discard some first
 STAGED_DAYS = 7
 BATCH_BYTES = MAX_BATCH * MAX_UPLOAD_BYTES + 1024 * 1024  # the request cap on the batch route only
 
-# Words in a file name that point at a document type. Matched against the market's own type names.
+# Words in a file name that point at a document type; the first name the rider's market has wins.
 TYPE_WORDS = {
-    "visa": "Visa", "residence": "Visa",
-    "eid": "Emirates ID", "emirates": "Emirates ID", "emiratesid": "Emirates ID",
-    "contract": "Employment contract", "employment": "Employment contract",
-    "licence": "Driving licence", "license": "Driving licence", "dl": "Driving licence", "driving": "Driving licence",
-    "medical": "Medical test", "fitness": "Medical test",
+    "visa": ["Visa"], "residence": ["Visa"],
+    "eid": ["Emirates ID"], "emirates": ["Emirates ID"], "emiratesid": ["Emirates ID"],
+    "iqama": ["Iqama"],
+    "contract": ["Labour contract", "Employment contract"], "labour": ["Labour contract"], "labor": ["Labour contract"],
+    "employment": ["Labour contract", "Employment contract"],
+    "licence": ["Driving licence"], "license": ["Driving licence"], "dl": ["Driving licence"], "driving": ["Driving licence"],
+    "insurance": ["Insurance card"], "policy": ["Insurance card"],
+    "medical": ["Medical test"], "fitness": ["Medical test"],
 }
 
 
@@ -124,8 +128,8 @@ def guess_rows(staged: list[StagedFile], riders: list[Rider], type_names: list[s
         if not row.doc_type:
             lowered = {n.casefold(): n for n in type_names}
             hit = next((n for n in type_names if set(words(n)) <= text), None)
-            hit = hit or next((lowered[TYPE_WORDS[w].casefold()] for w in words(stem(row.staged.file_name))
-                               if w in TYPE_WORDS and TYPE_WORDS[w].casefold() in lowered), None)
+            hit = hit or next((lowered[n.casefold()] for w in words(stem(row.staged.file_name))
+                               for n in TYPE_WORDS.get(w, []) if n.casefold() in lowered), None)
             if hit:
                 row.doc_type = hit
                 row.guessed.append("document")
@@ -176,15 +180,22 @@ def file_row(row: Row, rider: Rider, types: list[DocumentType], other: str, oper
                               "To record a renewal, enter the new number and dates.")
             return None
         current.file_data, current.file_type, current.file_name = row.staged.file_data, row.staged.file_type, row.staged.file_name
-        current.file_uploaded_at = current.reviewed_at = utcnow()
-        current.file_uploaded_by = current.reviewed_by = operator.id
+        current.file_uploaded_at = current.verified_at = utcnow()
+        current.file_uploaded_by = current.verified_by = operator.id
         db.session.delete(row.staged)
         db.session.commit()
         return current
 
-    form = DocumentDetailsForm(formdata=MultiDict({"document_number": row.number, "issue_date": row.issued,
-                                                   "expiry_date": row.expires}), meta={"csrf": False})
-    if not form.validate():
+    name = doc_type.name if doc_type else row.other
+    spec = documents.spec_for(rider.market, name)
+    if needed := [e.label.lower() for e in spec.extras if e.required]:
+        row.errors.append(f"A new {name} also needs the {' and '.join(needed)}: add it from {rider.full_name}'s page. "
+                          "Or leave the number and dates empty to add this scan to the one on file.")
+        return None
+    form = documents.form_class(DocumentDetailsForm, spec)(
+        formdata=MultiDict({"document_number": row.number, "issue_date": row.issued, "expiry_date": row.expires}),
+        meta={"csrf": False})
+    if not form.validate() or not documents.check(form, spec, rider, name):  # number format, as on the single upload
         row.errors.extend(e for f in (form.document_number, form.issue_date, form.expiry_date) for e in f.errors)
         return None
     if doc_type is None:  # a new "Other" type, created only now that the row is valid
@@ -195,7 +206,7 @@ def file_row(row: Row, rider: Rider, types: list[DocumentType], other: str, oper
     db.session.delete(row.staged)
     doc = store(rider, doc_type, form.document_number.data, form.issue_date.data, form.expiry_date.data,
                 data, mime, name, operator.id)  # commits; the old current one becomes history
-    doc.reviewed_at, doc.reviewed_by = utcnow(), operator.id  # an operator's own entry needs no second check
+    doc.verified_at, doc.verified_by = utcnow(), operator.id  # an operator's own entry needs no second check
     db.session.commit()
     return doc
 

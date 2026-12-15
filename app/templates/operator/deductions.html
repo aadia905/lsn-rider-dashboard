@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Deduction heads · {{ market }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.more') }}">← More</a></p>
+<div class="page-head">
+  <div>
+    <h1>Deduction heads · {{ market }}</h1>
+    <p>What riders owe comes off their pay in priority order (1 first), up to each head's cap.</p>
+    <details class="about"><summary>How this works</summary><p>Each pay cycle the engine stops when pay would drop below the net-pay floor (in <a href="{{ url_for('operator.market_settings', market=market) }}">Settings</a>). What it can't take carries to the next cycle. A final settlement takes everything.</p></details>
+  </div>
+</div>
+{% if g.user.markets | length > 1 %}<nav class="chips" aria-label="Market">{% for m in g.user.markets %}<a href="{{ url_for('operator.deduction_heads', market=m) }}"{% if m == market %} aria-current="true"{% endif %}>{{ m }}</a>{% endfor %}</nav>{% endif %}
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Head</th><th scope="col" colspan="3">Priority, then cap a cycle</th></tr></thead>
+  <tbody>
+  {% for h in heads %}
+    <tr>
+      <th scope="row">{{ h.name }}{% if h.key and h.key != 'other' %} <span class="muted">built in</span>{% endif %}</th>
+      <td colspan="3">
+        <form method="post" action="{{ url_for('operator.edit_head', head_id=h.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="visually-hidden" for="p-{{ h.id }}">Priority of {{ h.name }}</label><input type="number" min="1" max="999" id="p-{{ h.id }}" name="priority" value="{{ h.priority }}">
+          <label class="visually-hidden" for="c-{{ h.id }}">Cap of {{ h.name }}</label><input type="text" inputmode="decimal" id="c-{{ h.id }}" name="cap" value="{{ h.cap if h.cap is not none else '' }}" placeholder="No cap">
+          <button type="submit" class="btn small secondary">Save</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+<div class="narrow panel">
+  <div class="panel-head"><span>Add a head</span></div>
+  <div class="panel-body">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.name, 'off') }}{{ field(form.priority) }}{{ field(form.cap) }}
+      <div class="actions"><button type="submit" class="btn">Add head</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

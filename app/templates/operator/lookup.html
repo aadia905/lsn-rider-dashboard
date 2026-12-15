@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Who had a plate?{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.fines') }}">← Traffic fines</a></p>
+<div class="narrow panel">
+  <div class="panel-body">
+    <h1>Who had a plate?</h1>
+    <p>From the vehicle log: every handover is recorded with its time.</p>
+    <form method="get" novalidate>
+      {{ field(form.plate, 'off') }}
+      {{ field(form.at) }}
+      <div class="actions"><button type="submit" class="btn">Look up</button></div>
+    </form>
+    {% if searched %}
+      {% if result %}<p class="notice" role="status"><a href="{{ url_for('operator.rider', rider_id=result.rider_id) }}">{{ result.rider.full_name }}</a> ({{ result.rider.staff_id }}) had {{ result.asset.identifier }} from {{ result.start_at.strftime('%d %b %Y %H:%M') }}{% if result.end_at %} to {{ result.end_at.strftime('%d %b %Y %H:%M') }}{% else %}, and still has it{% endif %}.</p>
+      {% else %}<p class="notice" role="status">Nobody had that plate then.</p>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

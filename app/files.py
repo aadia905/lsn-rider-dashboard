@@ -42,8 +42,9 @@ def read_upload(upload: FileStorage, pdf_only: bool) -> tuple[bytes, str] | str:
     return data, mime
 
 
-def store(rider: Rider, doc_type: DocumentType, number: str, issued: date, expires: date,
-          data: bytes | None, mime: str | None, filename: str | None, uploaded_by: uuid.UUID) -> Document:
+def store(rider: Rider, doc_type: DocumentType, number: str, issued: date | None, expires: date,
+          data: bytes | None, mime: str | None, filename: str | None, uploaded_by: uuid.UUID, details: dict | None = None,
+          commit: bool = True) -> Document:
     """A new upload is a renewal: it becomes the current document and the old one is kept as history."""
     for old in db.session.scalars(sa.select(Document).where(
         Document.rider_id == rider.id, Document.document_type_id == doc_type.id, Document.state == "current"
@@ -51,12 +52,14 @@ def store(rider: Rider, doc_type: DocumentType, number: str, issued: date, expir
         old.state = "superseded"
     db.session.flush()  # the one-current index must see the old row superseded first
     doc = Document(rider=rider, document_type=doc_type, document_number=number, issue_date=issued, expiry_date=expires)
+    doc.details = details or {}
     if data is not None:
         stem = re.sub(r"\.[A-Za-z0-9]+$", "", secure_filename(filename or ""))[:80] or "document"
         doc.file_data, doc.file_type, doc.file_name = data, mime, f"{stem}.{EXTENSIONS[mime]}"
         doc.file_uploaded_at, doc.file_uploaded_by = utcnow(), uploaded_by
     db.session.add(doc)
-    db.session.commit()
+    if commit:
+        db.session.commit()
     return doc
 
 
@@ -105,7 +108,7 @@ def fake_pdf(text: str) -> bytes:
     return out.getvalue()
 
 
-def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: uuid.UUID) -> Document | None:
+def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: uuid.UUID, details: dict | None = None) -> Document | None:
     """Store a validated UploadForm; on a problem, put the message on the form and return None."""
     doc_type = next((t for t in allowed if str(t.id) == form.document_type.data), None)
     if doc_type is None:
@@ -119,4 +122,4 @@ def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: 
             return None
         (data, mime), filename = result, form.file.data.filename
     return store(rider, doc_type, form.document_number.data, form.issue_date.data, form.expiry_date.data,
-                 data, mime, filename, uploaded_by)
+                 data, mime, filename, uploaded_by, details)

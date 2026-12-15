@@ -50,3 +50,20 @@ def make_user(email, role="rider", rider=None, markets=("UAE",), password=PASSWO
 
 def login(client, email, password=PASSWORD, **kwargs):
     return client.post("/login", data={"email": email, "password": password}, **kwargs)
+
+
+def sample_card(market="UAE", mode="biker", client_name="Client A (fake)", effective_from=date(2026, 1, 1)):
+    """The build pack's invented sample card for the mode, on a new client. Every figure is made up."""
+    from decimal import Decimal
+    from app.models import CURRENCY, Client, RateCard, RateSlab
+    slabs = {"biker": [(0, 300, "8.00"), (301, 450, "9.00"), (451, None, "10.00")],
+             "cyclist": [(0, 350, "6.50"), (351, 500, "7.25"), (501, None, "8.00")]}[mode]
+    client = Client(market=market, name=client_name)
+    card = RateCard(market=market, client=client, mode=mode, effective_from=effective_from, currency=CURRENCY[market],
+                    minimum_guarantee=Decimal("3200" if mode == "biker" else "2400"), mg_min_days=24,
+                    fuel_type="flat" if mode == "biker" else None, fuel_value=Decimal("0.45") if mode == "biker" else None,
+                    fuel_review_floor=Decimal("3.00") if mode == "biker" else None, fuel_review_ceiling=Decimal("4.50") if mode == "biker" else None,
+                    slabs=[RateSlab(min_orders=lo, max_orders=hi, rate=Decimal(r)) for lo, hi, r in slabs])
+    db.session.add(card)
+    db.session.commit()
+    return card

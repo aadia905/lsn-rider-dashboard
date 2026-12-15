@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Rate cards{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Rate cards</h1>
+    <p>What LSN pays per client and mode. To change rates, add a new card from the date they start.</p>
+    <details class="about"><summary>How this works</summary><p>Each card covers a market, client (and optionally store) and mode: a fixed salary, per-order bands, a minimum guarantee and incentives. A cycle is paid with the card in force on its first day, so changing rates never rewrites a cycle already paid. A store's own card wins over the client's.</p></details>
+  </div>
+  <div class="actions">
+    <a class="btn secondary small" href="{{ url_for('operator.clients') }}">Clients</a>
+    <a class="btn small" href="{{ url_for('operator.new_rate_card') }}">Add a rate card</a>
+  </div>
+</div>
+{% for card in cards %}
+<section class="panel">
+  <div class="panel-head">
+    <h2>{{ card.client.name }}{% if card.store %} · {{ card.store }}{% endif %} · {{ modes[card.mode] }}{% if g.user.markets | length > 1 %} · {{ card.market }}{% endif %}</h2>
+    <span class="label">{% if card.effective_to and card.effective_to < today %}Ended{% elif card.effective_from > today %}Starts later{% else %}In force{% endif %}</span>
+  </div>
+  <div class="panel-body">
+    <dl class="facts">
+      <div><dt class="label">In force</dt><dd>{{ card.effective_from.strftime('%d %b %Y') }} to {{ card.effective_to.strftime('%d %b %Y') if card.effective_to else 'no end date' }}</dd></div>
+      {% if card.fixed_salary %}<div><dt class="label">Fixed salary</dt><dd>{{ card.fixed_salary | money(card.market) }} a month, less unpaid leave</dd></div>{% endif %}
+      <div><dt class="label">Minimum guarantee</dt><dd>{{ card.minimum_guarantee | money(card.market) }} a month, if present {{ card.mg_min_days }} days{% if card.mg_min_orders is not none %} and at least {{ card.mg_min_orders }} orders{% endif %}</dd></div>
+      <div><dt class="label">Fuel</dt><dd>{% if card.fuel_type == 'flat' %}{{ card.fuel_value | money(card.market) }} per order{% elif card.fuel_type == 'percent' %}{{ card.fuel_value }}% of the per-order rate{% else %}None{% endif %}{% if card.fuel_type and (card.fuel_review_floor or card.fuel_review_ceiling) %}; review if the fuel price leaves {{ card.fuel_review_floor or '—' }} to {{ card.fuel_review_ceiling or '—' }}{% endif %}</dd></div>
+    </dl>
+    <div class="table-scroll"><table class="board list compact">
+      <thead><tr><th scope="col">Monthly orders</th><th scope="col" class="num">Rate per order</th></tr></thead>
+      <tbody>
+      {% for s in card.slabs %}<tr><td>{{ s.min_orders }}{{ ' – ' ~ s.max_orders if s.max_orders is not none else ' and above' }}</td><td class="num">{{ s.rate | money(card.market) }}</td></tr>
+      {% else %}<tr><td colspan="2" class="empty">No bands: pays only the MG.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    {% if card.incentives %}<p><strong>Incentives:</strong> {% for i in card.incentives %}{{ i.name }} {{ i.amount | money(card.market) }}{% if i.min_orders is not none %} at {{ i.min_orders }} orders{% endif %}{% if i.min_days is not none %}{{ ' and' if i.min_orders is not none }} {{ i.min_days }} days{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
+    <form method="post" action="{{ url_for('operator.delete_rate_card', card_id=card.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="actions"><button type="submit" class="btn quiet small">Delete (only if no closed cycle used it)</button></div>
+    </form>
+  </div>
+</section>
+{% else %}
+<p class="empty">No rate cards yet. Add a client, then a card.</p>
+{% endfor %}
+{% endblock %}

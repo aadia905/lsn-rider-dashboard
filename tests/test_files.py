@@ -161,15 +161,17 @@ def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app
                                                                  "status": "active"}).status_code == 404
 
 
-def test_fresh_install_offers_the_default_documents_and_other(client):
-    rider = make_rider()
-    make_user("op@example.com", role="operator")
+def test_fresh_install_offers_each_markets_tracked_documents_and_other(client):
+    rider, ksa = make_rider(), make_rider("Ksa Rider", market="KSA")
+    make_user("op@example.com", role="operator", markets=("UAE", "KSA"))
     login(client, "op@example.com")
     page = client.get(f"/operator/riders/{rider.id}/upload").get_data(as_text=True)
-    for name in ("Emirates ID", "Employment contract", "Visa", "Other"):
+    for name in ("Emirates ID", "Driving licence", "Insurance card", "Other"):
         assert f">{name}</option>" in page
-    contract = db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Employment contract"))
-    assert contract.password_protected and contract.required
+    assert ">Employment contract</option>" not in page and ">Iqama</option>" not in page
+    assert ">Iqama</option>" in client.get(f"/operator/riders/{ksa.id}/upload").get_data(as_text=True)
+    licence = db.session.scalar(sa.select(DocumentType).where(DocumentType.market == "UAE", DocumentType.name == "Driving licence"))
+    assert licence.for_mode == "biker" and licence.rider_uploads and licence.required
 
 
 def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
@@ -178,11 +180,11 @@ def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
     login(client, "op@example.com")
     url = f"/operator/riders/{rider.id}/upload"
     no_name = client.post(url, data=form("other"), content_type="multipart/form-data").get_data(as_text=True)
-    assert "Enter the name of the document." in no_name and '<option selected value="other">' in no_name
+    assert "Enter the name of the document." in no_name and 'name="document_type" value="other"' in no_name
 
     bad_file = client.post(url, data=form("other", data=b"not a file", filename="x.pdf", other_name="Work permit"),
                            content_type="multipart/form-data").get_data(as_text=True)
-    assert '<option selected value="other">' in bad_file and 'value="Work permit"' in bad_file
+    assert 'name="document_type" value="other"' in bad_file and 'value="Work permit"' in bad_file
     assert db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Work permit")) is None  # rolled back
 
     assert client.post(url, data=form("other", other_name="Work permit"), content_type="multipart/form-data").status_code == 302
@@ -192,3 +194,17 @@ def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
 
     client.post(url, data=form("other", other_name="work PERMIT", document_number="TEST-2"), content_type="multipart/form-data")
     assert db.session.scalar(sa.select(sa.func.count()).where(DocumentType.name.ilike("work permit"))) == 1  # reused
+
+
+def test_startup_gives_a_fresh_install_each_markets_tracked_documents(app):
+    from app import documents
+    app.test_cli_runner().invoke(args=["ensure-super-operator"])
+    for market in ("UAE", "KSA"):
+        names = set(db.session.scalars(sa.select(DocumentType.name).where(DocumentType.market == market)))
+        assert names == set(documents.tracked(market))
+
+
+def test_a_rider_on_a_fresh_install_can_upload_a_licence(client):
+    make_user("rider@example.com", rider=make_rider())
+    login(client, "rider@example.com")
+    assert "Driving licence" in client.get("/me/upload").get_data(as_text=True)

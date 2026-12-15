@@ -5,13 +5,24 @@
 <div class="page-head">
   <div>
     <h1>Fleet · {{ g.user.markets | join(' + ') }}</h1>
-    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a></p>
+    <p>Soonest service first. Riders add their own vehicle; you add pool vehicles.</p>
   </div>
   <dl class="counts" aria-label="Vehicles by type">
     <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
     <div><dt>Cycles</dt><dd>{{ by_type['cycle'] }}</dd></div>
-    <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
+    <div{% if by_status['in_repair'] %} class="is-30"{% endif %}><dt>In repair</dt><dd>{{ by_status['in_repair'] }}</dd></div>
+    <div><dt>Off road</dt><dd>{{ by_status['off_road'] }}</dd></div>
   </dl>
+</div>
+<div class="board-tools">
+  <a class="btn small" href="{{ url_for('operator.new_asset') }}">Add vehicle</a>
+  <nav class="chips" aria-label="Fleet">
+    <a href="{{ url_for('operator.live_map') }}">Live map</a>
+    <a href="{{ url_for('operator.lookup') }}">Who had a plate?</a>
+    <a href="{{ url_for('operator.fines') }}">Fines</a>
+    <a href="{{ url_for('operator.damage') }}">Damage</a>
+    <a href="{{ url_for('operator.incidents') }}">Accidents</a>
+  </nav>
 </div>
 {%- set owners = {'lsn': 'LSN', 'partner': 'Partner', 'rider': 'Rider', 'unknown': 'Not known'} %}
 {%- set labels = {} %}
@@ -20,6 +31,7 @@
 {%- if filters.assigned %}{% set _ = labels.update(assigned=('Assigned', assigned_options[filters.assigned])) %}{% endif %}
 {%- if filters.service %}{% set _ = labels.update(service=('Service', service_options[filters.service])) %}{% endif %}
 {%- if filters.owner %}{% set _ = labels.update(owner=('Owner', owners[filters.owner])) %}{% endif %}
+{%- if filters.status %}{% set _ = labels.update(status=('Vehicle', asset_statuses[filters.status])) %}{% endif %}
 <div class="board-tools">
   <nav class="chips" aria-label="Service">
     <a href="{{ url_for('operator.fleet', **merge(filters, service=None)) }}"{% if not filters.service %} aria-current="true"{% endif %}>All</a>
@@ -36,11 +48,12 @@
   </div>
   {% if filters.service %}<input type="hidden" name="service" value="{{ filters.service }}">{% endif %}
   <details class="more-filters">
-    <summary>More filters{% set n = [filters.type, filters.assigned, filters.owner] | select | list | length %}{% if n %} ({{ n }}){% endif %}</summary>
+    <summary>More filters{% set n = [filters.type, filters.assigned, filters.owner, filters.status] | select | list | length %}{% if n %} ({{ n }}){% endif %}</summary>
     <div class="filter-grid">
       {{ filter_select('type', 'Type', asset_types.items(), filters.type) }}
       {{ filter_select('assigned', 'Assigned', assigned_options.items(), filters.assigned) }}
       {{ filter_select('owner', 'Owner', owners.items(), filters.owner) }}
+      {{ filter_select('status', 'Vehicle status', asset_statuses.items(), filters.status) }}
     </div>
     <div class="actions"><button type="submit" class="btn small">Apply filters</button></div>
   </details>
@@ -61,10 +74,10 @@
   {% for a in assets %}
     <tr>
       <td class="days"><a class="row-link" href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
-      <td class="state">{{ a.type | capitalize }}</td>
+      <td class="state">{{ a.type | capitalize }}{% if a.status != 'active' %} · {{ a.status | replace('_', ' ') }}{% endif %}</td>
       <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
       <td class="p2 muted">{{ a.owner | capitalize }}</td>
-      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}</td>
+      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}{% if a.km_to_service is not none %}<span class="sub">{{ 'Over by ' ~ (-a.km_to_service) ~ ' km' if a.km_to_service < 0 else a.km_to_service ~ ' km to go' }}</span>{% endif %}</td>
     </tr>
   {% else %}
     <tr><td colspan="5" class="empty">{% if labels %}No vehicles match these filters. <a href="{{ url_for('operator.fleet') }}">Clear the filters</a>{% else %}No vehicles yet. Riders add theirs from their own page.{% endif %}</td></tr>

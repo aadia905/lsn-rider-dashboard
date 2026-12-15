@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Help{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Help</h1><p>A problem with pay, documents, your vehicle or shifts? Tell us here and your operator replies on this page.</p></div></div>
+<div class="narrow panel">
+  <div class="panel-head"><span>Raise an issue</span></div>
+  <div class="panel-body">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.category) }}{{ field(form.subject, 'off') }}{{ field(form.body, 'off') }}
+      <div class="actions"><button type="submit" class="btn">Send</button></div>
+    </form>
+  </div>
+</div>
+<h2>Your issues</h2>
+{% for g in rows %}
+<section class="panel">
+  <div class="panel-head"><h3>{{ g.subject }}</h3><span class="label">{{ 'Waiting for a reply' if g.status == 'open' else g.status | capitalize }}</span></div>
+  <div class="panel-body">
+    <p class="muted">{{ categories[g.category] }} · {{ g.created_at.strftime('%d %b %Y') }}</p>
+    <p>{{ g.body }}</p>
+    {% if g.reply %}<p><strong>Reply:</strong> {{ g.reply }}</p>{% endif %}
+  </div>
+</section>
+{% else %}<p class="muted">Nothing raised yet.</p>{% endfor %}
+{% endblock %}

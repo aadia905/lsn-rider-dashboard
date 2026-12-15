@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Settings · {{ market }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.more') }}">← More</a></p>
+<div class="narrow panel">
+  <div class="panel-body">
+    <h1>Settings · {{ market }}</h1>
+    <p>Rules that differ by market. Changes apply to the next calculation and the next daily run.</p>
+    {% if g.user.markets | length > 1 %}<nav class="chips" aria-label="Market">{% for m in g.user.markets %}<a href="{{ url_for('operator.market_settings', market=m) }}"{% if m == market %} aria-current="true"{% endif %}>{{ m }}</a>{% endfor %}</nav>{% endif %}
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {% for f in form if f.type not in ('CSRFTokenField',) %}{{ field(f, 'off') }}{% endfor %}
+      <div class="actions"><button type="submit" class="btn">Save settings</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

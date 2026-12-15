@@ -15,7 +15,7 @@ from flask import abort, g, redirect, request, session, url_for
 
 from .models import AuditEvent, Rider, User, db
 
-PUBLIC_ENDPOINTS = {"auth.login", "health", "static"}
+PUBLIC_ENDPOINTS = {"auth.login", "health", "static", "api.upload"}  # the API checks its own bearer key
 ALLOWED_BEFORE_PASSWORD_CHANGE = {"auth.change_password", "auth.logout", "static"}
 
 audit_log = logging.getLogger("audit")

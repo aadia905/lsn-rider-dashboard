@@ -7,23 +7,23 @@ related_targets: ["app/templates/base.html","app/templates/rider/home.html","app
 
 # Surface brief: Rider Compliance app shell (operator + rider)
 
-Scope: every server-rendered page: login, change password, operator rider board, create login, temporary password, rider "my details", error. Future screens (expiry view, assets, payouts) inherit this world.
+Scope: every server-rendered page: login, change password, operator boards (expiring, riders, fleet, to check, Emirates ID, pay, team), rider "my details", vehicle, error.
 Mode: Operate.
 Audience: operators (desktop and phone equally), riders (phone, plain English).
-Job: see what is expired or about to expire first; manage rider logins; riders check their own papers.
-Constraints: no JavaScript framework; CSP default-src 'self' (self-hosted fonts, no inline styles or scripts); light and dark follow the device; colour never carries meaning alone; nothing playful; red only for expired.
-Answers: operator pages open on urgent counts; feels wrong if playful/decorative, alarm-red everywhere, hard to read on a phone; theme follows device.
+Job: see what is expired or about to expire first; manage riders, vehicles, pay; riders check their own papers and pay.
+Constraints: no JavaScript framework; CSP default-src 'self' (self-hosted fonts, no inline styles or scripts); light only (user decision 15 Dec 2026); colour never carries meaning alone; red/coral only for expired; LoadShare brand guideline (July 2026) is binding: palette, Clash Display + Satoshi, logo on white / Brilliant Blue / Deep Navy only, no logo effects.
+Open: official logo file to replace the redrawn SVG mark.
 
 ## Direction contract
 
-THESIS: Papers ranked like departures: the board orders every rider by the date their next document runs out, so the next "flight" to miss is always the top row. Refuses the grey admin panel of stat cards and sidebars.
+THESIS: The LoadShare brand put to work: the same blue, navy and two typefaces riders see on LoadShare posts, used here to rank papers by the day they run out. Refuses the grey generic admin panel and the old departures-board ink look.
 
-OWN-WORLD: Gate-board ink (#0B0D10) header and matte slate, panel grey ground, white surfaces, steel secondary text, one alert yellow (#FFD400) reserved for "act now", red only for EXPIRED. Atkinson Hyperlegible Next for words, Atkinson Hyperlegible Mono for figures, column labels and status words in tracked capitals. Hairline rules, square-ish 4px corners, no shadows beyond a 1px rule.
+OWN-WORLD: Soft Blue (#EAF2FF) ground, white panels with soft 12px corners and hairline borders, Deep Navy (#0B1D3A) header and text, Brilliant Blue (#3C7EFD) as the working colour (primary buttons in a deeper step for contrast, focus, current nav, selected chips). Accents by job: Golden Yellow (#FFC400) for "act now", Action Coral (#FF4F6D) only for EXPIRED, Trust Teal (#00A6A6) for money. Clash Display for page titles and every big figure (counts, days, amounts); Satoshi for everything else, labels in tracked capitals. Status words are pills.
 
-STORY: The operator lands on the board, reads the count bar (expired / within 30 days / 31–90), scans ranked rows (EXPIRES, DAYS, RIDER, DOCUMENT, STATUS), and acts in the row (create login, reset password). A rider opens one boarding-pass-style card: their documents as segmented rows with days left and a status word, then their bike.
+STORY: The operator lands on Expiring, reads the count bar in big Clash figures (expired / 30 days / 31-90), scans the ranked board, acts in the row. A rider opens one card: their documents with days left and a status pill, then vehicle and pay.
 
-FIRST VIEWPORT: Ink header bar 56px (wordmark, PROTOTYPE · FAKE DATA tag, nav, account). Page title left with the count bar on the same baseline at right, big mono figures with small caps labels. Below, the ranked board table full width, DAYS as the largest figure in each row, status as a boxed word. Primary actions sit in the row's last column.
+FIRST VIEWPORT: Deep Navy header 60px: LoadShare mark + wordmark, product name, nav, account. Page title (Clash 600) left, count bar right on the same baseline. Ranked board below, full width on a white panel, DAYS the largest figure in the row.
 
-FORM: Departures board challenger (vernacular-ephemera-boarding-pass-and-gate-board), chosen by the user over the assigned Metro line; seed:6a64c9035a6f5bf8.
+FORM: brand-pinned restyle of the existing board structure; seed: none (pinned) "redesign the website using these loadshare brand guidelines".
 
 FINISH: "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

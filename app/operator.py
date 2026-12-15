@@ -10,11 +10,17 @@ from .auth import issue_temp_password
 from .crypto import blind_index
 from wtforms.fields import SelectChoice
 
-from . import bulk, payouts
+from flask_wtf import FlaskForm
+
+from . import bulk, documents, imports, ledger, payouts, workflows
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
-from .forms import AssetForm, BulkUploadForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, ReviewForm, RiderForm, ServiceForm
-from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, StagedFile, User, db, today, utcnow
+from .forms import (AssetForm, BulkUploadForm, ClientForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
+                    ReviewForm, RiderForm, ServiceForm)
+from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
+                     Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
+                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, RateIncentive, RateSlab, Rider, RiderDeduction,
+                     RosterShift, RiderLocation, StagedFile, Task, TrafficFine, User, VehicleAssignment, assign_vehicle, db, set_clients, today, utcnow)
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -44,6 +50,7 @@ def urgent_counts():
     return {
         "today": now,
         "to_check": count(_to_check()),
+        "open_tasks": count(sa.select(Task).where(Task.market.in_(g.user.markets), Task.status == "open", Task.due_date <= now)),
         "counts": {
             "expired": count(docs.where(Document.expiry_date < now)),
             "30": count(docs.where(Document.expiry_date.between(now, now + timedelta(days=30)))),
@@ -60,7 +67,7 @@ def merge(base: dict, **changes) -> dict:
 
 def _to_check():
     """Rider uploads no operator has looked at yet."""
-    return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.reviewed_at.is_(None))
+    return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.verified_at.is_(None))
 
 
 def _market() -> str | None:
@@ -110,7 +117,6 @@ def expiring():
 
 
 FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login"}
-STATUSES = {"onboarding": "Onboarding", "active": "Active", "inactive": "Inactive"}
 VEHICLE = {"yes": "Has a vehicle", "no": "No vehicle"}
 SORTS = {"expiry": "Soonest expiry", "name": "Name A–Z", "deployed": "Newest deployed", "partner": "Partner"}
 NO_PARTNER = "none"
@@ -287,7 +293,7 @@ def review(doc_id: uuid.UUID):
     if not form.validate_on_submit() or not (form.approve.data or form.reject.data):
         flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.")
         return redirect(url_for("operator.uploads"))
-    doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id
+    doc.verified_at, doc.verified_by = utcnow(), g.user.id
     if form.reject.data:
         doc.state, doc.rejection_reason = "revoked", form.reason.data
         db.session.flush()  # the one-current index must see this row revoked first
@@ -310,19 +316,47 @@ def _save_rider(form: RiderForm, rider: Rider) -> None:
     rider.date_of_birth = form.date_of_birth.data.isoformat() if form.date_of_birth.data else None
     rider.deployment_date, rider.status = form.deployment_date.data, form.status.data
     rider.manpower_partner = form.manpower_partner.data or None
-    rider.salary, rider.salary_period = form.salary.data, form.salary_period.data  # a raise: closed months keep the old figure
-    rider.recovery_amount = form.recovery_amount.data or None
-    if rider.recovery_amount is None:
-        rider.recovery_start = None
-    elif rider.recovery_start is None:  # the 12 months start in the month the amount is first entered
-        rider.recovery_start = today(rider.market).replace(day=1)
+    rider.mode = form.mode.data
+    for key in ("accommodation", "visa_sponsor", "emergency_contact_name", "emergency_contact_phone", "bank_name", "iban"):
+        setattr(rider, key, getattr(form, key).data or None)
+    picked = [c for c in _clients([rider.market]) if str(c.id) in form.clients.data]  # a client of another market doesn't apply
+    set_clients(rider, picked, {c.id: form.store.data for c in picked})
+    heads = {str(h.id): h for h in ledger.heads(rider.market)}
+    # Only open cycles pick these up when recalculated; closed ones keep the deductions they were paid with.
+    rider.deductions = [RiderDeduction(name=heads[row.form.head.data].name, head_id=heads[row.form.head.data].id, amount=row.form.amount.data,
+                                       ends_on=row.form.ends_on.data)
+                        for row in form.deductions if row.form.head.data in heads]
+
+
+def _clients(markets) -> list[Client]:
+    return db.session.scalars(sa.select(Client).where(Client.market.in_(markets)).order_by(Client.market, Client.name)).all()
+
+
+def _client_choices() -> list[SelectChoice]:
+    many = len(g.user.markets) > 1
+    return [SelectChoice(str(c.id), f"{c.name} ({c.market})" if many else c.name) for c in _clients(g.user.markets)]
 
 
 def _rider_form(**prefill) -> RiderForm:
-    form = RiderForm(**prefill)
+    rider = prefill.pop("obj", None)
+    form = RiderForm(obj=rider, **prefill) if rider else RiderForm(**prefill)
     form.market.choices = [SelectChoice(m, m) for m in g.user.markets]  # never a market outside the operator's own
-    if prefill.get("obj") and prefill["obj"].nationality not in NATIONALITIES:  # a value saved before the list existed stays valid
-        form.nationality.choices.append(SelectChoice(prefill["obj"].nationality, prefill["obj"].nationality))
+    form.clients.choices = _client_choices()
+    market = form.market.data or (rider.market if rider else g.user.markets[0])
+    # shortcut: heads come from the market shown first; switching market in the form drops rows of the other market's heads
+    head_choices = [SelectChoice("", "Choose")] + [SelectChoice(str(h.id), h.name) for h in ledger.heads(market) if h.key in (None, "other")]
+    for row in form.deductions:
+        row.form.head.choices = head_choices
+    if rider is not None and not form.is_submitted():
+        # not the rider attributes: `obj` would hand these fields rows instead of ids
+        form.clients.data = [str(link.client_id) for link in rider.client_links]
+        form.store.data = next((link.store for link in rider.client_links if link.store), "")
+        for row, saved in zip(form.deductions, rider.deductions + [None] * len(form.deductions)):
+            row.form.head.data = str(saved.head_id) if saved and saved.head_id else ""
+            row.form.amount.data = saved.amount if saved else None
+            row.form.ends_on.data = saved.ends_on if saved else None
+    if rider is not None and rider.nationality not in NATIONALITIES:  # a value saved before the list existed stays valid
+        form.nationality.choices.append(SelectChoice(rider.nationality, rider.nationality))
     return form
 
 
@@ -343,6 +377,8 @@ def new_rider():
 def edit_rider(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
     form = _rider_form(obj=rider)
+    if rider.status not in ("onboarding", "active", "inactive"):  # set by workflows (on hold, absconded, exited), not this form
+        form.status.choices = [SelectChoice(rider.status, STATUSES[rider.status])]
     if not form.is_submitted():  # stored as ISO text (encrypted); `obj` would hand the field a string
         form.date_of_birth.data = date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None
     if form.validate_on_submit():
@@ -357,7 +393,7 @@ def edit_rider(rider_id: uuid.UUID):
 def rider(rider_id: uuid.UUID):
     """Everything about one rider in one place."""
     rider = get_rider_or_404(g.user, rider_id)
-    documents = db.session.scalars(
+    docs = db.session.scalars(
         sa.select(Document).where(Document.rider_id == rider.id).order_by(Document.state != "current", Document.expiry_date.desc())
     ).all()
     assets = db.session.scalars(sa.select(Asset).where(Asset.rider_id == rider.id).order_by(Asset.identifier)).all()
@@ -367,21 +403,38 @@ def rider(rider_id: uuid.UUID):
         .order_by(MaintenanceEvent.event_date.desc())
         .limit(10)
     ).all()
-    ledger = db.session.scalars(
+    slips = db.session.scalars(
         sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id).order_by(PayoutPeriod.start_date.desc()).limit(12)
     ).all()
+    owed = ledger.balances(rider)
     audit("rider_viewed", g.user.id, f"rider={rider.id}")  # the page shows phone numbers: keep a trail
     return render_template(
         "operator/rider.html",
         rider=rider,
-        current=[d for d in documents if d.state == "current"],
-        history=[d for d in documents if d.state != "current"],
+        current=[d for d in docs if d.state == "current"],
+        history=[d for d in docs if d.state != "current"],
         assets=assets,
         events=events,
-        recovery_part=payouts.monthly_part(rider.recovery_amount) if rider.recovery_amount else None,
-        payouts=ledger,
+        payouts=slips,
         missing=rider.missing_types(),
-        emirates_id=EMIRATES_ID,
+        emirates_id=documents.EMIRATES_ID,
+        modes=MODES,
+        statuses=STATUSES,
+        owed=owed,
+        outstanding=ledger.outstanding(rider),
+        loans=db.session.scalars(sa.select(Loan).where(Loan.rider_id == rider.id).order_by(Loan.start_date.desc())).all(),
+        fines=db.session.scalars(sa.select(TrafficFine).where(TrafficFine.rider_id == rider.id).order_by(TrafficFine.offence_at.desc()).limit(10)).all(),
+        incidents=db.session.scalars(sa.select(Incident).where(Incident.rider_id == rider.id).order_by(Incident.occurred_on.desc())).all(),
+        leave=db.session.scalars(sa.select(Leave).where(Leave.rider_id == rider.id).order_by(Leave.start_date.desc()).limit(5)).all(),
+        interventions=db.session.scalars(sa.select(Intervention).where(Intervention.rider_id == rider.id)
+                                         .order_by(Intervention.logged_on.desc()).limit(5)).all(),
+        last_seen=db.session.scalar(sa.select(RiderLocation).where(RiderLocation.rider_id == rider.id)
+                                    .order_by(RiderLocation.recorded_at.desc()).limit(1)),
+        vehicle_history=db.session.scalars(sa.select(VehicleAssignment).where(VehicleAssignment.rider_id == rider.id)
+                                           .order_by(VehicleAssignment.start_at.desc()).limit(5)).all(),
+        roster_reason=workflows.rosterable(rider, today(rider.market)),
+        exit_checks=EXIT_CHECKS,
+        csrf_form=FlaskForm(),
     )
 
 
@@ -409,14 +462,23 @@ def create_login(rider_id: uuid.UUID):
 def delete_rider(rider_id: uuid.UUID):
     """Delete a rider and everything that is only theirs. Their vehicle goes back to the pool."""
     rider = get_rider_or_404(g.user, rider_id)
-    documents = db.session.scalars(sa.select(Document).where(Document.rider_id == rider.id)).all()
+    docs = db.session.scalars(sa.select(Document).where(Document.rider_id == rider.id)).all()
     payslips = db.session.scalars(sa.select(Payout).where(Payout.rider_id == rider.id)).all()
     vehicle = db.session.scalar(sa.select(Asset).where(Asset.rider_id == rider.id))
     if request.method == "GET":
-        return render_template("operator/delete_rider.html", rider=rider, documents=len(documents),
+        return render_template("operator/delete_rider.html", rider=rider, documents=len(docs),
                                payslips=len(payslips), vehicle=vehicle)
     name = rider.full_name
-    for row in [*documents, *payslips]:  # payslips take their deduction lines with them
+    for row in [*docs, *payslips]:  # payslips take their lines and deductions with them
+        db.session.delete(row)
+    for model in (DailyOrders, Attendance, RosterShift, Leave, Loan, Advance, Penalty, LiabilityAdjustment, Task, Intervention, Grievance,
+                  VehicleAssignment, RiderLocation):
+        db.session.execute(sa.delete(model).where(model.rider_id == rider.id))
+    for model in (TrafficFine, DamageCharge, InsuranceClaim):  # the vehicle's records stay; nobody is charged now
+        db.session.execute(sa.update(model).where(model.rider_id == rider.id).values(rider_id=None))
+    db.session.execute(sa.update(TrafficFine).where(TrafficFine.rider_id.is_(None), TrafficFine.status == "charged").values(status="unmatched"))
+    for row in db.session.scalars(sa.select(Incident).where(Incident.rider_id == rider.id)):
+        db.session.execute(sa.update(InsuranceClaim).where(InsuranceClaim.incident_id == row.id).values(incident_id=None))
         db.session.delete(row)
     if vehicle:
         vehicle.rider_id = None
@@ -449,7 +511,8 @@ def reset_password(rider_id: uuid.UUID):
     return render_template("operator/temp_password.html", name=rider.full_name, email=rider.user.email, temp=temp)
 
 
-ASSET_TYPES = {"bike": "Bikes", "cycle": "Cycles", "car": "Cars"}
+ASSET_TYPES = {"bike": "Bikes", "cycle": "Cycles"}
+ASSET_STATUSES = {"active": "Active", "in_repair": "In repair", "off_road": "Off road", "retired": "Retired"}
 ASSIGNED = {"rider": "With a rider", "pool": "In the pool"}
 SERVICE = {"overdue": "Service overdue", "30": "Service within 30 days", "unknown": "Service date not known"}
 
@@ -463,6 +526,7 @@ def fleet():
         "assigned": _choice("assigned", ASSIGNED),
         "service": _choice("service", SERVICE),
         "owner": _choice("owner", ("lsn", "partner", "rider", "unknown")),
+        "status": _choice("status", ASSET_STATUSES),
     }.items() if v}
     query = sa.select(Asset).outerjoin(Rider).where(Asset.market.in_(g.user.markets))
     if q := filters.get("q"):
@@ -474,6 +538,8 @@ def fleet():
         query = query.where(Asset.rider_id.is_not(None) if assigned == "rider" else Asset.rider_id.is_(None))
     if owner := filters.get("owner"):
         query = query.where(Asset.owner == owner)
+    if status := filters.get("status"):
+        query = query.where(Asset.status == status)
     every = db.session.scalars(sa.select(Asset).where(Asset.market.in_(g.user.markets))).all()
     assets = db.session.scalars(query).all()
     now = today()
@@ -487,24 +553,13 @@ def fleet():
     # Soonest service first; unknown dates last.
     assets.sort(key=lambda a: (a.next_service_due is None, a.next_service_due or date.max, a.identifier))
     by_type = {t: sum(a.type == t for a in every) for t in ASSET_TYPES}
-    return render_template("operator/fleet.html", assets=assets, by_type=by_type, filters=filters, asset_types=ASSET_TYPES,
-                           assigned_options=ASSIGNED, service_options=SERVICE, total=len(every))
+    by_status = {s: sum(a.status == s for a in every) for s in ASSET_STATUSES}
+    return render_template("operator/fleet.html", assets=assets, by_type=by_type, by_status=by_status, today=now, filters=filters,
+                           asset_types=ASSET_TYPES, asset_statuses=ASSET_STATUSES, assigned_options=ASSIGNED,
+                           service_options=SERVICE, total=len(every))
 
 
-EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
-DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False}  # name: locked PDF download
 OTHER = "other"
-
-
-def _document_types(market: str) -> list[DocumentType]:
-    """The market's document types, creating the defaults on first use (a fresh install has none)."""
-    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
-    if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n]) for n in missing)
-        db.session.commit()
-        types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    return list(types)
 
 
 @bp.get("/emirates-id")
@@ -513,7 +568,7 @@ def cards():
     docs = db.session.scalars(
         _current_documents()
         .join(DocumentType)
-        .where(DocumentType.name == EMIRATES_ID)
+        .where(DocumentType.name == documents.EMIRATES_ID)
         .order_by(Document.card_ready_at.is_(None), Rider.full_name)
     ).all()
     return render_template("operator/cards.html", docs=docs)
@@ -605,24 +660,26 @@ def _resolve_other(form: DocumentForm, market: str, allowed: list[DocumentType])
 @bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    allowed = _document_types(rider.market)
-    form = DocumentForm()
+    allowed = documents.ensure_types(rider.market)
+    page = {"heading": f"Add a document for {rider.full_name}", "back": url_for("operator.rider", rider_id=rider.id),
+            "intro": "This becomes the rider's current document; the previous one is kept as history. The scan is optional."}
+    picked = request.form.get("document_type") or request.args.get("type")  # preselected from a "missing" link
+    doc_type = next((t for t in allowed if str(t.id) == picked), None)
+    if doc_type is None and picked != OTHER:
+        return render_template("upload.html", form=None, chooser=[(str(t.id), t.name) for t in allowed] + [(OTHER, "Other")], **page)
+    form, spec = documents.typed_form(DocumentForm, rider, doc_type, picked)
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed] + [SelectChoice(OTHER, "Other")]
-    if request.method == "GET":
-        form.document_type.data = request.args.get("type")  # preselect from a "missing" link; unknown ids select nothing
-    picked_other = form.document_type.data == OTHER
-    if form.validate_on_submit() and _resolve_other(form, rider.market, allowed) and (doc := accept_upload(form, rider, allowed, g.user.id)):
-        doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own entry needs no second check
+    if (form.validate_on_submit() and documents.check(form, spec, rider, doc_type.name if doc_type else "")
+            and _resolve_other(form, rider.market, allowed)
+            and (doc := accept_upload(form, rider, allowed, g.user.id, documents.details_from(form, spec)))):
+        doc.verified_at, doc.verified_by = utcnow(), g.user.id  # an operator's own entry is verified by them
         db.session.commit()
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
-    if picked_other:
+    if picked == OTHER:
         db.session.rollback()  # drop a document type made for an upload that didn't save
-        form.document_type.data = OTHER  # shown again as picked; the typed name is still in its box
-    return render_template("upload.html", form=form, heading=f"Add a document for {rider.full_name}",
-                           back=url_for("operator.rider", rider_id=rider.id),
-                           intro="This becomes the rider's current document; the previous one is kept as history. "
-                                 "The scan is optional. Contracts must be PDFs: riders download them locked with their date of birth.")
+        form.document_type.data = OTHER
+    return render_template("upload.html", form=form, picked=doc_type.name if doc_type else "Other", **page)
 
 
 # --- Many scans at once ------------------------------------------------------------------
@@ -631,7 +688,7 @@ def _bulk_page(rows: list[bulk.Row] | None = None):
     """The batch page: the upload box, then one row per waiting scan, pre-filled from guesses or what was typed."""
     bulk.purge_old(g.user)
     riders = db.session.scalars(riders_query(g.user).order_by(Rider.full_name)).all()
-    type_names = sorted({t.name for m in g.user.markets for t in _document_types(m)}, key=str.casefold)
+    type_names = sorted({t.name for m in g.user.markets for t in documents.ensure_types(m)}, key=str.casefold)
     form = BulkUploadForm()
     form.rider.choices = [SelectChoice("", "Work it out from the file names")] + [SelectChoice(str(r.id), r.full_name) for r in riders]
     if (chosen := request.args.get("rider")) in {str(r.id) for r in riders}:
@@ -684,7 +741,7 @@ def bulk_file():
         return redirect(url_for("operator.bulk_upload"))
 
     riders = {str(r.id): r for r in db.session.scalars(riders_query(g.user))}
-    types = {m: _document_types(m) for m in g.user.markets}
+    types = {m: documents.ensure_types(m) for m in g.user.markets}
     rows, filed = [], 0
     for item in staged:
         key = str(item.id)
@@ -747,22 +804,33 @@ def _period_or_404(period_id: uuid.UUID) -> PayoutPeriod:
 
 @bp.route("/pay", methods=["GET", "POST"])
 def pay():
-    """Pay periods, newest first; POST calculates this month from each active rider's salary."""
-    if request.method == "POST":
-        errors = [e for market in g.user.markets if (e := payouts.calculate(payouts.period_for(market, today())))]
+    """Pay periods, newest first; the orders CSV import; one-click payroll for the current cycles."""
+    form = OrdersForm()
+    result = None
+    if request.form.get("calculate") and FlaskForm().validate_on_submit():
+        notes = []
+        for market in g.user.markets:
+            weekly = db.session.scalar(sa.select(Client.id).where(Client.market == market, Client.frequency == "weekly").limit(1))
+            for frequency in ("monthly", "weekly") if weekly else ("monthly",):
+                if note := payouts.calculate(payouts.period_for(market, today(market), frequency)):
+                    notes.append(note)
         audit("payouts_calculated", g.user.id)
-        flash(" ".join(errors) or f"{today():%B %Y} calculated from each active rider's salary.")
+        flash(" ".join(notes) or "This cycle's payroll is calculated from the imported orders, the rate cards in force and the deductions engine.")
         return redirect(url_for("operator.pay"))
+    if form.validate_on_submit():
+        imported, problems = imports.run("orders", form.file.data.read(imports.MAX_CSV_BYTES + 1), g.user.markets, g.user.id)
+        audit("orders_imported", g.user.id, f"rows={imported} problems={len(problems)}")
+        result = {"imported": imported, "problems": problems}
     totals = (
-        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
+        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.orders), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
         .group_by(Payout.period_id).subquery()
     )
     periods = db.session.execute(
-        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3])
+        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3], totals.c[4])
         .outerjoin(totals, totals.c.period_id == PayoutPeriod.id)
         .where(PayoutPeriod.market.in_(g.user.markets)).order_by(PayoutPeriod.start_date.desc())
     ).all()
-    return render_template("operator/pay.html", periods=periods, month=today())
+    return render_template("operator/pay.html", form=form, result=result, periods=periods, month=today(), csrf_form=FlaskForm())
 
 
 @bp.get("/pay/<uuid:period_id>")
@@ -771,15 +839,134 @@ def period(period_id: uuid.UUID):
     rows = db.session.scalars(
         sa.select(Payout).join(Rider).where(Payout.period_id == period.id).order_by(Rider.full_name)
     ).all()
-    return render_template("operator/period.html", period=period, rows=rows)
+    return render_template("operator/period.html", period=period, rows=rows, modes=MODES)
 
 
 @bp.post("/pay/<uuid:period_id>/recalculate")
 def recalculate(period_id: uuid.UUID):
     period = _period_or_404(period_id)
-    flash(payouts.calculate(period) or "Recalculated from each active rider's salary and recovery amount.")
+    flash(payouts.calculate(period) or "Recalculated from the imported orders and the rate cards in force.")
     audit("payouts_recalculated", g.user.id, f"period={period.id}")
     return redirect(url_for("operator.period", period_id=period.id))
+
+
+@bp.route("/payouts/<uuid:payout_id>/override", methods=["GET", "POST"])
+def override(payout_id: uuid.UUID):
+    """The exception: the operator types the final payout for one rider's open month, with a reason."""
+    payout = db.session.scalar(
+        sa.select(Payout).join(PayoutPeriod).where(Payout.id == payout_id, PayoutPeriod.market.in_(g.user.markets))
+    ) or abort(404)
+    back = redirect(url_for("operator.period", period_id=payout.period_id))
+    if payout.fixed:
+        flash("This payout is closed (or a settled exit). Its figures can't change.")
+        return back
+    if request.form.get("clear"):
+        payouts.override(payout, None, None, g.user.id)
+        audit("payout_override_cleared", g.user.id, f"payout={payout.id}")
+        return back
+    form = OverrideForm(data={"amount": payout.gross, "reason": payout.override_reason})
+    if form.validate_on_submit():
+        payouts.override(payout, form.amount.data, form.reason.data, g.user.id)
+        audit("payout_overridden", g.user.id, f"payout={payout.id}")
+        flash(f"{payout.rider.full_name}: final payout set by hand.")
+        return back
+    return render_template("operator/override.html", payout=payout, form=form)
+
+
+# --- Clients and rate cards: configured by operators, never in code ----------------------
+
+@bp.route("/clients", methods=["GET", "POST"])
+def clients():
+    form = ClientForm()
+    form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
+    if form.validate_on_submit():
+        if db.session.scalar(sa.select(Client.id).where(Client.market == form.market.data, sa.func.lower(Client.name) == form.name.data.lower())):
+            form.name.errors.append("That client already exists in this market.")
+        else:
+            db.session.add(Client(market=form.market.data, name=form.name.data, frequency=form.frequency.data,
+                                  billing_rate=form.billing_rate.data))
+            db.session.commit()
+            audit("client_created", g.user.id)
+            return redirect(url_for("operator.clients"))
+    return render_template("operator/clients.html", form=form, clients=_clients(g.user.markets))
+
+
+def _cards():
+    return sa.select(RateCard).join(Client).where(RateCard.market.in_(g.user.markets))
+
+
+@bp.get("/rate-cards")
+def rate_cards():
+    cards = db.session.scalars(_cards().order_by(RateCard.market, Client.name, RateCard.mode, RateCard.effective_from.desc())).all()
+    return render_template("operator/rate_cards.html", cards=cards, modes=MODES, today=today())
+
+
+def _card_used_by_closed_month(card: RateCard) -> bool:
+    return bool(db.session.scalar(sa.select(PayoutLine.id).join(Payout).join(PayoutPeriod).where(
+        PayoutLine.rate_card_id == card.id, sa.or_(PayoutPeriod.closed_at.is_not(None), Payout.locked_at.is_not(None))).limit(1)))
+
+
+@bp.route("/rate-cards/new", methods=["GET", "POST"])
+def new_rate_card():
+    """A new card for a market, client and mode. The card it follows ends the day before; nothing paid can change."""
+    form = RateCardForm()
+    form.client.choices = _client_choices()
+    if form.validate_on_submit():
+        client = db.session.get(Client, uuid.UUID(form.client.data))
+        start = form.effective_from.data
+        store = form.store.data or None
+        same = sa.select(RateCard).where(RateCard.market == client.market, RateCard.client_id == client.id, RateCard.mode == form.mode.data,
+                                         RateCard.store.is_(None) if store is None else RateCard.store == store)
+        later = db.session.scalar(same.where(RateCard.effective_from >= start).limit(1))
+        closed = db.session.scalar(sa.select(PayoutPeriod.id).where(PayoutPeriod.market == client.market, PayoutPeriod.closed_at.is_not(None),
+                                                                    PayoutPeriod.end_date >= start).limit(1))
+        if later:
+            form.effective_from.errors.append(f"A card for this client and mode already starts on {later.effective_from:%d %b %Y}. "
+                                              "Start the new one after it.")
+        elif closed:
+            form.effective_from.errors.append("A month from this date on is already closed and paid. Start the card after the last closed month.")
+        else:
+            previous = db.session.scalar(same.where(RateCard.effective_to.is_(None)))
+            if previous:
+                previous.effective_to = start - timedelta(days=1)
+            card = RateCard(market=client.market, client_id=client.id, mode=form.mode.data, effective_from=start,
+                            currency=CURRENCY[client.market], minimum_guarantee=form.minimum_guarantee.data,
+                            mg_min_days=form.mg_min_days.data, mg_min_orders=form.mg_min_orders.data,
+                            fuel_type=form.fuel_type.data or None, fuel_value=form.fuel_value.data if form.fuel_type.data else None,
+                            fuel_review_floor=form.fuel_review_floor.data, fuel_review_ceiling=form.fuel_review_ceiling.data,
+                            fixed_salary=form.fixed_salary.data or 0, store=store,
+                            slabs=[RateSlab(min_orders=lo, max_orders=hi, rate=rate) for lo, hi, rate in form.bands()],
+                            incentives=[RateIncentive(name=row.form.name.data, min_orders=row.form.min_orders.data,
+                                                      min_days=row.form.min_days.data, amount=row.form.amount.data)
+                                        for row in form.incentives if row.form.name.data])
+            db.session.add(card)
+            db.session.commit()
+            audit("rate_card_created", g.user.id, f"card={card.id}")
+            flash("Rate card saved. Recalculate any open month it covers.")
+            return redirect(url_for("operator.rate_cards"))
+    return render_template("operator/rate_card_new.html", form=form)
+
+
+@bp.post("/rate-cards/<uuid:card_id>/delete")
+def delete_rate_card(card_id: uuid.UUID):
+    """Undo a mistake: only a card no closed month used. The card before it comes back into force."""
+    card = db.session.scalar(_cards().where(RateCard.id == card_id)) or abort(404)
+    if _card_used_by_closed_month(card):
+        flash("A closed month was paid with this card, so it stays. Add a new card instead.")
+        return redirect(url_for("operator.rate_cards"))
+    previous = db.session.scalar(sa.select(RateCard).where(
+        RateCard.market == card.market, RateCard.client_id == card.client_id, RateCard.mode == card.mode,
+        RateCard.store.is_(None) if card.store is None else RateCard.store == card.store,
+        RateCard.effective_to == card.effective_from - timedelta(days=1)))
+    if previous:
+        previous.effective_to = card.effective_to
+    for line in db.session.scalars(sa.select(PayoutLine).where(PayoutLine.rate_card_id == card.id)):
+        line.rate_card_id = None  # open cycles only; recalculating picks the card now in force
+    db.session.delete(card)
+    db.session.commit()
+    audit("rate_card_deleted", g.user.id, f"card={card_id}")
+    flash("Rate card deleted. Recalculate any open month it covered.")
+    return redirect(url_for("operator.rate_cards"))
 
 
 @bp.route("/pay/<uuid:period_id>/close", methods=["GET", "POST"])
@@ -810,7 +997,7 @@ def _rider_choices(market: str) -> list[SelectChoice]:
 def _assign(asset: Asset, rider_value: str, form_field) -> bool:
     """Point the vehicle at a rider of its market, or the pool. One vehicle per rider: the rider page shows one."""
     if not rider_value:
-        asset.rider_id = None
+        assign_vehicle(asset, None)
         return True
     rider = db.session.scalar(riders_query(g.user).where(Rider.id == uuid.UUID(rider_value), Rider.market == asset.market))
     if rider is None:
@@ -820,20 +1007,24 @@ def _assign(asset: Asset, rider_value: str, form_field) -> bool:
     if other:
         form_field.errors.append(f"{rider.full_name} already rides {other.identifier}. Move that one to the pool first.")
         return False
-    asset.rider_id = rider.id
+    assign_vehicle(asset, rider.id)
     return True
 
 
 def _asset_page(asset: Asset, form: AssetForm | None = None, service_form: ServiceForm | None = None):
     if form is None:
-        form = AssetForm(prefix="asset", data={"rider": str(asset.rider_id) if asset.rider_id else "", "owner": asset.owner,
-                                               "service_interval_days": asset.service_interval_days})
+        form = AssetForm(prefix="asset", obj=asset)
+        form.rider.data = str(asset.rider_id) if asset.rider_id else ""  # `obj` would hand it the Rider row
     form.rider.choices = _rider_choices(asset.market)
     events = db.session.scalars(
         sa.select(MaintenanceEvent).where(MaintenanceEvent.asset_id == asset.id).order_by(MaintenanceEvent.event_date.desc())
     ).all()
+    history = db.session.scalars(sa.select(VehicleAssignment).where(VehicleAssignment.asset_id == asset.id)
+                                 .order_by(VehicleAssignment.start_at.desc()).limit(20)).all()
+    damage = db.session.scalars(sa.select(DamageCharge).where(DamageCharge.asset_id == asset.id).order_by(DamageCharge.event_date.desc())).all()
+    fines = db.session.scalars(sa.select(TrafficFine).where(TrafficFine.asset_id == asset.id).order_by(TrafficFine.offence_at.desc()).limit(10)).all()
     return render_template("operator/asset.html", asset=asset, form=form, service_form=service_form or ServiceForm(prefix="service"),
-                           events=events)
+                           events=events, history=history, damage=damage, fines=fines, today=today(asset.market))
 
 
 @bp.route("/assets/<uuid:asset_id>", methods=["GET", "POST"])
@@ -844,7 +1035,10 @@ def asset(asset_id: uuid.UUID):
     form = AssetForm(prefix="asset")
     form.rider.choices = _rider_choices(asset.market)
     if form.validate_on_submit() and _assign(asset, form.rider.data, form.rider):
-        asset.owner, asset.service_interval_days = form.owner.data, form.service_interval_days.data
+        for key in ("owner", "status", "service_interval_days", "service_interval_km", "odometer_km", "service_booked_on",
+                    "registration_expiry", "insurance_policy", "insurance_expiry"):
+            value = getattr(form, key).data
+            setattr(asset, key, None if value == "" else value)
         db.session.commit()
         audit("asset_updated", g.user.id, f"asset={asset.id}")
         flash(f"{asset.identifier} saved.")
@@ -861,8 +1055,12 @@ def record_service(asset_id: uuid.UUID):
         return _asset_page(asset, service_form=form)
     db.session.add(MaintenanceEvent(asset_id=asset.id, event_date=form.event_date.data, type=form.type.data,
                                     notes=form.notes.data or None, cost=form.cost.data))
-    if form.type.data == "service" and (asset.last_service_date is None or form.event_date.data > asset.last_service_date):
+    if form.km.data is not None and (asset.odometer_km or 0) < form.km.data:
+        asset.odometer_km = form.km.data
+    if form.type.data == "service" and (asset.last_service_date is None or form.event_date.data >= asset.last_service_date):
         asset.last_service_date = form.event_date.data  # the next-service date counts from here
+        asset.last_service_km = form.km.data if form.km.data is not None else asset.last_service_km
+        asset.service_booked_on = None
     db.session.commit()
     audit("maintenance_recorded", g.user.id, f"asset={asset.id}")
     flash(f"{form.type.data.capitalize()} recorded for {asset.identifier}.")
@@ -872,8 +1070,11 @@ def record_service(asset_id: uuid.UUID):
 @bp.route("/assets/new", methods=["GET", "POST"])
 def new_asset():
     form = NewAssetForm()
-    market = g.user.markets[0]  # shortcut: new vehicles go to the operator's first market; add a market choice with KSA
+    form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
+    if len(g.user.markets) == 1:
+        form.market.data = g.user.markets[0]  # nothing to choose
     if form.validate_on_submit():
+        market = form.market.data
         identifier = form.plate or f"CYCLE-{uuid.uuid4().hex[:8].upper()}"
         if db.session.scalar(sa.select(Asset.id).where(Asset.identifier == identifier)):
             form.plate_number.errors.append("This number plate is already registered.")
@@ -885,3 +1086,7 @@ def new_asset():
             audit("asset_created", g.user.id, f"asset={asset.id}")
             return redirect(url_for("operator.asset", asset_id=asset.id))
     return render_template("operator/asset_new.html", form=form)
+
+
+# The other operator screens register their routes on this blueprint.
+from . import ops_admin, ops_fleet, ops_money, ops_people  # noqa: E402,F401

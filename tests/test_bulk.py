@@ -15,8 +15,8 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
 def types():
-    made = {n: DocumentType(market="UAE", name=n, password_protected=n == "Employment contract")
-            for n in ("Visa", "Emirates ID", "Employment contract", "Driving licence")}
+    made = {n: DocumentType(market="UAE", name=n, password_protected=n == "Labour contract")
+            for n in ("Visa", "Emirates ID", "Labour contract", "Driving licence")}
     db.session.add_all(made.values())
     db.session.commit()
     return made
@@ -73,19 +73,19 @@ def test_filing_attaches_records_and_keeps_bad_rows(client):
     r = str(rider.id)
     response = client.post("/operator/bulk-upload/file", data={
         f"rider-{a}": r, f"doc_type-{a}": "Emirates ID",  # no details: attached to the one on file
-        f"rider-{b}": r, f"doc_type-{b}": "Visa", f"number-{b}": "TEST-VISA-9", f"issued-{b}": "2026-01-01",
+        f"rider-{b}": r, f"doc_type-{b}": "Visa", f"number-{b}": "201/2026/1234567", f"issued-{b}": "2026-01-01",
         f"expires-{b}": "2028-01-01",
-        f"rider-{c}": r, f"doc_type-{c}": "Employment contract", f"number-{c}": "TEST-C", f"issued-{c}": "2026-01-01",
+        f"rider-{c}": r, f"doc_type-{c}": "Labour contract", f"number-{c}": "TEST-C", f"issued-{c}": "2026-01-01",
         f"expires-{c}": "2027-01-01",  # an image: contracts must be PDFs
         # d left blank: keeps waiting
     })
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert "2 scans filed. 1 needs a fix" in html and "Employment contract must be a PDF." in html
+    assert "2 scans filed. 1 needs a fix" in html and "Labour contract must be a PDF." in html
     assert 'value="TEST-C"' in html  # what was typed is kept
     assert db.session.get(Document, eid.id).file_type == "image/png"
     visa = db.session.scalar(sa.select(Document).where(Document.document_type_id == t["Visa"].id))
-    assert visa.file_type == "application/pdf" and visa.reviewed_at and visa.document_number == "TEST-VISA-9"
+    assert visa.file_type == "application/pdf" and visa.verified_at and visa.document_number == "201/2026/1234567"
     assert [x.file_name for x in staged()] == ["c-contract.png", "d-later.pdf"]
 
     # The Emirates ID now has a scan: a blank row can't silently replace it.
@@ -99,15 +99,19 @@ def test_bad_details_and_other_documents(client):
     types()
     rider = make_rider()
     operator(client)
-    stage(client, ("a.pdf", PDF), ("b.pdf", PDF))
-    a, b = (str(x.id) for x in staged())
+    stage(client, ("a.pdf", PDF), ("b.pdf", PDF), ("c.pdf", PDF), ("d.pdf", PDF))
+    a, b, c, d = (str(x.id) for x in staged())
     r = str(rider.id)
     html = client.post("/operator/bulk-upload/file", data={
-        f"rider-{a}": r, f"doc_type-{a}": "Visa", f"number-{a}": "X1", f"issued-{a}": "2026-05-01", f"expires-{a}": "2026-01-01",
+        f"rider-{a}": r, f"doc_type-{a}": "Visa", f"number-{a}": "201/2026/1", f"issued-{a}": "2026-05-01", f"expires-{a}": "2026-01-01",
+        f"rider-{c}": r, f"doc_type-{c}": "Emirates ID", f"number-{c}": "12345", f"expires-{c}": "2030-01-01",  # same rules as one upload
+        f"rider-{d}": r, f"doc_type-{d}": "Driving licence", f"number-{d}": "L1", f"expires-{d}": "2030-01-01",
         f"rider-{b}": r, f"doc_type-{b}": "other", f"other-{b}": "Passport", f"number-{b}": "P123",
         f"issued-{b}": "2026-01-01", f"expires-{b}": "2036-01-01",
     }).get_data(as_text=True)
     assert "The expiry date must be after the issue date." in html
+    assert "Write it as 784-YYYY-NNNNNNN-C." in html
+    assert "A new Driving licence also needs the vehicle class" in html  # its required field isn't on the batch row
     passport = db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Passport"))
     assert passport is not None and passport.required is False
     assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 1

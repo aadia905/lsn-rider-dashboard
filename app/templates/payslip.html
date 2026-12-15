@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Payslip · {{ period.label }}{% endblock %}
+{% block content %}
+{% set m = period.market %}
+<p class="crumb">{% if operator %}<a href="{{ url_for('operator.period', period_id=period.id) }}">← {{ period.label }}</a>{% else %}<a href="{{ url_for('rider.home') }}">← My details</a>{% endif %}</p>
+<div class="panel">
+  <div class="panel-head"><span>{% if payout.final %}Final settlement{% else %}Payslip{% endif %} · {{ period.label }}</span><span class="label">{{ m }}</span></div>
+  <div class="panel-body">
+    <h1>{{ rider.full_name }}</h1>
+    <p class="muted">{{ rider.staff_id }} · {{ period.start_date.strftime('%d %b %Y') }} to {{ (rider.exit_date if payout.final and rider.exit_date and rider.exit_date < period.end_date else period.end_date).strftime('%d %b %Y') }}{% if not payout.fixed %} · <strong>not final yet</strong>{% endif %}</p>
+    <h2>Earnings by client</h2>
+    <div class="scroll" role="region" aria-label="Earnings by client" tabindex="0">
+    <table class="board list compact">
+      <thead><tr><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Days</th><th scope="col">How</th><th scope="col" class="num">Amount</th></tr></thead>
+      <tbody>
+      {% for l in payout.lines %}
+        <tr>
+          <td>{{ l.client.name if l.client else '—' }}{% if l.rate_card and l.rate_card.store %} <span class="muted">{{ l.rate_card.store }}</span>{% endif %}</td>
+          <td class="num">{{ l.orders }}</td>
+          <td class="num">{{ l.days }}</td>
+          <td>{% if l.mg_applied %}Minimum guarantee{% else %}{{ l.orders }} × {{ l.rate | money(m) }}{% if l.fuel %} + fuel {{ l.fuel | money(m) }}{% endif %}{% endif %}{% if l.fixed %}<br>Fixed salary {{ l.fixed | money(m) }}{% endif %}{% if l.incentives %}<br>Incentives {{ l.incentives | money(m) }}{% endif %}</td>
+          <td class="num">{{ l.amount | money(m) }}</td>
+        </tr>
+      {% else %}<tr><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
+      </tbody>
+      <tfoot>
+        {% if payout.override_reason %}<tr><td colspan="4">Set by hand: {{ payout.override_reason }}</td><td class="num">{{ payout.gross | money(m) }}</td></tr>{% endif %}
+        <tr><td colspan="4"><strong>Gross</strong></td><td class="num"><strong>{{ payout.gross | money(m) }}</strong></td></tr>
+      </tfoot>
+    </table>
+    </div>
+    <h2>Deductions</h2>
+    <div class="table-scroll"><table class="board list compact">
+      <thead><tr><th scope="col">For</th><th scope="col" class="num">Due</th><th scope="col" class="num">Taken</th></tr></thead>
+      <tbody>
+      {% for d in payout.deductions %}<tr><td>{{ d.name }}{% if d.reference and d.reference != d.name %} <span class="muted">{{ d.reference }}</span>{% endif %}</td><td class="num">{{ d.owed | money(m) if d.owed is not none else '—' }}</td><td class="num">{{ d.amount | money(m) }}</td></tr>
+      {% else %}<tr><td colspan="3" class="empty">None.</td></tr>{% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="2"><strong>Net pay</strong></td><td class="num"><strong>{{ payout.net | money(m) }}</strong></td></tr></tfoot>
+    </table></div>
+    <p class="small-print">Anything due but not taken this cycle carries to the next one. Loans still outstanding: {{ loans | money(m) }}. Everything still owed: {{ outstanding | money(m) }}.</p>
+    {% if operator %}
+    <p>Bank transfer: {{ payout.transfer_status | capitalize }}{% if payout.transfer_note %} ({{ payout.transfer_note }}){% endif %} · <a href="{{ url_for('operator.bank', period_id=period.id) }}">Bank file</a></p>
+    <h2>Audit trail</h2>
+    <ul class="history">{% for e in history %}<li>{{ e.at.strftime('%d %b %Y %H:%M') }} UTC · {{ e.event | replace('_', ' ') }}</li>{% else %}<li class="muted">Nothing recorded.</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -42,8 +42,8 @@ def test_iphone_heic_photo_gets_a_specific_message(client):
 
 
 def test_file_picker_tells_phones_the_allowed_types(client):
-    setup(client)
-    assert 'accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"' in client.get("/me/upload").get_data(as_text=True)
+    medical = setup(client)  # the licence is uploadable too, so the form opens for a picked type
+    assert 'accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"' in client.get(f"/me/upload?type={medical.id}").get_data(as_text=True)
 
 
 def test_impossible_or_expired_dates_are_refused(client):
@@ -84,7 +84,7 @@ def test_turned_down_document_is_listed_once(client):
     medical = setup(client)
     rider = db.session.scalar(sa.select(Rider))
     db.session.add(Document(rider=rider, document_type=medical, document_number="TEST-R", issue_date=today() - timedelta(days=3),
-                            expiry_date=today() + timedelta(days=300), state="revoked", reviewed_at=today(), rejection_reason="Blurry"))
+                            expiry_date=today() + timedelta(days=300), state="revoked", verified_at=today(), rejection_reason="Blurry"))
     db.session.commit()
     page = client.get("/me/").get_data(as_text=True)
     assert "turned down: Blurry" in page and "have your Medical test yet" not in page

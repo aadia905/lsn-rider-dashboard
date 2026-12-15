@@ -6,36 +6,44 @@
 <div class="page-head">
   <div>
     <h1 class="mono">{{ asset.identifier }}</h1>
-    <p>{{ asset.type | capitalize }} · {% if asset.rider %}<a href="{{ url_for('operator.rider', rider_id=asset.rider_id) }}">{{ asset.rider.full_name }}</a>{% else %}In the pool{% endif %} · {{ asset.market }}</p>
+    <p>{{ asset.type | capitalize }} · {{ asset.status | replace('_', ' ') | capitalize }} · {% if asset.rider %}<a href="{{ url_for('operator.rider', rider_id=asset.rider_id) }}">{{ asset.rider.full_name }}</a>{% else %}In the pool{% endif %} · {{ asset.market }}</p>
   </div>
+  <div class="actions"><a class="btn small secondary" href="{{ url_for('operator.new_damage', asset_id=asset.id) }}">Log damage</a></div>
 </div>
+{% if asset.service_overdue(today) %}<p class="alert-box">Service overdue: not compliant until it's serviced.</p>{% endif %}
 <dl class="segments boxed">
   <div><dt class="label">Last service</dt><dd>{{ asset.last_service_date.strftime('%d %b %Y') if asset.last_service_date else 'Not recorded' }}</dd></div>
   <div><dt class="label">Every</dt><dd>{{ asset.service_interval_days ~ ' days' if asset.service_interval_days else 'Not known yet' }}</dd></div>
-  <div><dt class="label">Next service</dt><dd>{{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'Not known yet' }}</dd></div>
+  <div><dt class="label">Next service</dt><dd>{{ asset.next_service_due.strftime('%d %b %Y') if asset.next_service_due else 'Not known yet' }}{% if asset.km_to_service is not none %} or in {{ asset.km_to_service }} km{% endif %}</dd></div>
+  <div><dt class="label">Odometer</dt><dd>{{ '{:,} km'.format(asset.odometer_km) if asset.odometer_km is not none else '—' }}</dd></div>
+  <div><dt class="label">Registration</dt><dd>{{ asset.registration_expiry.strftime('%d %b %Y') if asset.registration_expiry else '—' }}</dd></div>
+  <div><dt class="label">Insurance</dt><dd>{{ asset.insurance_policy or '—' }}{% if asset.insurance_expiry %} to {{ asset.insurance_expiry.strftime('%d %b %Y') }}{% endif %}</dd></div>
 </dl>
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Rider and servicing</h2><span class="label">Settings</span></div>
+    <div class="panel-head"><h2>Rider and servicing</h2></div>
     <form class="panel-body" method="post" action="{{ url_for('operator.asset', asset_id=asset.id) }}" novalidate>
       {{ form.hidden_tag() }}
       {{ field(form.rider) }}
-      {{ field(form.owner) }}
-      {{ field(form.service_interval_days, 'off') }}
+      <div class="pair">{{ field(form.owner) }}{{ field(form.status) }}</div>
+      <div class="pair">{{ field(form.service_interval_days, 'off') }}{{ field(form.service_interval_km, 'off') }}</div>
+      <div class="pair">{{ field(form.odometer_km, 'off') }}{{ field(form.service_booked_on) }}</div>
+      <div class="pair">{{ field(form.registration_expiry) }}{{ field(form.insurance_expiry) }}</div>
+      {{ field(form.insurance_policy, 'off') }}
       <div class="actions"><button type="submit" class="btn secondary">Save</button></div>
     </form>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Record maintenance</h2><span class="label">Log</span></div>
+    <div class="panel-head"><h2>Record maintenance</h2></div>
     <form class="panel-body" method="post" action="{{ url_for('operator.record_service', asset_id=asset.id) }}" novalidate>
       {{ service_form.hidden_tag() }}
       <div class="pair">
         {{ field(service_form.event_date) }}
         {{ field(service_form.type) }}
       </div>
-      {{ field(service_form.cost, 'off') }}
+      <div class="pair">{{ field(service_form.cost, 'off') }}{{ field(service_form.km, 'off') }}</div>
       {{ field(service_form.notes) }}
-      <p class="muted">A service restarts the countdown to the next one.</p>
+      <p class="muted">A service restarts the countdown (days and km) to the next one, and ends any booking.</p>
       <div class="actions"><button type="submit" class="btn secondary">Record</button></div>
     </form>
   </section>
@@ -46,11 +54,26 @@
   <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
   <tbody>
   {% for e in events %}
-    <tr><td class="mono">{{ e.event_date.strftime('%d %b %Y') }}</td><td>{{ e.type | capitalize }}</td><td class="notes">{{ e.notes or '—' }}</td><td class="num">{{ e.cost | aed if e.cost is not none else '—' }}</td></tr>
+    <tr><td class="mono">{{ e.event_date.strftime('%d %b %Y') }}</td><td>{{ e.type | capitalize }}</td><td class="notes">{{ e.notes or '—' }}</td><td class="num">{{ e.cost | money(asset.market) if e.cost is not none else '—' }}</td></tr>
   {% else %}
     <tr><td colspan="4" class="empty">Nothing recorded yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+<h2>Who had it</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
+  <tbody>
+  {% for h in history %}<tr><td><a href="{{ url_for('operator.rider', rider_id=h.rider_id) }}">{{ h.rider.full_name }}</a></td><td>{{ h.start_at.strftime('%d %b %Y %H:%M') }}</td><td>{{ h.end_at.strftime('%d %b %Y %H:%M') if h.end_at else 'Now' }}</td></tr>
+  {% else %}<tr><td colspan="3" class="empty">Never assigned.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% if damage or fines %}
+<h2>Damage and fines</h2>
+<ul>
+  {% for d in damage %}<li>{{ d.event_date.strftime('%d %b %Y') }}: {{ d.description }}, repair {{ d.repair_cost | money(asset.market) }}, charge {{ d.chargeable | money(asset.market) }} ({{ d.status }})</li>{% endfor %}
+  {% for f in fines %}<li>Fine <a href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.fine_number }}</a> {{ f.offence_at.strftime('%d %b %Y') }}: {{ f.amount | money(asset.market) }} ({{ f.status }})</li>{% endfor %}
+</ul>
+{% endif %}
 {% endblock %}

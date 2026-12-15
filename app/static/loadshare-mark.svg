@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="LoadShare">
+  <!-- shortcut: redrawn from the July 2026 brand guide; swap for the official logo file when LoadShare supplies it -->
+  <defs>
+    <linearGradient id="g" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3C9DFD"/>
+      <stop offset="1" stop-color="#3C62FD"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="7" fill="url(#g)"/>
+  <g fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linecap="round">
+    <path d="M10 9.5V22H22.5" fill="none"/>
+    <circle cx="10" cy="9.5" r="3" stroke="none"/>
+    <circle cx="10" cy="22" r="3" stroke="none"/>
+    <circle cx="22.5" cy="22" r="3" stroke="none"/>
+  </g>
+</svg>

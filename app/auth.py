@@ -4,11 +4,12 @@ from datetime import timedelta
 import sqlalchemy as sa
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from . import limiter
 from .forms import ChangePasswordForm, LoginForm
-from .models import User, db, utcnow
+from .crypto import blind_index
+from .models import Rider, User, db, phone_key, utcnow
 from .policy import audit, home_url, safe_next, session_fingerprint, start_session
 
 bp = Blueprint("auth", __name__)
@@ -16,7 +17,8 @@ bp = Blueprint("auth", __name__)
 hasher = PasswordHasher()  # Argon2id
 _DUMMY_HASH = hasher.hash(secrets.token_urlsafe(16))  # verified when the email is unknown, so timing reveals nothing
 TEMP_PASSWORD_LIFETIME = timedelta(hours=72)
-LOGIN_FAILED = "That email and password don't match, or your temporary password has expired."
+REMEMBER_EMAIL_COOKIE = "login_email"  # holds the email or phone as typed
+LOGIN_FAILED = "That email or phone and password don't match, or your temporary password has expired."
 
 
 def check_password(user: User | None, password: str) -> bool:
@@ -41,6 +43,16 @@ def _temp_expired(user: User) -> bool:
     return user.must_change_password and expires is not None and expires < utcnow()
 
 
+def _find(login: str) -> User | None:
+    """By email, or for a rider by the phone number on their profile (digits compared, through its keyed hash)."""
+    if "@" in login:
+        return db.session.scalar(sa.select(User).where(User.email == login.lower()))
+    digits = phone_key(login)
+    if len(digits) < 7:
+        return None
+    return db.session.scalar(sa.select(User).join(Rider, User.rider_id == Rider.id).where(Rider.phone_index == blind_index(digits)).limit(1))
+
+
 @bp.get("/")
 def index():
     return redirect(home_url(g.user))
@@ -56,7 +68,7 @@ def login():
     form = LoginForm()
     error = None
     if form.validate_on_submit():
-        user = db.session.scalar(sa.select(User).where(User.email == form.email.data.strip().lower()))
+        user = _find(form.email.data.strip())
         if check_password(user, form.password.data) and user.active and not _temp_expired(user):
             if hasher.check_needs_rehash(user.password_hash):
                 user.password_hash = hasher.hash(form.password.data)
@@ -64,9 +76,16 @@ def login():
             db.session.commit()
             start_session(user)
             audit("login", user.id)
-            return redirect(safe_next(request.args.get("next")) or home_url(user))
+            response = redirect(safe_next(request.args.get("next")) or home_url(user))
+            # Remembered past logout and the idle timeout, so only the password needs retyping.
+            typed = form.email.data.strip()
+            response.set_cookie(REMEMBER_EMAIL_COOKIE, user.email if "@" in typed else typed, max_age=365 * 24 * 3600, httponly=True,
+                                samesite="Lax", secure=current_app.config["SESSION_COOKIE_SECURE"])
+            return response
         audit("login_failed", user.id if user else None)
         error = LOGIN_FAILED
+    elif not form.is_submitted():
+        form.email.data = request.cookies.get(REMEMBER_EMAIL_COOKIE, "")[:254]
     return render_template("auth/login.html", form=form, error=error)
 
 

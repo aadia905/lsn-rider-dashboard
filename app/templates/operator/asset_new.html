@@ -9,6 +9,7 @@
     <p>Assign it to a rider from its page once it's added.</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
+      {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
       {{ field(form.type) }}
       <fieldset class="plate">
         <legend>Number plate <span class="muted">(not needed for a cycle)</span></legend>

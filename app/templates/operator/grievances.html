@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Rider issues{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Rider issues</h1>
+    <p>Raised from the rider app. Open one to reply; a suggested reply for its category is filled in to start from.</p>
+  </div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Raised</th><th scope="col">Rider</th><th scope="col">Category</th><th scope="col">Subject</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for g in rows %}
+    <tr>
+      <td>{{ g.created_at.strftime('%d %b') }}</td>
+      <td>{{ g.rider.full_name }}</td>
+      <td>{{ categories[g.category] }}</td>
+      <td><a href="{{ url_for('operator.grievance', grievance_id=g.id) }}">{{ g.subject }}</a></td>
+      <td>{% if g.status == 'open' %}<span class="status is-30">Open</span>{% else %}{{ g.status | capitalize }}{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="empty">Nothing raised.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

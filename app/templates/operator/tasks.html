@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, market_chips %}
+{% block title %}Tasks{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Tasks</h1>
+    <p>Renewals open and close on their own. Give each one an owner.</p>
+    <details class="about"><summary>How this works</summary><p>A visa renewal opens 60 days ahead; licence, Emirates ID, labour contract and insurance 30 days ahead; vehicle registration and servicing too. Each closes when the new document or service is recorded.</p></details>
+  </div>
+</div>
+{{ market_chips('operator.tasks', market, {}) }}
+<nav class="chips" aria-label="Whose tasks">
+  <a href="{{ url_for('operator.tasks', market=market) }}"{% if not mine %} aria-current="true"{% endif %}>Everyone's</a>
+  <a href="{{ url_for('operator.tasks', market=market, mine=1) }}"{% if mine %} aria-current="true"{% endif %}>Mine</a>
+</nav>
+<div class="scroll" role="region" aria-label="Open tasks" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">Due</th><th scope="col">Task</th><th scope="col">Owner</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {% for t in rows %}
+    <tr>
+      <td>{% if t.due_date < today %}<span class="status is-30">Overdue</span> {% elif t.due_date == today %}<span class="status is-30">Today</span> {% endif %}{{ t.due_date.strftime('%d %b %Y') }}</td>
+      <td>{{ t.title }}{% if t.rider %} · <a href="{{ url_for('operator.rider', rider_id=t.rider_id) }}">{{ t.rider.full_name }}</a>{% endif %}{% if t.asset %} · <a href="{{ url_for('operator.asset', asset_id=t.asset_id) }}">{{ t.asset.identifier }}</a>{% endif %}
+        {% if t.source_key and t.source_key.startswith('incident:') %} · <a href="{{ url_for('operator.incident', incident_id=t.source_key[9:]) }}">Checklist</a>{% endif %}</td>
+      <td>
+        <form method="post" action="{{ url_for('operator.task_owner', task_id=t.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label class="visually-hidden" for="owner-{{ t.id }}">Owner of {{ t.title }}</label>
+          <select name="owner" id="owner-{{ t.id }}">{% for c in owners[t.market] %}<option value="{{ c.value }}"{% if c.value == (t.owner_id | string if t.owner_id else '') %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
+          <button type="submit" class="btn small secondary">Assign</button>
+        </form>
+      </td>
+      <td><a href="{{ url_for('operator.task_done', task_id=t.id) }}">Done…</a></td>
+    </tr>
+  {% else %}<tr><td colspan="4" class="empty">Nothing open.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="narrow panel">
+  <div class="panel-head"><span>Add a task</span></div>
+  <div class="panel-body">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.title, 'off') }}
+      {{ field(form.due_date) }}
+      {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
+      {{ field(form.owner) }}
+      <div class="actions"><button type="submit" class="btn">Add task</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

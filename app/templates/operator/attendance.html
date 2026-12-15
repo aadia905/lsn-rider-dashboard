@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import market_chips %}
+{% block title %}Attendance · {{ day.strftime('%d %b %Y') }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Attendance · {{ day.strftime('%A %d %b %Y') }}</h1>
+    <p>The roster against the login, logout and idle time each client reports (import them on Imports). Hours feed the timesheet.</p>
+  </div>
+  <nav class="actions" aria-label="Day">
+    <a class="btn small secondary" href="{{ url_for('operator.attendance', date=(day - timedelta(days=1)).isoformat(), market=market) }}">← Previous day</a>
+    <a class="btn small secondary" href="{{ url_for('operator.attendance', date=(day + timedelta(days=1)).isoformat(), market=market) }}">Next day →</a>
+    <a href="{{ url_for('operator.roster', date=day.isoformat(), market=market) }}">Roster</a>
+  </nav>
+</div>
+{{ market_chips('operator.attendance', market, {'date': day.isoformat()}) }}
+<div class="scroll" role="region" aria-label="Attendance" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Shift</th><th scope="col">Logged in</th><th scope="col">Logged out</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Idle (min)</th><th scope="col">Adherence</th></tr></thead>
+  <tbody>
+  {% for r, s, a in rows %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a></th>
+      <td>{{ s.start_time.strftime('%H:%M') ~ '–' ~ s.end_time.strftime('%H:%M') if s else '—' }}</td>
+      <td>{{ a.login_at.strftime('%H:%M') if a else '—' }}</td>
+      <td>{{ a.logout_at.strftime('%H:%M') if a and a.logout_at else '—' }}</td>
+      <td class="num">{{ a.hours if a and a.hours is not none else '—' }}</td>
+      <td class="num">{{ a.idle_minutes if a else '—' }}</td>
+      <td>{% if s and not a %}<span class="status is-30">No show</span>{% elif a and not s %}<span class="status is-60">Not rostered</span>{% elif a.login_at > s.start_time %}<span class="status is-30">Late</span>{% else %}<span class="status is-later">On time</span>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="empty">No shifts or logins for this day.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

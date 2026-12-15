@@ -38,7 +38,34 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:  # /health answers once migrations have run and gunicorn is up
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
     networks: [db, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Daily jobs: renewal and service tasks, block rules, deleting rider locations past their keep period,
+  # and email alerts (a logging stub unless ALERTS_EMAIL_ENABLED=true). Same image, no web port.
+  scheduler:
+    image: rider-compliance-app:latest  # built by the app service
+    restart: unless-stopped
+    # shortcut: runs on start, then every 24 hours from then (not at a fixed time); use cron or a job runner for that
+    command: ["sh", "-c", "while :; do flask run-daily; flask send-alerts; sleep 86400; done"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
+      SECRET_KEY: ${SECRET_KEY}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      ALERTS_EMAIL_ENABLED: ${ALERTS_EMAIL_ENABLED:-false}
+    depends_on:
+      app:
+        condition: service_healthy  # the app container runs the migrations first
+    networks: [db]  # database only: no route out
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
