@@ -41,7 +41,7 @@ def test_save_then_recalculate_pays_the_km(setup):
     payouts.calculate(period)
     assert payout_for(rider, NOV).lines[0].amount == payouts.money(40.5)
     audit = db.session.scalar(sa.select(AuditEvent).where(AuditEvent.event == "day_orders_saved"))
-    assert audit.detail == f"period={period.id} rider={rider.id}"
+    assert audit.detail == f"period={period.id} rider={rider.id} client={rider.client_links[0].client_id} date=2026-11-05"
 
 
 def test_same_day_is_updated_and_zero_deletes(setup):
@@ -52,6 +52,19 @@ def test_same_day_is_updated_and_zero_deletes(setup):
     assert (row.orders, row.figures) == (12, {"km": "5"})
     assert post(client, rider, period, orders="0").status_code == 302
     assert rows() == []
+
+
+def test_correcting_only_the_orders_keeps_hours_and_figures(setup):
+    client, rider, period = setup
+    post(client, rider, period, hours="9.5", figures="km=40.5, tips=10")
+    post(client, rider, period, orders="12")
+    [row] = rows()
+    assert (row.orders, str(row.hours), row.figures) == (12, "9.50", {"km": "40.5", "tips": "10"})
+    post(client, rider, period, figures="km=5")  # a typed figure replaces that one, the others stay
+    [row] = rows()
+    assert (str(row.hours), row.figures) == ("9.50", {"km": "5", "tips": "10"})
+    post(client, rider, period, figures="km=0")
+    assert rows()[0].figures["km"] in ("0", "0.0")
 
 
 @pytest.mark.parametrize("more", [{"figures": "km=abc"}, {"figures": "min=3"}, {"figures": "KM=1, km=2"}, {"figures": "days=2"},

@@ -77,6 +77,17 @@ def test_new_card_then_add_every_preset_and_try_it(op):
     assert "Per hour: This formula tried to divide by zero." in page
 
 
+def test_recalculate_audits_only_when_it_worked(op):
+    card = new_card(op)
+    add(op, card, kind="formula", formula="orders / hours", label="Per hour")
+    rider = rider_on(card)
+    work(rider, NOV, 10, 3)
+    period = payouts.period_for("UAE", NOV)
+    page = op.post(f"/operator/pay/{period.id}/recalculate", follow_redirects=True).get_data(as_text=True)
+    assert "divide by zero" in page
+    assert db.session.scalar(sa.select(AuditEvent).where(AuditEvent.event == "payouts_recalculated")) is None
+
+
 def test_cyclist_card_refuses_fuel_stipend(op):
     card = new_card(op, mode="cyclist")
     r = add(op, card, kind="fuel_stipend", amount="150", per="cycle")

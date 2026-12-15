@@ -206,6 +206,7 @@ def seed_command(reset: bool) -> None:
                     if mode == "biker" and client is clients[0] and not weekly:  # one card shows the stipend and the per-km rule
                         rules.append(rule("fuel_stipend", "Fuel stipend (fake)", len(rules), amount="5.00", per="day"))
                         rules.append(rule("per_km", "Distance (fake)", len(rules), rate="0.10", after="50"))
+                        rules.append(rule("formula", "Hours bonus (fake)", len(rules), formula="hours * 0.5"))
                     if not weekly:
                         rules.append(rule("incentive", "Full attendance (fake)", len(rules), amount="150.00", min_days="26"))
                     db.session.add(RateCard(

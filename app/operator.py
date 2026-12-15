@@ -650,9 +650,11 @@ def day_orders(period_id: uuid.UUID):
         if row is None:
             row = DailyOrders(rider_id=uuid.UUID(form.rider.data), client_id=uuid.UUID(form.client.data), order_date=form.date.data)
             db.session.add(row)
-        row.orders, row.hours, row.figures = form.orders.data, hours, figures or None
+        # blank hours keep the stored hours; typed figures overwrite by name, the others stay
+        row.orders, row.hours = form.orders.data, hours if hours is not None else row.hours
+        row.figures = {**(row.figures or {}), **figures} or None
     db.session.commit()
-    audit("day_orders_saved", g.user.id, f"period={period.id} rider={form.rider.data}")
+    audit("day_orders_saved", g.user.id, f"period={period.id} rider={form.rider.data} client={form.client.data} date={form.date.data.isoformat()}")
     flash("Saved. Recalculate to update pay.")
     return redirect(url_for("operator.period", period_id=period.id))
 
@@ -660,8 +662,10 @@ def day_orders(period_id: uuid.UUID):
 @bp.post("/pay/<uuid:period_id>/recalculate")
 def recalculate(period_id: uuid.UUID):
     period = _period_or_404(period_id)
-    flash(payouts.calculate(period) or "Recalculated from the imported orders and the rate cards in force.")
-    audit("payouts_recalculated", g.user.id, f"period={period.id}")
+    note = payouts.calculate(period)
+    flash(note or "Recalculated from the imported orders and the rate cards in force.")
+    if note is None:  # a note means nothing was written
+        audit("payouts_recalculated", g.user.id, f"period={period.id}")
     return redirect(url_for("operator.period", period_id=period.id))
 
 
