@@ -4,7 +4,7 @@ from datetime import date
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
 from wtforms import (BooleanField, DateField, DateTimeLocalField, DecimalField, EmailField, FieldList, Form, FormField, IntegerField, PasswordField,
-                     SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField)
+                     RadioField, SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField)
 from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
@@ -192,95 +192,59 @@ class ClientForm(FlaskForm):
                                 render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0, max=10_000)])
 
 
-SLAB_ROWS = 6
 MONEY = {"places": 2, "render_kw": {"inputmode": "decimal"}}
 
 
-class SlabForm(Form):
-    up_to = IntegerField("Up to (orders)", render_kw={"inputmode": "numeric"},
-                         validators=[Optional(), NumberRange(min=0, max=100_000, message="Use 0 to 100,000.")])
-    rate = DecimalField("Rate per order", validators=[Optional(), NumberRange(min=0, max=10_000, message="Use 0 to 10,000.")], **MONEY)
-
-
-INCENTIVE_ROWS = 3
-
-
-class IncentiveForm(Form):
-    name = StringField("Incentive", filters=[strip], validators=[Optional(), Length(max=80)])
-    min_orders = IntegerField("If orders reach", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=100_000)])
-    min_days = IntegerField("…and days reach", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=31)])
-    amount = DecimalField("Pay", places=2, render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0.01, max=100_000)])
-
-    def validate(self, extra_validators=None):
-        if not super().validate(extra_validators):
-            return False
-        if bool(self.name.data) != (self.amount.data is not None):
-            (self.amount if self.name.data else self.name).errors.append("Give the incentive a name and an amount, or leave both empty.")
-            return False
-        return True
-
-
-class RateCardForm(FlaskForm):
-    client = SelectField("Client")  # choices: clients of the operator's markets; the card takes the client's market
-    mode = SelectField("Mode", choices=[SelectChoice(k, v) for k, v in MODES.items()])
-    store = StringField("Store or hub (optional: empty means every store)", filters=[strip], validators=[Optional(), Length(max=80)])
-    fixed_salary = DecimalField("Fixed salary a cycle (0 for none)", default=0,
-                                validators=[Optional(), NumberRange(min=0, max=1_000_000)], **{"places": 2})
-    incentives = FieldList(FormField(IncentiveForm), min_entries=INCENTIVE_ROWS, max_entries=INCENTIVE_ROWS)
-    effective_from = DateField("In force from", validators=[DataRequired(message="Enter the date the card starts.")])
-    minimum_guarantee = DecimalField("Minimum guarantee a month (0 for none)", default=0,
+class MgForm(FlaskForm):
+    minimum_guarantee = DecimalField("Minimum guarantee a cycle (0 for none)", default=0,
                                      validators=[InputRequired(message="Enter the MG, or 0."), NumberRange(min=0, max=1_000_000)], **MONEY)
     mg_min_days = IntegerField("Days present to qualify for the MG", render_kw={"inputmode": "numeric"},
                                validators=[DataRequired(message="Enter the days."), NumberRange(min=1, max=31, message="Use 1 to 31.")])
     mg_min_orders = IntegerField("Orders to qualify for the MG (optional)", render_kw={"inputmode": "numeric"},
                                  validators=[Optional(), NumberRange(min=0, max=100_000)])
-    slabs = FieldList(FormField(SlabForm), min_entries=SLAB_ROWS, max_entries=SLAB_ROWS)
-    fuel_type = SelectField("Fuel surcharge (motorcyclists only)", default="",
-                            choices=[SelectChoice("", "None"), SelectChoice("flat", "Flat amount per order"),
-                                     SelectChoice("percent", "Percentage of the per-order rate")])
-    fuel_value = DecimalField("Fuel amount or percentage", validators=[Optional(), NumberRange(min=0, max=1_000)], **MONEY)
-    fuel_review_floor = DecimalField("Review if the fuel price falls below", validators=[Optional(), NumberRange(min=0, max=1_000)], **MONEY)
-    fuel_review_ceiling = DecimalField("…or rises above", validators=[Optional(), NumberRange(min=0, max=1_000)], **MONEY)
 
-    def bands(self) -> list[tuple[int, int | None, object]]:
-        """The filled slab rows as (min, max, rate): each band starts one past the last; an empty "up to" means "and above"."""
-        out, low = [], 0
-        for row in self.slabs:
-            if row.rate.data is None:
-                continue
-            out.append((low, row.up_to.data, row.rate.data))
-            low = (row.up_to.data or 0) + 1
-        return out
 
-    def validate(self, extra_validators=None):
-        ok = super().validate(extra_validators)
-        filled = [row for row in self.slabs if row.rate.data is not None]
-        for i, row in enumerate(filled):
-            last = i == len(filled) - 1
-            if last and row.up_to.data is not None:
-                row.up_to.errors.append("Leave this empty on the last band: it covers everything above.")
-                ok = False
-            elif not last and row.up_to.data is None:
-                row.up_to.errors.append("Only the last band can be open-ended.")
-                ok = False
-            elif i and not last and filled[i - 1].up_to.data is not None and row.up_to.data <= filled[i - 1].up_to.data:
-                row.up_to.errors.append("Each band must end above the one before.")
-                ok = False
-        for row in self.slabs:
-            if row.up_to.data is not None and row.rate.data is None:
-                row.rate.errors.append("Enter the rate for this band.")
-                ok = False
-        if self.fuel_type.data:
-            if self.mode.data != "biker":
-                self.fuel_type.errors.append("Only motorcyclists get a fuel surcharge.")
-                ok = False
-            if self.fuel_value.data is None:
-                self.fuel_value.errors.append("Enter the amount or percentage.")
-                ok = False
-        if self.fuel_review_floor.data and self.fuel_review_ceiling.data and self.fuel_review_floor.data >= self.fuel_review_ceiling.data:
-            self.fuel_review_ceiling.errors.append("The ceiling must be above the floor.")
-            ok = False
-        return ok
+class RateCardForm(MgForm):
+    client = SelectField("Client")  # choices: clients of the operator's markets; the card takes the client's market
+    mode = SelectField("Mode", choices=[SelectChoice(k, v) for k, v in MODES.items()])
+    store = StringField("Store or hub (optional: empty means every store)", filters=[strip], validators=[Optional(), Length(max=80)])
+    effective_from = DateField("In force from", validators=[DataRequired(message="Enter the date the card starts.")])
+
+
+RULE_KINDS = {"per_order": "Per order", "tiers": "Bands", "per_km": "Per km", "fixed": "Fixed amount a cycle",
+              "fuel_per_order": "Fuel per order", "fuel_stipend": "Fuel stipend (motorcyclists only)",
+              "incentive": "Incentive on top of the guarantee", "formula": "Your own formula"}
+# Which of the form's fields each kind reads (the params ratecards.build gets)
+RULE_PARAMS = {"per_order": ("rate",), "tiers": ("figure", "tiers", "mode"), "per_km": ("rate", "after"), "fixed": ("amount",),
+               "fuel_per_order": ("amount",), "fuel_stipend": ("amount", "per"), "incentive": ("amount", "min_orders", "min_days"),
+               "formula": ("formula", "after_mg")}
+
+
+class RuleForm(FlaskForm):
+    kind = RadioField("Kind of rule", choices=[SelectChoice(k, v) for k, v in RULE_KINDS.items()], validators=[InputRequired(message="Choose the kind of rule.")])
+    label = StringField("Name on the payslip (optional: empty uses the description)", filters=[strip], validators=[Optional(), Length(max=80)])
+    rate = StringField("Rate", filters=[strip], render_kw={"inputmode": "decimal"})
+    after = StringField("Per km only: paid after this many km (optional)", filters=[strip], render_kw={"inputmode": "decimal"})
+    figure = StringField("Figure the bands count", default="orders", filters=[strip])
+    tiers = TextAreaField("Bands: one 'UP_TO RATE' per line, like '300 5', then a last line with just the rate", filters=[strip])
+    mode = RadioField("How the bands pay", validate_choice=False, default="slab",
+                      choices=[SelectChoice("slab", "Each band at its own rate"), SelectChoice("whole", "The band reached sets the rate for every one")])
+    amount = StringField("Amount", filters=[strip], render_kw={"inputmode": "decimal"})
+    per = RadioField("Fuel stipend paid", validate_choice=False, default="cycle",
+                     choices=[SelectChoice("cycle", "A cycle, less unpaid leave"), SelectChoice("day", "A day worked")])
+    min_orders = StringField("Incentive only: if orders reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
+    min_days = StringField("Incentive only: and days reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
+    formula = TextAreaField("Formula", filters=[strip], validators=[Length(max=500)])
+    after_mg = BooleanField("Pay it on top of the guarantee")
+
+    def params(self) -> dict[str, str]:
+        return {name: ("y" if self[name].data else "") if name == "after_mg" else (self[name].data or "")
+                for name in RULE_PARAMS.get(self.kind.data, ())}
+
+
+class TryForm(FlaskForm):
+    figures = StringField("Figures", default="orders=400, days=26, km=900, share=1", filters=[strip],
+                          validators=[DataRequired(message="Enter some figures, like orders=400."), Length(max=500)])
 
 
 class OverrideForm(FlaskForm):

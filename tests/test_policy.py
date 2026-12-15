@@ -16,6 +16,7 @@ def routes(app, prefix=""):
         if rule.endpoint in PUBLIC_ENDPOINTS or not rule.endpoint.startswith(prefix):
             continue
         url = re.sub(r"<uuid:\w+>", str(uuid.uuid4()), rule.rule)
+        url = re.sub(r"<int:\w+>", "1", url)
         url = re.sub(r"<any\((\w+)[^>]*>", r"\1", url)  # e.g. approve/reject: the first choice
         method = "GET" if "GET" in rule.methods else "POST"
         yield rule.endpoint, method, url
