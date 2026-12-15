@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 from app import imports, ledger, payouts, settings, workflows
 from app.models import (Advance, ApiKey, Asset, Client, DailyOrders, Document, DocumentType, Grievance, Incident, Leave, LiabilityAdjustment, Loan, Payout,
-                        RateCard, RateIncentive, RateSlab, Rider, RiderDeduction, RiderLocation, Task, TrafficFine, User, VehicleAssignment, assign_vehicle,
+                        RateCard, RateIncentive, RateSlab, Rider, RiderDeduction, RiderLocation, RosterShift, Task, TrafficFine, User, VehicleAssignment, assign_vehicle,
                         db, set_clients, today, utcnow)
 
 from .conftest import login, make_rider, make_user, sample_card
@@ -292,6 +292,22 @@ def test_roster_gating_visa_licence_leave_and_service():
     rider.mode = "biker"
     db.session.execute(sa.delete(Document).where(Document.document_type_id == lic.id))
     assert "licence" in workflows.rosterable(rider, day + timedelta(days=1))
+
+
+def test_a_shift_is_a_start_time_and_lasts_ten_hours(client):
+    rider = active(Client(market="UAE", name="A"))
+    rider.mode = "cyclist"  # no licence needed to be rostered
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    day = today()
+    client.post(f"/operator/roster?date={day}", data={f"start-{rider.id}": "16:30"})
+    shift = db.session.scalar(sa.select(RosterShift))
+    assert (shift.start_time, shift.end_time) == (time(16, 30), time(2, 30))  # past midnight wraps
+    old_format = f"rider,date,start,end,break_minutes\n{rider.staff_id},{day + timedelta(days=1)},08:00,17:00,60\n".encode()
+    assert imports.run("roster", old_format, ["UAE"], None) == (1, [])  # end and break are ignored
+    assert db.session.scalar(sa.select(RosterShift).where(RosterShift.shift_date > day)).end_time == time(18)
+    client.post(f"/operator/roster?date={day}", data={f"start-{rider.id}": ""})
+    assert db.session.scalar(sa.select(RosterShift).where(RosterShift.shift_date == day)) is None  # empty = day off
 
 
 def test_renewal_tasks_open_at_t_minus_60_and_close_on_renewal(client):

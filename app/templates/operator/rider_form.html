@@ -2,7 +2,7 @@
 {% from "_macros.html" import field %}
 {% block title %}{{ 'Edit ' ~ rider.full_name if rider else 'Add rider' }}{% endblock %}
 {% block content %}
-<div class="narrow panel">
+<div class="narrow wide panel">
   <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span></div>
   <div class="panel-body">
     <h1 dir="auto">{{ rider.full_name if rider else 'New rider' }}</h1>
@@ -20,20 +20,20 @@
       {{ field(form.status) }}
       {{ field(form.manpower_partner, 'off') }}
       {{ field(form.mode) }}
-      <fieldset class="checks">
+      <fieldset class="checks group">
         <legend>Clients</legend>
         {% if form.clients.choices %}{{ form.clients() }}{% else %}<p class="muted">No clients yet: <a href="{{ url_for('operator.clients') }}">add one</a>.</p>{% endif %}
         {% for e in form.clients.errors %}<p class="error">{{ e }}</p>{% endfor %}
         {{ field(form.store, 'off') }}
       </fieldset>
-      <fieldset class="checks">
+      <fieldset class="checks group">
         <legend>UAE profile</legend>
         {{ field(form.accommodation, 'off') }}
         {{ field(form.visa_sponsor, 'off') }}
         <div class="pair">{{ field(form.emergency_contact_name, 'off') }}{{ field(form.emergency_contact_phone, 'off') }}</div>
         <div class="pair">{{ field(form.bank_name, 'off') }}{{ field(form.iban, 'off') }}</div>
       </fieldset>
-      <fieldset class="checks">
+      <fieldset class="checks group">
         <legend>Recurring deductions each pay cycle (optional)</legend>
         <p class="muted">E.g. accommodation or a SIM. Each goes under a <a href="{{ url_for('operator.deduction_heads') }}">deduction head</a>, which sets its priority and cap. Leave rows empty if there are none.</p>
         {% for row in form.deductions %}

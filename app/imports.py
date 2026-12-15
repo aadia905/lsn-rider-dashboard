@@ -52,8 +52,9 @@ KINDS = {
     "fines": ("Traffic fines", ["fine_number", "plate", "offence_at", "amount"], ["description"],
               {"fine_number": "TEST-F-0001", "plate": "B12345", "offence_at": "2026-12-01 14:20", "amount": "300",
                "description": "Speeding (fake)"}),
-    "roster": ("Roster shifts", ["rider", "date", "start", "end"], ["break_minutes"],
-               {"rider": "UAE-00001", "date": "2026-12-02", "start": "08:00", "end": "17:00", "break_minutes": "60"}),
+    # end and break_minutes are still accepted, and ignored, so older files and client pushes keep working
+    "roster": ("Roster shifts", ["rider", "date", "start"], ["end", "break_minutes"],
+               {"rider": "UAE-00001", "date": "2026-12-02", "start": "08:00"}),
     "locations": ("Rider locations (from the riders' app)", ["rider", "at", "latitude", "longitude"], ["accuracy_m"],
                   {"rider": "UAE-00001", "at": "2026-12-01T14:20:05+04:00", "latitude": "25.204800", "longitude": "55.270800",
                    "accuracy_m": "12"}),
@@ -358,15 +359,14 @@ def _roster(row: dict, ctx: Context) -> None:
     from .workflows import rosterable
     rider = ctx.rider(row["rider"])
     day = _date(row["date"], "date")
-    start, end = _time(row["start"], "start"), _time(row["end"], "end")
-    breaks = _int(row["break_minutes"], "break_minutes", 0, 240) if row.get("break_minutes") else 0
+    start = _time(row["start"], "start")
     if reason := rosterable(rider, day):
         raise RowError(f"{rider.staff_id} can't be rostered on {day}: {reason}.")
     shift = db.session.scalar(sa.select(RosterShift).where(RosterShift.rider_id == rider.id, RosterShift.shift_date == day))
     if shift is None:
         shift = RosterShift(rider_id=rider.id, shift_date=day)
         db.session.add(shift)
-    shift.start_time, shift.end_time, shift.break_minutes = start, end, breaks
+    shift.start_time = start
 
 
 def _coordinate(value: str, label: str, limit: int) -> Decimal:
