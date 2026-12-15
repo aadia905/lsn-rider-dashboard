@@ -10,6 +10,7 @@
 </div>
 <h2>Flagged in the last 30 days</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Flagged in the last 30 days</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
   {% for r, reasons in flagged %}
@@ -23,6 +24,7 @@
 </table></div>
 <h2>Blocked</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Blocked</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Since</th><th scope="col">Reason</th><th scope="col"><span class="visually-hidden">Unblock</span></th></tr></thead>
   <tbody>
   {% for r in blocked %}
@@ -37,6 +39,7 @@
 </table></div>
 <h2>Recent conversations</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Recent conversations</caption>
   <thead><tr><th scope="col">Date</th><th scope="col">Rider</th><th scope="col">Flag</th><th scope="col">Action plan</th><th scope="col">Follow up</th></tr></thead>
   <tbody>
   {% for i in recent %}

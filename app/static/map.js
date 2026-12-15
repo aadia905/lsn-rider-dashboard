@@ -136,6 +136,17 @@
   });
   el.querySelectorAll("[data-zoom]").forEach((b) =>
     b.addEventListener("click", () => zoomAt(el.clientWidth / 2, el.clientHeight / 2, Number(b.dataset.zoom))));
+  // On a touch screen the map would swallow every swipe and trap the page: it pans only after "Move the map" is switched on.
+  if (matchMedia("(pointer: coarse)").matches) {
+    const p = document.createElement("p"), b = document.createElement("button");
+    p.className = "map-touch";
+    b.type = "button"; b.className = "btn secondary small"; b.setAttribute("aria-pressed", "false");
+    const label = () => { b.textContent = el.classList.contains("is-active") ? "Done moving the map" : "Move the map"; };
+    b.addEventListener("click", () => { b.setAttribute("aria-pressed", String(el.classList.toggle("is-active"))); label(); });
+    label();
+    p.appendChild(b);
+    el.after(p);
+  }
   window.addEventListener("resize", draw);
   document.addEventListener("visibilitychange", refresh);
 

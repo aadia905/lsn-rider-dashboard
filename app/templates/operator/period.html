@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import field %}
+{% from "_macros.html" import field, error_summary %}
 {% block title %}Pay · {{ period.label }}{% endblock %}
 {% block content %}
 {% set m = period.market %}
@@ -20,16 +20,13 @@
     <a class="btn small secondary" href="{{ url_for('operator.bank', period_id=period.id) }}">Bank file</a>
   </div>
 </div>
-<dl class="facts rules">
-  <div><dt class="label">Per client</dt><dd>Each rule on the card, worked out on the cycle's figures and listed on the line</dd></div>
-  <div><dt class="label">MG</dt><dd>If the rider met the card's days present and earned less, they get the MG instead; incentives and other after-MG rules still go on top</dd></div>
-  <div><dt class="label">Deductions</dt><dd>By priority, each head up to its cap, never below the net-pay floor; the rest carries forward</dd></div>
-</dl>
+<details class="about"><summary>How this works</summary><p>Each client's rate card rules are worked out on the cycle's figures and listed on the line. If a rider was present enough days and earned less than the card's minimum guarantee, they get the guarantee instead; incentives and other on-top rules are added after. Deductions are taken in priority order, each up to its cap, and never below the minimum take-home pay; what is left over is taken from the next cycle.</p></details>
 {% if not period.closed_at %}
-<details class="panel"{% if day_form.errors %} open{% endif %}>
+<details class="panel" id="add-day"{% if day_form.errors %} open{% endif %}>
   <summary>Add or fix a day</summary>
-  <form class="panel-body" method="post" action="{{ url_for('operator.day_orders', period_id=period.id) }}" novalidate>
+  <form class="panel-body" method="post" action="{{ url_for('operator.day_orders', period_id=period.id) }}#add-day" novalidate>
     {{ day_form.hidden_tag() }}
+    {{ error_summary(day_form) }}
     <div class="pair">{{ field(day_form.rider, 'off') }}{{ field(day_form.client, 'off') }}</div>
     <div class="pair">{{ field(day_form.date, 'off') }}{{ field(day_form.orders, 'off') }}</div>
     <div class="pair">{{ field(day_form.hours, 'off') }}{{ field(day_form.figures, 'off') }}</div>
@@ -39,6 +36,7 @@
 {% endif %}
 <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Pay for each rider this cycle</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">By client</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
   <tbody>
   {% for p in rows %}
@@ -48,7 +46,7 @@
       <td class="num">
         {{ p.gross | money(m) }}
         {% if p.override_reason %}<br><span class="label">By hand</span> <span class="muted">calculated {{ p.calculated | money(m) if p.calculated is not none else '—' }}: {{ p.override_reason }}</span>{% endif %}
-        {% if not p.fixed %}<br><a href="{{ url_for('operator.override', payout_id=p.id) }}">{{ 'Change' if p.override_reason else 'Set by hand' }}</a>{% endif %}
+        {% if not p.fixed %}<br><a href="{{ url_for('operator.override', payout_id=p.id) }}">{{ 'Change' if p.override_reason else 'Set the amount by hand' }}</a>{% endif %}
       </td>
       <td>{% for d in p.deductions %}{{ d.name }}: {{ d.amount | money(m) }}{% if d.owed is not none and d.owed > d.amount %} <span class="muted">of {{ d.owed | money(m) }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">None</span>{% endfor %}</td>
       <td class="num">{{ p.net | money(m) }}</td>

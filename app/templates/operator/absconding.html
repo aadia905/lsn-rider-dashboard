@@ -10,6 +10,7 @@
 </div>
 <h2>No login, no contact</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">No login, no contact</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Last seen</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
   {% for r, last in suspects %}
@@ -26,6 +27,7 @@
 </table></div>
 <h2>Absconded</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Absconded</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Since</th><th scope="col" class="num">Still owed</th><th scope="col"><span class="visually-hidden">Recovery</span></th></tr></thead>
   <tbody>
   {% for r, owed in gone %}

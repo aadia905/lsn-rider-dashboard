@@ -24,10 +24,18 @@
       <div><dt class="label">Minimum guarantee</dt><dd>{{ card.minimum_guarantee | money(card.market) }} a cycle, if present {{ card.mg_min_days }} days{% if card.mg_min_orders is not none %} and at least {{ card.mg_min_orders }} orders{% endif %}</dd></div>
       <div><dt class="label">Rules</dt><dd><a href="{{ url_for('operator.rate_card', card_id=card.id) }}">{{ card.rules | length }} rule{{ '' if card.rules | length == 1 else 's' }}</a></dd></div>
     </dl>
-    <form method="post" action="{{ url_for('operator.delete_rate_card', card_id=card.id) }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <div class="actions"><button type="submit" class="btn quiet small">Delete (only if no closed cycle used it)</button></div>
-    </form>
+    {% if card.id in locked %}
+    <p class="muted small-print">A closed cycle was paid with this card, so it stays.</p>
+    {% else %}
+    <details class="confirm">
+      <summary class="btn quiet small" aria-label="Delete the rate card: {{ card.client.name }}{% if card.store %} {{ card.store }}{% endif %} {{ modes[card.mode] }} from {{ card.effective_from.strftime('%d %b %Y') }}">Delete this card</summary>
+      <form method="post" action="{{ url_for('operator.delete_rate_card', card_id=card.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>Delete this card? Use this only for a mistake. The card before it comes back into force, and you should recalculate any open cycle it covered.</p>
+        <button type="submit" class="btn small">Yes, delete this card</button>
+      </form>
+    </details>
+    {% endif %}
   </div>
 </section>
 {% else %}

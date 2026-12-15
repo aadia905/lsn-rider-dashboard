@@ -464,10 +464,10 @@ def test_rider_advance_leave_help_and_fine_dispute(client):
     login(client, "rider@example.com")
     home = client.get("/me/").get_data(as_text=True)
     assert "AED 500.00" in home and "Not me" in home  # 50% of 1,000 by default
-    assert "up to 500.00" in client.post("/me/advance", data={"amount": "600"}).get_data(as_text=True)
+    assert "up to AED 500.00" in client.post("/me/advance", data={"amount": "600"}).get_data(as_text=True)
     client.post("/me/advance", data={"amount": "300"})
     assert db.session.scalar(sa.select(Advance.amount)) == Decimal("300")
-    assert "up to 200.00" in client.post("/me/advance", data={"amount": "250"}).get_data(as_text=True)  # less what's taken
+    assert "up to AED 200.00" in client.post("/me/advance", data={"amount": "250"}).get_data(as_text=True)  # less what's taken
     client.post("/me/leave", data={"start_date": (today() + timedelta(days=3)).isoformat(), "end_date": (today() + timedelta(days=4)).isoformat()})
     assert db.session.scalar(sa.select(Leave.status)) == "requested"
     client.post("/me/help", data={"category": "pay", "subject": "Missing day", "body": "One day is missing."})

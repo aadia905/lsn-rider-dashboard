@@ -51,6 +51,7 @@
 <h2>History</h2>
 <div class="scroll" role="region" aria-label="Maintenance history" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">History</caption>
   <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
   <tbody>
   {% for e in events %}
@@ -63,6 +64,7 @@
 </div>
 <h2>Who had it</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Who had it</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">From</th><th scope="col">To</th></tr></thead>
   <tbody>
   {% for h in history %}<tr><td><a href="{{ url_for('operator.rider', rider_id=h.rider_id) }}">{{ h.rider.full_name }}</a></td><td>{{ h.start_at.strftime('%d %b %Y %H:%M') }}</td><td>{{ h.end_at.strftime('%d %b %Y %H:%M') if h.end_at else 'Now' }}</td></tr>

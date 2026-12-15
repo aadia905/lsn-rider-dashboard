@@ -34,6 +34,7 @@
     <div class="panel-head"><span>Templates</span></div>
     <div class="panel-body">
       <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Imports</caption>
         <thead><tr><th scope="col">File</th><th scope="col">Required columns</th></tr></thead>
         <tbody>{% for k, (label, required, optional, example) in kinds.items() %}<tr><td><a href="{{ url_for('operator.import_template', kind=k) }}">{{ label }}</a></td><td>{{ required | join(', ') }}</td></tr>{% endfor %}</tbody>
       </table></div>

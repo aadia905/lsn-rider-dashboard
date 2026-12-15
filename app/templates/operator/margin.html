@@ -15,6 +15,7 @@
 </form>
 {% set m = picked.market %}
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Client cost and margin</caption>
   <thead><tr><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Billed</th><th scope="col" class="num">Rider cost</th><th scope="col" class="num">Margin</th></tr></thead>
   <tbody>
   {% for name, (orders, billed, cost, has_rate) in by_client.items() %}
@@ -24,6 +25,7 @@
 </table></div>
 <h2>By rider</h2>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">By rider</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Billed</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Margin</th></tr></thead>
   <tbody>
   {% for rid, name, client, orders, billed, cost in by_rider %}

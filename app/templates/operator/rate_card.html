@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import field %}
+{% from "_macros.html" import field, error_summary %}
 {% macro radios(f) %}
 <fieldset class="checks">
   <legend>{{ f.label.text }}</legend>
-  {{ f() }}
-  {% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}
+  {% set kw = {'aria_describedby': f.id ~ '-error'} if f.errors else {} %}{{ f(**kw) }}
+  {% if f.errors %}<div id="{{ f.id }}-error">{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}
 </fieldset>
 {% endmacro %}
 {% block title %}Rate card · {{ card.client.name }}{% endblock %}
@@ -41,13 +41,17 @@
         {% for direction, word in (('up', 'Move up'), ('down', 'Move down')) if not (direction == 'up' and first or direction == 'down' and last) %}
         <form method="post" action="{{ url_for('operator.move_rule', card_id=card.id, rule_id=r.id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="{{ direction }}">
-          <button type="submit" class="btn quiet small">{{ word }}</button>
+          <button type="submit" class="btn quiet small" aria-label="{{ word }}: {{ r.label }}">{{ word }}</button>
         </form>
         {% endfor %}
-        <form method="post" action="{{ url_for('operator.delete_rule', card_id=card.id, rule_id=r.id) }}">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn quiet small">Delete</button>
-        </form>
+        <details class="confirm">
+          <summary class="btn quiet small" aria-label="Delete {{ r.label }}">Delete</summary>
+          <form method="post" action="{{ url_for('operator.delete_rule', card_id=card.id, rule_id=r.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <p>Delete "{{ r.label }}"? Open cycles use the change when recalculated.</p>
+            <button type="submit" class="btn small">Yes, delete this rule</button>
+          </form>
+        </details>
       </div>
       {% endif %}
     </div>
@@ -57,63 +61,18 @@
   </div>
 </section>
 
-{% if not locked %}
-<div class="two-col">
-  <section class="panel">
-    <div class="panel-head"><h2>Add a rule</h2></div>
-    <form class="panel-body" method="post" action="{{ url_for('operator.add_rule', card_id=card.id) }}" novalidate>
-      {{ rule_form.hidden_tag() }}
-      {{ radios(rule_form.kind) }}
-      {{ field(rule_form.label, 'off') }}
-      <fieldset class="checks group">
-        <legend>Per order, per km</legend>
-        <div class="pair">{{ field(rule_form.rate, 'off') }}{{ field(rule_form.after, 'off') }}</div>
-      </fieldset>
-      <fieldset class="checks group">
-        <legend>Bands</legend>
-        {{ field(rule_form.figure, 'off') }}
-        {{ field(rule_form.tiers) }}
-        {{ radios(rule_form.mode) }}
-      </fieldset>
-      <fieldset class="checks group">
-        <legend>Fixed amount, fuel, fuel stipend, incentive</legend>
-        {{ field(rule_form.amount, 'off') }}
-        {{ radios(rule_form.per) }}
-        <div class="pair">{{ field(rule_form.min_orders, 'off') }}{{ field(rule_form.min_days, 'off') }}</div>
-      </fieldset>
-      <fieldset class="checks group">
-        <legend>Your own formula</legend>
-        <p class="muted">Numbers, figures (orders, days, hours, share, km and any imported column), + − * /, brackets, &lt; &lt;= &gt; &gt;= == !=, and, or, not, min, max, round(x, n), floor, ceil, if(condition, then, else). At most 500 characters.</p>
-        {{ field(rule_form.formula) }}
-        <label>{{ rule_form.after_mg() }} {{ rule_form.after_mg.label.text }}</label>
-      </fieldset>
-      <div class="actions"><button type="submit" class="btn">Add the rule</button></div>
-    </form>
-  </section>
-  <section class="panel">
-    <div class="panel-head"><h2>Minimum guarantee</h2></div>
-    <form class="panel-body" method="post" action="{{ url_for('operator.card_mg', card_id=card.id) }}" novalidate>
-      {{ mg_form.hidden_tag() }}
-      {{ field(mg_form.minimum_guarantee, 'off') }}
-      <div class="pair">{{ field(mg_form.mg_min_days, 'off') }}{{ field(mg_form.mg_min_orders, 'off') }}</div>
-      <div class="actions"><button type="submit" class="btn secondary">Save the MG</button></div>
-    </form>
-  </section>
-</div>
-{% endif %}
-
-<section class="panel">
+<section class="panel" id="try">
   <div class="panel-head"><h2>Try it</h2></div>
   <div class="panel-body">
-    <form class="inline-form" method="post" action="{{ url_for('operator.try_card', card_id=card.id) }}" novalidate>
+    <form class="inline-form" method="post" action="{{ url_for('operator.try_card', card_id=card.id) }}#try" novalidate>
       {{ try_form.hidden_tag() }}
-      {{ field(try_form.figures, 'off') }}
+      {{ error_summary(try_form) }}
+      {{ field(try_form.figures, 'off', hint='Figures as name=value, separated by commas. share is how much of the cycle fixed amounts are paid for: 1 is all of it, 0.5 is half. Nothing is saved.') }}
       <button type="submit" class="btn secondary">Work it out</button>
     </form>
-    <p class="muted">Figures as name=value, separated by commas. Nothing is saved.</p>
-    {% if try_error %}<p class="error">{{ try_error }}</p>{% endif %}
     {% if tried %}
-    <div class="table-scroll"><table class="board list compact">
+    <div class="table-scroll" id="try-result" tabindex="-1"><table class="board list compact">
+      <caption class="visually-hidden">Pay worked out on these figures</caption>
       <thead><tr><th scope="col">Part</th><th scope="col" class="num">Amount</th></tr></thead>
       <tbody>
         {% for label, amount in tried.parts %}<tr><td>{{ label }}</td><td class="num">{{ amount | money(m) }}</td></tr>{% endfor %}
@@ -125,4 +84,49 @@
     {% endif %}
   </div>
 </section>
+
+{% if not locked %}
+<div class="two-col">
+  <section class="panel" id="add-rule">
+    <div class="panel-head"><h2>Add a rule</h2></div>
+    <form class="panel-body" method="post" action="{{ url_for('operator.add_rule', card_id=card.id) }}#add-rule" novalidate data-kind-form>
+      {{ rule_form.hidden_tag() }}
+      {{ error_summary(rule_form) }}
+      {{ radios(rule_form.kind) }}
+      <p class="muted" data-pick-kind hidden>Choose a kind of rule to see its fields.</p>
+      {{ field(rule_form.label, 'off') }}
+      <div data-kinds="per_order per_km">
+        {{ field(rule_form.rate, 'off', hint=card.currency ~ ' for each order, or for each km on a per km rule.') }}
+      </div>
+      <div data-kinds="per_km">{{ field(rule_form.after, 'off', hint='Example: 100 pays only for km after the first 100.') }}</div>
+      <div data-kinds="tiers">
+        {{ field(rule_form.figure, 'off', hint='Usually orders. Other figures you imported work too.') }}
+        {{ field(rule_form.tiers, hint='Write the limit, then the rate, on each line. End with a line that has only the rate. Example: 300 5 on one line and 6 on the next: up to 300 orders pay 5 each, the rest pay 6.') }}
+        {{ radios(rule_form.mode) }}
+      </div>
+      <div data-kinds="fixed fuel_per_order fuel_stipend incentive">
+        {{ field(rule_form.amount, 'off', hint=card.currency ~ '. Fixed amount: paid once a cycle (less for part of a cycle). Fuel per order: for each order. Fuel stipend and incentive: the amount paid.') }}
+      </div>
+      <div data-kinds="fuel_stipend">{{ radios(rule_form.per) }}</div>
+      <div data-kinds="incentive" class="pair">{{ field(rule_form.min_orders, 'off') }}{{ field(rule_form.min_days, 'off') }}</div>
+      <div data-kinds="formula">
+        {{ field(rule_form.formula, hint='Type the sum using the cycle\'s figures, like: orders * 2 + days * 5.') }}
+        <details class="about"><summary>What you can use</summary><p>Numbers, figures (orders, days, hours, share, km and any imported column), + − * /, brackets, &lt; &lt;= &gt; &gt;= == !=, and, or, not, min, max, round(x, n), floor, ceil, if(condition, then, else). At most 500 characters.</p></details>
+        <label class="check">{{ rule_form.after_mg() }} {{ rule_form.after_mg.label.text }}</label>
+      </div>
+      <div class="actions"><button type="submit" class="btn">Add the rule</button></div>
+    </form>
+  </section>
+  <section class="panel" id="mg">
+    <div class="panel-head"><h2>Minimum guarantee</h2></div>
+    <form class="panel-body" method="post" action="{{ url_for('operator.card_mg', card_id=card.id) }}#mg" novalidate>
+      {{ mg_form.hidden_tag() }}
+      {{ error_summary(mg_form) }}
+      {{ field(mg_form.minimum_guarantee, 'off') }}
+      <div class="pair">{{ field(mg_form.mg_min_days, 'off') }}{{ field(mg_form.mg_min_orders, 'off') }}</div>
+      <div class="actions"><button type="submit" class="btn secondary">Save the MG</button></div>
+    </form>
+  </section>
+</div>
+{% endif %}
 {% endblock %}

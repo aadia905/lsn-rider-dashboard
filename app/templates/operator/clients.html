@@ -10,6 +10,7 @@
   </div>
 </div>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Clients</caption>
   <thead><tr><th scope="col">Client</th><th scope="col">Market</th><th scope="col">Paid</th><th scope="col" class="num">Billing rate</th><th scope="col">Orders template</th></tr></thead>
   <tbody>
   {% for c in clients %}<tr><td>{{ c.name }}</td><td>{{ c.market }}</td><td>{{ c.frequency | capitalize }}</td><td class="num">{{ c.billing_rate | money(c.market) if c.billing_rate is not none else '—' }}</td><td><a href="{{ url_for('operator.client_template', client_id=c.id) }}">CSV</a></td></tr>

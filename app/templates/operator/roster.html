@@ -18,6 +18,7 @@
   {{ form.hidden_tag() }}
   <div class="scroll" role="region" aria-label="Shifts" tabindex="0">
   <table class="board list compact">
+  <caption class="visually-hidden">Roster for the day</caption>
     <thead><tr><th scope="col">Rider</th><th scope="col">Start</th><th scope="col">Ends</th><th scope="col">Note</th></tr></thead>
     <tbody>
     {% for r in riders %}{% set s = shifts.get(r.id) %}{% set why = reasons[r.id] %}
