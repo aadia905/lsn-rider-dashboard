@@ -125,14 +125,15 @@ def _board_query():
         .subquery()
     )
     return (query.outerjoin(soonest, soonest.c.rider_id == Rider.id)
-            .order_by(soonest.c.soonest.is_(None), soonest.c.soonest, Rider.full_name))
+            .order_by(soonest.c.soonest.is_(None), soonest.c.soonest, Rider.full_name).options(sa.orm.selectinload(Rider.user)))
 
 
 def _board_rows(riders):
     """Each rider's soonest-expiring current document and the document types they have none of."""
     ids = [rider.id for rider in riders]
     next_doc, have = {}, set()
-    for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)):
+    for doc in db.session.scalars(_current_documents().where(Document.rider_id.in_(ids)).order_by(Document.expiry_date)
+                          .options(sa.orm.joinedload(Document.document_type))):
         next_doc.setdefault(doc.rider_id, doc)
         have.add((doc.rider_id, doc.document_type_id))
     types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market.in_(g.user.markets), DocumentType.required)
@@ -430,6 +431,7 @@ def cards():
         .join(DocumentType)
         .where(DocumentType.name == documents.EMIRATES_ID)
         .order_by(Document.card_ready_at.is_(None), Rider.full_name)
+        .options(sa.orm.contains_eager(Document.rider))
     ).all()
     return render_template("operator/cards.html", docs=docs)
 

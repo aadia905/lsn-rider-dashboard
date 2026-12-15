@@ -29,9 +29,12 @@ def heads(market: str) -> list[DeductionHead]:
     have = db.session.scalars(sa.select(DeductionHead).where(DeductionHead.market == market)).all()
     names = {h.name for h in have}
     missing = [DeductionHead(market=market, key=k, name=n, priority=p) for k, n, p in DEFAULT_HEADS if n not in names]
-    if missing:  # shortcut: two first uses at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(missing)
-        db.session.flush()
+    if missing:
+        try:
+            with db.session.begin_nested():
+                db.session.add_all(missing)
+        except sa.exc.IntegrityError:  # two first uses at the same instant: the other one won, read what it made
+            return heads(market)
         have = [*have, *missing]
     return sorted(have, key=lambda h: (h.priority, h.name))
 
@@ -57,41 +60,86 @@ def carried(rider_id) -> Decimal:
     return max(Decimal(short) - _taken(f"carry:{rider_id}", rider_id), ZERO)
 
 
-def _remaining(source: str, total: Decimal, rider_id) -> Decimal:
-    return max(Decimal(total) - _taken(source, rider_id), ZERO)
+CHUNK = 500  # riders per IN list: well inside every database's bind-parameter limit
+
+
+def balances_many(rider_ids) -> dict:
+    """balances() for many riders in a fixed number of queries: rider id -> [(head key, source, reference, remaining, row)]."""
+    ids, out = list(rider_ids), {}
+    for i in range(0, len(ids), CHUNK):
+        out.update(_balances_chunk(ids[i:i + CHUNK]))
+    return out
+
+
+def _balances_chunk(ids: list) -> dict:
+    taken = {(rid, src): Decimal(amt) for rid, src, amt in db.session.execute(
+        sa.select(Payout.rider_id, PayoutDeduction.source, sa.func.sum(PayoutDeduction.amount)).join(Payout)
+        .where(Payout.rider_id.in_(ids)).group_by(Payout.rider_id, PayoutDeduction.source))}
+    short = {rid: Decimal(amt) for rid, amt in db.session.execute(
+        sa.select(Payout.rider_id, sa.func.sum(PayoutDeduction.owed - PayoutDeduction.amount)).join(Payout)
+        .where(Payout.rider_id.in_(ids), PayoutDeduction.source.like("rd:%")).group_by(Payout.rider_id))}
+
+    def remaining(source, total, rid):
+        return max(Decimal(total) - taken.get((rid, source), ZERO), ZERO)
+
+    def rows(model, *where):
+        return db.session.scalars(sa.select(model).where(model.rider_id.in_(ids), *where))
+
+    out = {rid: [] for rid in ids}
+    for loan in rows(Loan, Loan.status != "closed"):
+        out[loan.rider_id].append(("loan", f"loan:{loan.id}", loan.name + (" (frozen)" if loan.status == "frozen" else ""),
+                                   remaining(f"loan:{loan.id}", loan.principal, loan.rider_id), loan))
+    for fine in rows(TrafficFine, TrafficFine.status == "charged"):
+        out[fine.rider_id].append(("fine", f"fine:{fine.id}", f"Fine {fine.fine_number}", remaining(f"fine:{fine.id}", fine.amount, fine.rider_id), fine))
+    for dmg in rows(DamageCharge, DamageCharge.status == "approved"):
+        out[dmg.rider_id].append(("damage", f"damage:{dmg.id}", f"Damage {dmg.event_date:%d %b %Y}",
+                                  remaining(f"damage:{dmg.id}", dmg.chargeable, dmg.rider_id), dmg))
+    for claim in rows(InsuranceClaim, InsuranceClaim.rider_recovery > 0, InsuranceClaim.status.in_(("approved", "settled"))):
+        out[claim.rider_id].append(("claim", f"claim:{claim.id}", f"Claim {claim.claim_number}",
+                                    remaining(f"claim:{claim.id}", claim.rider_recovery, claim.rider_id), claim))
+    for adv in rows(Advance):
+        out[adv.rider_id].append(("advance", f"advance:{adv.id}", f"Advance {adv.taken_on:%d %b %Y}",
+                                  remaining(f"advance:{adv.id}", adv.amount, adv.rider_id), adv))
+    for pen in rows(Penalty):
+        out[pen.rider_id].append(("penalty", f"penalty:{pen.id}", pen.reason, remaining(f"penalty:{pen.id}", pen.amount, pen.rider_id), pen))
+    for rid in ids:
+        if carry := max(short.get(rid, ZERO) - taken.get((rid, f"carry:{rid}"), ZERO), ZERO):
+            out[rid].append(("carry", f"carry:{rid}", "Unpaid deductions from earlier cycles", carry, None))
+        out[rid] = [row for row in out[rid] if row[3] > 0]
+    return out
 
 
 def balances(rider: Rider) -> list[tuple]:
     """Every open source with what it still owes: (head key, source, reference, remaining, the row or None)."""
-    rid, out = rider.id, []
-    for loan in db.session.scalars(sa.select(Loan).where(Loan.rider_id == rid, Loan.status != "closed")):
-        out.append(("loan", f"loan:{loan.id}", loan.name + (" (frozen)" if loan.status == "frozen" else ""),
-                    _remaining(f"loan:{loan.id}", loan.principal, rid), loan))
-    for fine in db.session.scalars(sa.select(TrafficFine).where(TrafficFine.rider_id == rid, TrafficFine.status == "charged")):
-        out.append(("fine", f"fine:{fine.id}", f"Fine {fine.fine_number}", _remaining(f"fine:{fine.id}", fine.amount, rid), fine))
-    for dmg in db.session.scalars(sa.select(DamageCharge).where(DamageCharge.rider_id == rid, DamageCharge.status == "approved")):
-        out.append(("damage", f"damage:{dmg.id}", f"Damage {dmg.event_date:%d %b %Y}", _remaining(f"damage:{dmg.id}", dmg.chargeable, rid), dmg))
-    for claim in db.session.scalars(sa.select(InsuranceClaim).where(InsuranceClaim.rider_id == rid, InsuranceClaim.rider_recovery > 0,
-                                                                    InsuranceClaim.status.in_(("approved", "settled")))):
-        out.append(("claim", f"claim:{claim.id}", f"Claim {claim.claim_number}", _remaining(f"claim:{claim.id}", claim.rider_recovery, rid), claim))
-    for adv in db.session.scalars(sa.select(Advance).where(Advance.rider_id == rid)):
-        out.append(("advance", f"advance:{adv.id}", f"Advance {adv.taken_on:%d %b %Y}", _remaining(f"advance:{adv.id}", adv.amount, rid), adv))
-    for pen in db.session.scalars(sa.select(Penalty).where(Penalty.rider_id == rid)):
-        out.append(("penalty", f"penalty:{pen.id}", pen.reason, _remaining(f"penalty:{pen.id}", pen.amount, rid), pen))
-    if carry := carried(rid):
-        out.append(("carry", f"carry:{rid}", "Unpaid deductions from earlier cycles", carry, None))
-    return [row for row in out if row[3] > 0]
+    return balances_many([rider.id])[rider.id]
+
+
+def adjustments_many(rider_ids) -> dict:
+    """adjustments() for many riders: rider id -> Decimal (riders with none are absent)."""
+    ids, out = list(rider_ids), {}
+    for i in range(0, len(ids), CHUNK):
+        out.update({rid: Decimal(amt) for rid, amt in db.session.execute(
+            sa.select(LiabilityAdjustment.rider_id, sa.func.sum(LiabilityAdjustment.amount))
+            .where(LiabilityAdjustment.rider_id.in_(ids[i:i + CHUNK]), LiabilityAdjustment.status == "approved")
+            .group_by(LiabilityAdjustment.rider_id))})
+    return out
 
 
 def adjustments(rider_id) -> Decimal:
     """Recovered outside payroll or written off (approved only)."""
-    return db.session.scalar(sa.select(sa.func.coalesce(sa.func.sum(LiabilityAdjustment.amount), 0))
-                             .where(LiabilityAdjustment.rider_id == rider_id, LiabilityAdjustment.status == "approved")) or ZERO
+    return adjustments_many([rider_id]).get(rider_id, ZERO)
+
+
+def outstanding_many(rider_ids) -> dict:
+    """outstanding() for many riders: rider id -> Decimal."""
+    ids = list(rider_ids)
+    owed, adjusted = balances_many(ids), adjustments_many(ids)
+    return {rid: max(sum((b[3] for b in owed[rid]), ZERO) - adjusted.get(rid, ZERO), ZERO) for rid in ids}
 
 
 def outstanding(rider: Rider) -> Decimal:
     """The rider's liability: everything still owed, less recoveries and write-offs. Never below zero."""
-    return max(sum((b[3] for b in balances(rider)), ZERO) - adjustments(rider.id), ZERO)
+    return outstanding_many([rider.id])[rider.id]
 
 
 def loan_outstanding(rider: Rider) -> Decimal:

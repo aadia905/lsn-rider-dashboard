@@ -117,7 +117,8 @@ def roster():
                                 .order_by(Rider.full_name)).all()
     shifts = {s.rider_id: s for s in db.session.scalars(sa.select(RosterShift).where(RosterShift.shift_date == day,
                                                                                      RosterShift.rider_id.in_([r.id for r in riders])))}
-    reasons = {r.id: workflows.rosterable(r, day) for r in riders}
+    pre = workflows.gate_data(riders, day)
+    reasons = {r.id: workflows.rosterable(r, day, pre=pre) for r in riders}
     back_today = set(db.session.scalars(sa.select(Leave.rider_id).where(Leave.status == "approved", Leave.end_date == day - timedelta(days=1))))
     errors = {}
     if request.method == "POST" and FlaskForm().validate_on_submit():
@@ -269,7 +270,8 @@ def unblock_rider(rider_id: uuid.UUID):
 def absconding():
     suspects = [row for m in _markets() for row in workflows.suspected_absconding(m)]
     gone = db.session.scalars(riders_query(g.user).where(Rider.market.in_(_markets()), Rider.status == "absconded").order_by(Rider.full_name)).all()
-    return render_template("operator/absconding.html", suspects=suspects, gone=[(r, ledger.outstanding(r)) for r in gone], form=FlaskForm(),
+    owed = ledger.outstanding_many([r.id for r in gone])
+    return render_template("operator/absconding.html", suspects=suspects, gone=[(r, owed[r.id]) for r in gone], form=FlaskForm(),
                            days={m: int(settings.number(m, "absconding_days")) for m in g.user.markets})
 
 
