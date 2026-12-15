@@ -756,12 +756,12 @@ def add_rule(card_id: uuid.UUID):
     return _card_page(card, rule_form=form)
 
 
-def _rule_or_404(card: RateCard, rule_id: str) -> RateRule:
-    return next((r for r in card.rules if str(r.id) == rule_id), None) or abort(404)
+def _rule_or_404(card: RateCard, rule_id: int) -> RateRule:
+    return next((r for r in card.rules if r.id == rule_id), None) or abort(404)
 
 
-@bp.post("/rate-cards/<uuid:card_id>/rules/<rule_id>/move")  # a plain segment, not <int:>: the role check must run first
-def move_rule(card_id: uuid.UUID, rule_id: str):
+@bp.post("/rate-cards/<uuid:card_id>/rules/<int:rule_id>/move")
+def move_rule(card_id: uuid.UUID, rule_id: int):
     if (card := _editable_card(card_id)) and FlaskForm().validate_on_submit():
         rules = list(card.rules)
         i = rules.index(_rule_or_404(card, rule_id))
@@ -775,8 +775,8 @@ def move_rule(card_id: uuid.UUID, rule_id: str):
     return redirect(url_for("operator.rate_card", card_id=card_id))
 
 
-@bp.post("/rate-cards/<uuid:card_id>/rules/<rule_id>/delete")
-def delete_rule(card_id: uuid.UUID, rule_id: str):
+@bp.post("/rate-cards/<uuid:card_id>/rules/<int:rule_id>/delete")
+def delete_rule(card_id: uuid.UUID, rule_id: int):
     if (card := _editable_card(card_id)) and FlaskForm().validate_on_submit():
         card.rules.remove(_rule_or_404(card, rule_id))
         for n, r in enumerate(card.rules):

@@ -334,8 +334,9 @@ def settle_rider(rider_id: uuid.UUID):
         return redirect(url_for("operator.exit_rider", rider_id=rider.id))
     try:
         slips = payouts.final_settlement(rider)
-    except FormulaError as e:  # the rider stays in, so the settlement can be run again once the card is fixed
-        flash(f"No settlement: {e}")
+    except FormulaError as error:  # a rule failed: nothing is locked and the rider stays on the books
+        db.session.rollback()
+        flash(str(error))
         return redirect(url_for("operator.exit_rider", rider_id=rider.id))
     rider.status = "exited"
     db.session.commit()

@@ -20,8 +20,8 @@
   </div>
 </div>
 <dl class="facts rules">
-  <div><dt class="label">Per client</dt><dd>Every order at the rate of the band the cycle's total reaches, plus fuel, plus the card's fixed salary (less unpaid leave) and any incentives reached</dd></div>
-  <div><dt class="label">MG</dt><dd>If the rider met the card's days present and earned less, they get the MG instead, with no fuel</dd></div>
+  <div><dt class="label">Per client</dt><dd>Each rule on the card, worked out on the cycle's figures and listed on the line</dd></div>
+  <div><dt class="label">MG</dt><dd>If the rider met the card's days present and earned less, they get the MG instead; incentives and other after-MG rules still go on top</dd></div>
   <div><dt class="label">Deductions</dt><dd>By priority, each head up to its cap, never below the net-pay floor; the rest carries forward</dd></div>
 </dl>
 <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
@@ -31,7 +31,7 @@
   {% for p in rows %}
     <tr>
       <td><a href="{{ url_for('operator.payslip', payout_id=p.id) }}">{{ p.rider.full_name }}</a> <span class="muted">{{ p.rider.staff_id }}</span>{% if p.final %} <span class="label">Settlement</span>{% endif %}</td>
-      <td>{% for l in p.lines %}{{ l.client.name if l.client else '—' }}: {{ l.orders }} orders, {{ l.days }} days, {{ l.amount | money(m) }}{% if l.mg_applied %} <span class="label">MG</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">No lines</span>{% endfor %}</td>
+      <td>{% for l in p.lines %}{{ l.client.name if l.client else '—' }}: {{ l.orders }} orders, {{ l.days }} days{% for d in l.rule_detail %}<br><span class="muted">{{ d.label }}: {{ d.amount | float | money(m) }}</span>{% endfor %}{% if l.mg_applied %}<br><span class="label">Minimum guarantee applied</span>{% endif %}<br>{{ l.amount | money(m) }}{% if not loop.last %}<br>{% endif %}{% else %}<span class="muted">No lines</span>{% endfor %}</td>
       <td class="num">
         {{ p.gross | money(m) }}
         {% if p.override_reason %}<br><span class="label">By hand</span> <span class="muted">calculated {{ p.calculated | money(m) if p.calculated is not none else '—' }}: {{ p.override_reason }}</span>{% endif %}

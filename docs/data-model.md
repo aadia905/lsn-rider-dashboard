@@ -19,9 +19,8 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 | `rider_client` | The clients a rider works for | Key `(rider_id, client_id)`; optional `store`, which picks a store's card. |
 | `rider_deduction` | A recurring per-rider deduction (accommodation, SIM, …) | Under a `deduction_head`; CHECK `amount > 0`; optional `ends_on`. |
 | `client` | A client riders deliver for | Unique per `(market, name)`. `frequency`: monthly / weekly. `billing_rate` per order, for the margin report. |
-| `rate_card` | How a market + client + mode (+ store) is paid from a date | `effective_from` / `effective_to`. `fixed_salary`, `minimum_guarantee`, `mg_min_days`, optional `mg_min_orders`, fuel type and value. |
-| `rate_slab` | One band of a card | `min_orders`, `max_orders` (null = open-ended), `rate`. All orders are paid at the band reached. |
-| `rate_incentive` | A bonus on a card | `amount` for reaching `min_orders` and/or `min_days` in the cycle. |
+| `rate_card` | How a market + client + mode (+ store) is paid from a date | `effective_from` / `effective_to`. `minimum_guarantee`, `mg_min_days`, optional `mg_min_orders`. Everything else it pays is a rule. |
+| `rate_rule` | One part of a card's pay | `position`, `kind` (per_order, tiers, per_km, fixed, fuel_per_order, fuel_stipend, incentive, formula), `label`, `params`, the built `formula` on the cycle's figures, `after_mg`. |
 | `daily_orders` | Orders a rider did on a day for a client | Unique `(rider_id, order_date, client_id)`. Optional `hours`. A row = a day present. |
 | `attendance` | Logins and idle time | Unique `(rider_id, work_date)`: `login_at`, `logout_at`, `idle_minutes`. |
 | `roster_shift` | A planned shift | Unique `(rider_id, shift_date)`. Refused when the rider isn't rosterable (expired visa, licence, leave, block, vehicle in service). |
@@ -41,7 +40,7 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 | `liability_adjustment` | A write-off or correction | pending / approved / rejected. CHECK: the approver is not the requester. |
 | `payout_period` | A pay cycle for a market | `frequency`: monthly / weekly. Unique `(market, frequency, start_date)`. `closed_at` set = frozen. |
 | `payout` | One rider's pay for one cycle | Unique `(period_id, rider_id)`. `calculated`, `gross` (payable, or the operator's override with a reason), `net`, `final` + `locked_at` for an exit settlement, `transfer_status`: pending / sent / paid / rejected. |
-| `payout_line` | Earnings from one client | Orders, days, rate, base, fuel, fixed, incentives, `mg_applied`, `amount`, and the card used. |
+| `payout_line` | Earnings from one client | Orders, days, `rule_detail` (each rule's label and amount at calculation time), `mg_applied`, `amount`, and the card used. Lines closed before the rule model have an empty `rule_detail` and no card. |
 | `payout_deduction` | What was taken | `owed` and `amount` taken, `source` (e.g. `loan:<id>`), `reference`. |
 | `task` | Work for an operator | `kind` (renewal, service, return to work, …), `source_key` so sync opens each once and closes it when resolved. |
 | `intervention` / `grievance` | A conversation with a rider; a rider's complaint | Grievances come from the rider app (Help) and get operator replies. |
