@@ -2,6 +2,7 @@ import csv
 import io
 import uuid
 from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
 
 import sqlalchemy as sa
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
@@ -11,14 +12,15 @@ from wtforms.fields import SelectChoice
 
 from flask_wtf import FlaskForm
 
-from . import documents, imports, ledger, payouts, workflows
+from . import documents, imports, ledger, payouts, ratecards, workflows
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
-from .forms import (AssetForm, ClientForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
-                    ReviewForm, RiderForm, ServiceForm)
+from .formulas import FormulaError, figure_name
+from .forms import (AssetForm, ClientForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
+                    ReviewForm, RiderForm, RuleForm, ServiceForm, TryForm)
 from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
                      Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
-                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, Rider, RiderDeduction,
+                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, RateRule, Rider, RiderDeduction,
                      RosterShift, RiderLocation, Task, TrafficFine, User, VehicleAssignment, assign_vehicle, db, set_clients, today, utcnow)
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
@@ -687,20 +689,144 @@ def new_rate_card():
                 previous.effective_to = start - timedelta(days=1)
             card = RateCard(market=client.market, client_id=client.id, mode=form.mode.data, effective_from=start,
                             currency=CURRENCY[client.market], minimum_guarantee=form.minimum_guarantee.data,
-                            mg_min_days=form.mg_min_days.data, mg_min_orders=form.mg_min_orders.data,
-                            fuel_type=form.fuel_type.data or None, fuel_value=form.fuel_value.data if form.fuel_type.data else None,
-                            fuel_review_floor=form.fuel_review_floor.data, fuel_review_ceiling=form.fuel_review_ceiling.data,
-                            fixed_salary=form.fixed_salary.data or 0, store=store,
-                            slabs=[RateSlab(min_orders=lo, max_orders=hi, rate=rate) for lo, hi, rate in form.bands()],
-                            incentives=[RateIncentive(name=row.form.name.data, min_orders=row.form.min_orders.data,
-                                                      min_days=row.form.min_days.data, amount=row.form.amount.data)
-                                        for row in form.incentives if row.form.name.data])
+                            mg_min_days=form.mg_min_days.data, mg_min_orders=form.mg_min_orders.data, store=store,
+                            rules=[RateRule(position=r.position, kind=r.kind, label=r.label, params=dict(r.params), formula=r.formula,
+                                            after_mg=r.after_mg) for r in (previous.rules if previous else [])])
             db.session.add(card)
             db.session.commit()
             audit("rate_card_created", g.user.id, f"card={card.id}")
-            flash("Rate card saved. Recalculate any open month it covers.")
-            return redirect(url_for("operator.rate_cards"))
+            flash("Rate card saved" + (" with the rules of the card before it" if card.rules else "") + ". Recalculate any open cycle it covers.")
+            return redirect(url_for("operator.rate_card", card_id=card.id))
     return render_template("operator/rate_card_new.html", form=form)
+
+
+def _card_or_404(card_id: uuid.UUID) -> RateCard:
+    return db.session.scalar(_cards().where(RateCard.id == card_id)) or abort(404)
+
+
+def _describe(rule: RateRule, currency: str) -> str:
+    try:
+        ratecards.build(rule.kind, rule.params)  # describe() trusts its params: check them first
+        return ratecards.describe(rule.kind, rule.params, currency)
+    except (FormulaError, KeyError):
+        return f"Formula: {rule.formula}"
+
+
+def _card_page(card: RateCard, rule_form=None, mg_form=None, try_form=None, tried=None, try_error=None):
+    return render_template("operator/rate_card.html", card=card, modes=MODES, today=today(), locked=_card_used_by_closed_month(card),
+                           rules=[(r, _describe(r, card.currency)) for r in card.rules], rule_form=rule_form or RuleForm(),
+                           mg_form=mg_form or MgForm(obj=card), try_form=try_form or TryForm(), tried=tried, try_error=try_error)
+
+
+@bp.get("/rate-cards/<uuid:card_id>")
+def rate_card(card_id: uuid.UUID):
+    return _card_page(_card_or_404(card_id))
+
+
+def _editable_card(card_id: uuid.UUID) -> RateCard | None:
+    """The card, or None (with a flash) when a closed cycle was paid with it."""
+    card = _card_or_404(card_id)
+    if _card_used_by_closed_month(card):
+        flash("A closed cycle was paid with this card, so it can't change. Add a new card instead.")
+        return None
+    return card
+
+
+@bp.post("/rate-cards/<uuid:card_id>/rules")
+def add_rule(card_id: uuid.UUID):
+    if not (card := _editable_card(card_id)):
+        return redirect(url_for("operator.rate_card", card_id=card_id))
+    form = RuleForm()
+    if form.validate_on_submit():
+        params = form.params()
+        try:
+            if form.kind.data == "fuel_stipend" and card.mode != "biker":
+                raise FormulaError("Only motorcyclists get a fuel stipend.")
+            formula, after_mg = ratecards.build(form.kind.data, params)
+        except FormulaError as e:
+            form.kind.errors.append(str(e))
+        else:
+            label = form.label.data or ratecards.describe(form.kind.data, params, card.currency)[:80]
+            card.rules.append(RateRule(position=max((r.position for r in card.rules), default=-1) + 1, kind=form.kind.data, label=label,
+                                       params=params, formula=formula, after_mg=after_mg))
+            db.session.commit()
+            audit("rate_rule_added", g.user.id, f"card={card.id}")
+            flash("Rule added. Recalculate any open cycle this card covers.")
+            return redirect(url_for("operator.rate_card", card_id=card.id))
+    return _card_page(card, rule_form=form)
+
+
+def _rule_or_404(card: RateCard, rule_id: str) -> RateRule:
+    return next((r for r in card.rules if str(r.id) == rule_id), None) or abort(404)
+
+
+@bp.post("/rate-cards/<uuid:card_id>/rules/<rule_id>/move")  # a plain segment, not <int:>: the role check must run first
+def move_rule(card_id: uuid.UUID, rule_id: str):
+    if (card := _editable_card(card_id)) and FlaskForm().validate_on_submit():
+        rules = list(card.rules)
+        i = rules.index(_rule_or_404(card, rule_id))
+        j = i - 1 if request.form.get("direction") == "up" else i + 1
+        if 0 <= j < len(rules):
+            rules[i], rules[j] = rules[j], rules[i]
+            for n, r in enumerate(rules):
+                r.position = n
+            db.session.commit()
+            audit("rate_rule_moved", g.user.id, f"card={card.id}")
+    return redirect(url_for("operator.rate_card", card_id=card_id))
+
+
+@bp.post("/rate-cards/<uuid:card_id>/rules/<rule_id>/delete")
+def delete_rule(card_id: uuid.UUID, rule_id: str):
+    if (card := _editable_card(card_id)) and FlaskForm().validate_on_submit():
+        card.rules.remove(_rule_or_404(card, rule_id))
+        for n, r in enumerate(card.rules):
+            r.position = n
+        db.session.commit()
+        audit("rate_rule_deleted", g.user.id, f"card={card.id}")
+        flash("Rule deleted. Recalculate any open cycle this card covers.")
+    return redirect(url_for("operator.rate_card", card_id=card_id))
+
+
+@bp.post("/rate-cards/<uuid:card_id>/mg")
+def card_mg(card_id: uuid.UUID):
+    if not (card := _editable_card(card_id)):
+        return redirect(url_for("operator.rate_card", card_id=card_id))
+    form = MgForm()
+    if not form.validate_on_submit():
+        return _card_page(card, mg_form=form)
+    card.minimum_guarantee, card.mg_min_days, card.mg_min_orders = form.minimum_guarantee.data, form.mg_min_days.data, form.mg_min_orders.data
+    db.session.commit()
+    audit("rate_card_mg_changed", g.user.id, f"card={card.id}")
+    flash("Minimum guarantee saved. Recalculate any open cycle this card covers.")
+    return redirect(url_for("operator.rate_card", card_id=card.id))
+
+
+def _parse_figures(text: str) -> dict[str, Decimal]:
+    out = {}
+    for item in filter(None, (part.strip() for part in text.split(","))):
+        name, _, value = (x.strip() for x in item.partition("="))
+        if figure_name(name) != name:
+            raise FormulaError(f"'{name}' is not a figure name. Write figures like orders=400, days=26.")
+        try:
+            out[name] = Decimal(value)
+        except InvalidOperation:
+            out[name] = Decimal("NaN")
+        if not out[name].is_finite():
+            raise FormulaError(f"The value of {name} must be a number.")
+    return out
+
+
+@bp.post("/rate-cards/<uuid:card_id>/try")
+def try_card(card_id: uuid.UUID):
+    """Work the card out on figures the operator types; nothing is saved."""
+    card = _card_or_404(card_id)
+    form, tried, error = TryForm(), None, None
+    if form.validate_on_submit():
+        try:
+            tried = payouts.compute(card, _parse_figures(form.figures.data))
+        except FormulaError as e:
+            error = str(e)
+    return _card_page(card, try_form=form, tried=tried, try_error=error)
 
 
 @bp.post("/rate-cards/<uuid:card_id>/delete")

@@ -179,6 +179,8 @@ def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str 
             payout = _build(period, rider, final)
         except FormulaError as e:  # nothing is written: the earlier payouts of this cycle stay as they were
             db.session.rollback()
+            if final:
+                raise  # an exit must not go ahead on a failed settlement
             return str(e)
         if payout is None:
             if period.frequency == "monthly" and not any(link.client.frequency == "weekly" for link in rider.client_links):
@@ -217,7 +219,8 @@ def override(payout: Payout, amount: Decimal | None, reason: str | None, by) -> 
 
 def final_settlement(rider: Rider) -> list[Payout]:
     """An exit: the last cycle of each frequency the rider is paid in, to the exit date, with every liability netted.
-    Each settlement is locked at once so it can be paid without waiting for its period to close."""
+    Each settlement is locked at once so it can be paid without waiting for its period to close. A rule that can't be
+    worked out raises FormulaError, naming the rider, client and rule."""
     frequencies = sorted({link.client.frequency for link in rider.client_links}) or ["monthly"]
     out = []
     for frequency in frequencies:

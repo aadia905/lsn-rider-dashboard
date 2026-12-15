@@ -14,33 +14,12 @@
       {{ form.hidden_tag() }}
       <div class="pair">{{ field(form.client) }}{{ field(form.mode) }}</div>
       <div class="pair">{{ field(form.store, 'off') }}{{ field(form.effective_from) }}</div>
-      {{ field(form.fixed_salary, 'off') }}
       <fieldset class="checks">
         <legend>Minimum guarantee</legend>
         {{ field(form.minimum_guarantee, 'off') }}
         <div class="pair">{{ field(form.mg_min_days, 'off') }}{{ field(form.mg_min_orders, 'off') }}</div>
       </fieldset>
-      <fieldset class="checks">
-        <legend>Order bands</legend>
-        <p class="muted">Each band starts one order after the last. Leave "up to" empty on the last band. A single band, or none (pays only the MG), is fine. Every order in the month is paid at the rate of the band the total reaches.</p>
-        {% for row in form.slabs %}
-        <div class="pair">{{ field(row.form.up_to, 'off') }}{{ field(row.form.rate, 'off') }}</div>
-        {% endfor %}
-      </fieldset>
-      <fieldset class="checks">
-        <legend>Incentives</legend>
-        <p class="muted">Paid on top when the rider reaches the orders and/or days in the cycle. Leave the name empty to skip a row.</p>
-        {% for row in form.incentives %}
-        <div class="pair">{{ field(row.form.name, 'off') }}{{ field(row.form.amount, 'off') }}</div>
-        <div class="pair">{{ field(row.form.min_orders, 'off') }}{{ field(row.form.min_days, 'off') }}</div>
-        {% endfor %}
-      </fieldset>
-      <fieldset class="checks">
-        <legend>Fuel surcharge</legend>
-        {{ field(form.fuel_type) }}
-        {{ field(form.fuel_value, 'off') }}
-        <div class="pair">{{ field(form.fuel_review_floor, 'off') }}{{ field(form.fuel_review_ceiling, 'off') }}</div>
-      </fieldset>
+      <p class="muted">After saving, add the card's rules (per order, bands, per km, fixed, fuel, incentives or your own formula) on its page. A card that takes over from another starts with that card's rules.</p>
       <div class="actions">
         <button type="submit" class="btn">Save rate card</button>
         <a href="{{ url_for('operator.rate_cards') }}">Cancel</a>

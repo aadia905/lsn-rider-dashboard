@@ -9,6 +9,7 @@ import pytest
 import sqlalchemy as sa
 
 from app import ledger, payouts
+from app.formulas import FormulaError
 from app.models import Client, DailyOrders, Leave, Payout, PayoutPeriod, RateCard, RiderDeduction, db, set_clients, today
 
 from .conftest import login, make_rider, make_user, numbered, rule, sample_card
@@ -98,7 +99,6 @@ def payout_for(rider, month):
     return db.session.scalar(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id, PayoutPeriod.start_date == month))
 
 
-@pytest.mark.skip(reason="rate card pages rebuilt in Task 4")
 def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
     old = sample_card()
     rider = rider_on(old)
@@ -109,13 +109,16 @@ def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
     payouts.calculate(nov := payouts.period_for("UAE", date(2026, 11, 1)))
     payouts.close(nov)
 
-    new = {"client": str(old.client_id), "mode": "biker", "minimum_guarantee": "3500", "mg_min_days": "24",
-           "slabs-0-up_to": "", "slabs-0-rate": "11.00"}
+    new = {"client": str(old.client_id), "mode": "biker", "minimum_guarantee": "3500", "mg_min_days": "24"}
     page = client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-11-15"}).get_data(as_text=True)
     assert "already closed and paid" in page  # can't rewrite a paid month
     assert client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-12-01"}).status_code == 302
     db.session.refresh(old)
     assert old.effective_to == date(2026, 11, 30)
+    new_card = db.session.scalar(sa.select(RateCard).where(RateCard.effective_from == date(2026, 12, 1)))
+    for r in list(new_card.rules):  # the copied rules go: the new card pays 11.00 an order, no fuel
+        client.post(f"/operator/rate-cards/{new_card.id}/rules/{r.id}/delete")
+    client.post(f"/operator/rate-cards/{new_card.id}/rules", data={"kind": "per_order", "rate": "11.00", "label": "Orders"})
 
     payouts.calculate(payouts.period_for("UAE", date(2026, 12, 1)))
     assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("3969.00")      # old card, untouched
@@ -124,7 +127,6 @@ def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
     assert db.session.get(RateCard, old.id) is not None  # a closed month used it
 
 
-@pytest.mark.skip(reason="rate card pages rebuilt in Task 4")
 def test_rate_card_form_rules(client):
     db.session.add(Client(market="UAE", name="Client A (fake)"))
     db.session.commit()
@@ -132,18 +134,18 @@ def test_rate_card_form_rules(client):
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
     base = {"client": client_id, "mode": "cyclist", "effective_from": "2026-01-01", "minimum_guarantee": "0", "mg_min_days": "24"}
-    page = client.post("/operator/rate-cards/new", data=base | {"fuel_type": "flat", "fuel_value": "0.45"}).get_data(as_text=True)
-    assert "Only motorcyclists get a fuel surcharge." in page
-    page = client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "300", "slabs-0-rate": "6.50"}).get_data(as_text=True)
-    assert "Leave this empty on the last band" in page
-    page = client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "300", "slabs-0-rate": "6.5",
-                                                               "slabs-1-up_to": "200", "slabs-1-rate": "7", "slabs-2-rate": "8"})
-    assert "Each band must end above the one before." in page.get_data(as_text=True)
-    assert client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "350", "slabs-0-rate": "6.50",
-                                                                "slabs-1-rate": "7.25"}).status_code == 302
+    page = client.post("/operator/rate-cards/new", data=base | {"minimum_guarantee": ""}).get_data(as_text=True)
+    assert "Enter the MG, or 0." in page
+    page = client.post("/operator/rate-cards/new", data=base | {"mg_min_days": ""}).get_data(as_text=True)
+    assert "Enter the days." in page
+    page = client.post("/operator/rate-cards/new", data=base | {"mg_min_days": "32"}).get_data(as_text=True)
+    assert "Use 1 to 31." in page
+    assert db.session.scalar(sa.select(RateCard)) is None
+    assert client.post("/operator/rate-cards/new", data=base | {"mg_min_orders": "250"}).status_code == 302
     saved = db.session.scalar(sa.select(RateCard))
-    assert [(s.min_orders, s.max_orders, s.rate) for s in saved.slabs] == [(0, 350, Decimal("6.50")), (351, None, Decimal("7.25"))]
-    assert (saved.currency, saved.fuel_type) == ("AED", None)
+    assert (saved.currency, saved.minimum_guarantee, saved.mg_min_days, saved.mg_min_orders, saved.rules) == ("AED", Decimal("0"), 24, 250, [])
+    page = client.post(f"/operator/rate-cards/{saved.id}/mg", data={"minimum_guarantee": "-1", "mg_min_days": "32"}).get_data(as_text=True)
+    assert "Use 1 to 31." in page and "Number must be between 0 and 1000000." in page
 
 
 def test_orders_override_deductions_close_and_only_then_the_rider_sees_it(client):
@@ -282,5 +284,6 @@ def test_formula_error_locks_no_settlement():
     card_.rules[-1].position = 1
     rider.exit_date = date(2026, 11, 20)
     db.session.commit()
-    assert payouts.final_settlement(rider) == []
+    with pytest.raises(FormulaError, match="Orders per hour"):
+        payouts.final_settlement(rider)
     assert payout_for(rider, NOV).locked_at is None  # the open payout the failed run left is not taken as the settlement
