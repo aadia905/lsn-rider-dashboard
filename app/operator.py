@@ -16,11 +16,11 @@ from . import documents, imports, ledger, payouts, ratecards, workflows
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
 from .formulas import FormulaError, figure_name
-from .forms import (AssetForm, ClientForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
+from .forms import (AssetForm, ClientForm, DayOrdersForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
                     ReviewForm, RiderForm, RuleForm, ServiceForm, TryForm)
 from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
                      Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
-                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, RateRule, Rider, RiderDeduction,
+                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, RateRule, Rider, RiderClient, RiderDeduction,
                      RosterShift, RiderLocation, Task, TrafficFine, User, VehicleAssignment, assign_vehicle, db, set_clients, today, utcnow)
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
@@ -591,13 +591,70 @@ def pay():
     return render_template("operator/pay.html", form=form, result=result, periods=periods, month=today(), csrf_form=FlaskForm())
 
 
-@bp.get("/pay/<uuid:period_id>")
-def period(period_id: uuid.UUID):
-    period = _period_or_404(period_id)
+def _day_form(period: PayoutPeriod) -> DayOrdersForm:
+    day_form = DayOrdersForm()
+    links = db.session.execute(
+        sa.select(Rider, Client).join(RiderClient, RiderClient.rider_id == Rider.id).join(Client, Client.id == RiderClient.client_id)
+        .where(Rider.market == period.market, Client.frequency == period.frequency).order_by(Rider.full_name, Client.name)).all()
+    day_form.rider.choices = list(dict.fromkeys((str(r.id), f"{r.full_name} ({r.staff_id})") for r, _ in links))
+    day_form.client.choices = list(dict.fromkeys((str(c.id), c.name) for _, c in links))
+    day_form.links = {(str(r.id), str(c.id)) for r, c in links}
+    return day_form
+
+
+def _period_page(period: PayoutPeriod, day_form: DayOrdersForm | None = None):
     rows = db.session.scalars(
         sa.select(Payout).join(Rider).where(Payout.period_id == period.id).order_by(Rider.full_name)
     ).all()
-    return render_template("operator/period.html", period=period, rows=rows, modes=MODES)
+    return render_template("operator/period.html", period=period, rows=rows, modes=MODES, day_form=day_form or _day_form(period))
+
+
+@bp.get("/pay/<uuid:period_id>")
+def period(period_id: uuid.UUID):
+    return _period_page(_period_or_404(period_id))
+
+
+@bp.post("/pay/<uuid:period_id>/day")
+def day_orders(period_id: uuid.UUID):
+    """Type or correct one rider's day for one client: the same checks as the orders import, then Recalculate."""
+    period = _period_or_404(period_id)
+    if period.closed_at:
+        flash("This period is closed. Its figures can't change.")
+        return redirect(url_for("operator.period", period_id=period.id))
+    form = _day_form(period)
+    if not form.validate_on_submit():
+        return _period_page(period, form)
+    try:
+        if not period.start_date <= form.date.data <= period.end_date:
+            raise imports.RowError(f"Date: pick a day from {period.start_date} to {period.end_date}.")
+        if (form.rider.data, form.client.data) not in form.links:
+            raise imports.RowError("Rider: that rider doesn't work for that client.")
+        hours = imports.hours_value(form.hours.data or "")
+        figures = {}
+        for item in filter(None, (part.strip() for part in (form.figures.data or "").split(","))):
+            name, _, value = (x.strip() for x in item.partition("="))
+            key = figure_name(name)
+            if key is None or key in ("orders", "days", "hours", "share") or key in figures:
+                raise imports.RowError(f"Figures: '{name}' can't be used (reserved, starts with a digit, or written twice).")
+            figures[key] = value
+        figures = imports.figure_values(figures)
+    except imports.RowError as e:
+        form.figures.errors = list(form.figures.errors) + [str(e)]
+        return _period_page(period, form)
+    row = db.session.scalar(sa.select(DailyOrders).where(DailyOrders.rider_id == uuid.UUID(form.rider.data), DailyOrders.order_date == form.date.data,
+                                                         DailyOrders.client_id == uuid.UUID(form.client.data)))
+    if form.orders.data == 0 and hours is None and not figures:
+        if row:
+            db.session.delete(row)
+    else:
+        if row is None:
+            row = DailyOrders(rider_id=uuid.UUID(form.rider.data), client_id=uuid.UUID(form.client.data), order_date=form.date.data)
+            db.session.add(row)
+        row.orders, row.hours, row.figures = form.orders.data, hours, figures or None
+    db.session.commit()
+    audit("day_orders_saved", g.user.id, f"period={period.id} rider={form.rider.data}")
+    flash("Saved. Recalculate to update pay.")
+    return redirect(url_for("operator.period", period_id=period.id))
 
 
 @bp.post("/pay/<uuid:period_id>/recalculate")

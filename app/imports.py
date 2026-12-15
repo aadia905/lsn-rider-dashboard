@@ -314,21 +314,22 @@ def _documents(row: dict, ctx: Context, by) -> None:
     doc.verified_by = by
 
 
-def _orders(row: dict, ctx: Context) -> None:
-    rider = ctx.rider(row["rider"])
-    client = _client(rider, row.get("client", ""))
-    day = _date(row["date"], "date")
-    orders = _int(row["orders"], "orders", 0, MAX_DAILY_ORDERS)
-    hours = None
-    if row.get("hours"):
-        try:
-            hours = Decimal(row["hours"])
-        except InvalidOperation:
-            raise RowError("hours: use a number like 9.5.") from None
-        if not 0 <= hours <= 24:
-            raise RowError("hours: 0 to 24.")
+def hours_value(value: str) -> Decimal | None:
+    if not value:
+        return None
+    try:
+        hours = Decimal(value)
+    except InvalidOperation:
+        raise RowError("hours: use a number like 9.5.") from None
+    if not (hours.is_finite() and 0 <= hours <= 24):
+        raise RowError("hours: 0 to 24.")
+    return hours
+
+
+def figure_values(raw: dict) -> dict:
+    """Extra figures (km, tips...) as name -> decimal string; blanks are dropped."""
     figures = {}
-    for name, value in row.get("figures", {}).items():
+    for name, value in raw.items():
         if value:
             try:
                 number = Decimal(value)
@@ -337,6 +338,16 @@ def _orders(row: dict, ctx: Context) -> None:
             if number is None or not number.is_finite() or not 0 <= number <= 100000:
                 raise RowError(f"{name}: use a number from 0 to 100000.")
             figures[name] = str(number)
+    return figures
+
+
+def _orders(row: dict, ctx: Context) -> None:
+    rider = ctx.rider(row["rider"])
+    client = _client(rider, row.get("client", ""))
+    day = _date(row["date"], "date")
+    orders = _int(row["orders"], "orders", 0, MAX_DAILY_ORDERS)
+    hours = hours_value(row.get("hours", ""))
+    figures = figure_values(row.get("figures", {}))
     period = payouts.period_for(rider.market, day, client.frequency)
     if period.closed_at:
         raise RowError(f"{period.label} is closed, so it can't change.")

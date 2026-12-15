@@ -9,6 +9,7 @@ from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
+from .imports import MAX_DAILY_ORDERS
 from .models import FREQUENCIES, GRIEVANCE_CATEGORIES, MODES, STATUSES, today
 from .nationalities import NATIONALITIES
 
@@ -176,6 +177,16 @@ class RiderForm(FlaskForm):
 class OrdersForm(FlaskForm):
     file = FileField("Orders CSV (rider,date,client,orders,hours; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
                      validators=[FileRequired(message="Choose the CSV file.")])
+
+
+class DayOrdersForm(FlaskForm):
+    rider = SelectField("Rider")  # choices and the date's range: set in the view
+    client = SelectField("Client")
+    date = DateField("Date", validators=[DataRequired(message="Enter the date.")])
+    orders = IntegerField("Orders (0 with nothing else removes the day)", render_kw={"inputmode": "numeric"},
+                          validators=[InputRequired(message="Enter the orders, or 0."), NumberRange(min=0, max=MAX_DAILY_ORDERS, message=f"Use 0 to {MAX_DAILY_ORDERS}.")])
+    hours = StringField("Hours (optional)", filters=[strip], render_kw={"inputmode": "decimal"})
+    figures = StringField("Other figures (optional), like km=42.5, tips=10", filters=[strip], validators=[Length(max=500)])
 
 
 class ImportForm(FlaskForm):

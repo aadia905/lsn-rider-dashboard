@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import field %}
 {% block title %}Pay · {{ period.label }}{% endblock %}
 {% block content %}
 {% set m = period.market %}
@@ -24,6 +25,18 @@
   <div><dt class="label">MG</dt><dd>If the rider met the card's days present and earned less, they get the MG instead; incentives and other after-MG rules still go on top</dd></div>
   <div><dt class="label">Deductions</dt><dd>By priority, each head up to its cap, never below the net-pay floor; the rest carries forward</dd></div>
 </dl>
+{% if not period.closed_at %}
+<details class="panel"{% if day_form.errors %} open{% endif %}>
+  <summary>Add or fix a day</summary>
+  <form class="panel-body" method="post" action="{{ url_for('operator.day_orders', period_id=period.id) }}" novalidate>
+    {{ day_form.hidden_tag() }}
+    <div class="pair">{{ field(day_form.rider, 'off') }}{{ field(day_form.client, 'off') }}</div>
+    <div class="pair">{{ field(day_form.date, 'off') }}{{ field(day_form.orders, 'off') }}</div>
+    <div class="pair">{{ field(day_form.hours, 'off') }}{{ field(day_form.figures, 'off') }}</div>
+    <div class="actions"><button type="submit" class="btn secondary">Save the day</button></div>
+  </form>
+</details>
+{% endif %}
 <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
   <thead><tr><th scope="col">Rider</th><th scope="col">By client</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
