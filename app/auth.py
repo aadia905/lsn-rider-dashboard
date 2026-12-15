@@ -6,11 +6,13 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 
+from flask_limiter.util import get_remote_address
+
 from . import limiter
 from .forms import ChangePasswordForm, LoginForm
 from .crypto import blind_index
 from .models import Rider, User, db, phone_key, utcnow
-from .policy import audit, home_url, safe_next, session_fingerprint, start_session
+from .policy import audit, audit_throttled, home_url, safe_next, session_fingerprint, start_session
 
 bp = Blueprint("auth", __name__)
 
@@ -43,14 +45,19 @@ def _temp_expired(user: User) -> bool:
     return user.must_change_password and expires is not None and expires < utcnow()
 
 
-def _find(login: str) -> User | None:
-    """By email, or for a rider by the phone number on their profile (digits compared, through its keyed hash)."""
+AMBIGUOUS_PHONE = "That phone number is on more than one account. Sign in with your email instead."
+
+
+def _find(login: str) -> tuple[User | None, bool]:
+    """(user, ambiguous): by email, or for a rider by the phone number on their profile (digits compared, through its keyed
+    hash). A phone on more than one rider matches nobody: which account is meant can't be told."""
     if "@" in login:
-        return db.session.scalar(sa.select(User).where(User.email == login.lower()))
+        return db.session.scalar(sa.select(User).where(User.email == login.lower())), False
     digits = phone_key(login)
     if len(digits) < 7:
-        return None
-    return db.session.scalar(sa.select(User).join(Rider, User.rider_id == Rider.id).where(Rider.phone_index == blind_index(digits)).limit(1))
+        return None, False
+    found = db.session.scalars(sa.select(User).join(Rider, User.rider_id == Rider.id).where(Rider.phone_index == blind_index(digits)).limit(2)).all()
+    return (found[0], False) if len(found) == 1 else (None, len(found) > 1)
 
 
 @bp.get("/")
@@ -58,17 +65,26 @@ def index():
     return redirect(home_url(g.user))
 
 
-# shortcut: in-memory limiter counts per process and behind a proxy every client shares one
-# address; move storage to Redis and trust X-Forwarded-For from the proxy before real use.
+def _typed_login() -> str:
+    return f"{request.form.get('email', '').strip().lower()[:254]}|{get_remote_address()}"
+
+
+def _failed(response) -> bool:
+    return response.status_code != 302  # only failed attempts count: successful logins never lock anyone out
+
+
+# Failed attempts only: 5 a minute per account and address, and a looser ceiling per address. Behind a proxy set PROXY_HOPS
+# (README), or every visitor shares one address. shortcut: in-memory counts per process; move to Redis with several workers.
 @bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("5 per minute", methods=["POST"])
+@limiter.limit("5 per minute", methods=["POST"], key_func=_typed_login, deduct_when=_failed)
+@limiter.limit("30 per minute", methods=["POST"], deduct_when=_failed)
 def login():
     if g.user:
         return redirect(home_url(g.user))
     form = LoginForm()
     error = None
     if form.validate_on_submit():
-        user = _find(form.email.data.strip())
+        user, ambiguous = _find(form.email.data.strip())
         if check_password(user, form.password.data) and user.active and not _temp_expired(user):
             if hasher.check_needs_rehash(user.password_hash):
                 user.password_hash = hasher.hash(form.password.data)
@@ -82,8 +98,8 @@ def login():
             response.set_cookie(REMEMBER_EMAIL_COOKIE, user.email if "@" in typed else typed, max_age=365 * 24 * 3600, httponly=True,
                                 samesite="Lax", secure=current_app.config["SESSION_COOKIE_SECURE"])
             return response
-        audit("login_failed", user.id if user else None)
-        error = LOGIN_FAILED
+        audit_throttled("login_failed", user.id if user else None)
+        error = AMBIGUOUS_PHONE if ambiguous else LOGIN_FAILED
     elif not form.is_submitted():
         form.email.data = request.cookies.get(REMEMBER_EMAIL_COOKIE, "")[:254]
     return render_template("auth/login.html", form=form, error=error)

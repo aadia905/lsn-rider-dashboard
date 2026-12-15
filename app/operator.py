@@ -62,7 +62,8 @@ def urgent_counts():
 
 def _to_check():
     """Rider uploads no operator has looked at yet."""
-    return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.verified_at.is_(None))
+    return (sa.select(Document).join(Rider).where(Rider.market.in_(g.user.markets), Document.file_uploaded_at.is_not(None),
+                                                  Document.verified_at.is_(None), Document.state.in_(("current", "pending"))))
 
 
 def _market() -> str | None:
@@ -152,9 +153,7 @@ def home():
                            filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80], market=_market())
 
 
-def _csv_cell(value) -> str:
-    text = "" if value is None else str(value)
-    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text  # spreadsheet formula injection
+_csv_cell = imports.csv_cell  # spreadsheet formula injection
 
 
 @bp.get("/riders.csv")
@@ -193,14 +192,21 @@ def review(doc_id: uuid.UUID):
         flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.", "error")
         return redirect(url_for("operator.uploads"))
     doc.verified_at, doc.verified_by = utcnow(), g.user.id
+    if doc.state == "pending" and form.approve.data:  # it replaces the verified document it was held beside
+        for old in db.session.scalars(sa.select(Document).where(Document.rider_id == doc.rider_id, Document.document_type_id == doc.document_type_id,
+                                                                Document.state == "current")):
+            old.state = "superseded"
+        db.session.flush()  # the one-current index must see the old row superseded first
+        doc.state = "current"
     if form.reject.data:
+        was_pending = doc.state == "pending"
         doc.state, doc.rejection_reason = "revoked", form.reason.data
         db.session.flush()  # the one-current index must see this row revoked first
         previous = db.session.scalar(
             sa.select(Document).where(Document.rider_id == doc.rider_id, Document.document_type_id == doc.document_type_id,
                                       Document.state == "superseded").order_by(Document.expiry_date.desc()).limit(1)
         )
-        if previous:  # turning down a bad upload must not leave the rider with no record at all
+        if previous and not was_pending:  # turning down a bad upload must not leave the rider with no record at all
             previous.state = "current"
     db.session.commit()
     audit("upload_rejected" if form.reject.data else "upload_checked", g.user.id, f"document={doc.id}")
@@ -259,10 +265,18 @@ def _rider_form(**prefill) -> RiderForm:
     return form
 
 
+def _phone_free(form: RiderForm, rider: Rider | None) -> bool:
+    """False, with a message on the form, when another rider of the market already has this number (phone login needs it unique)."""
+    if form.phone.data and imports._phone_taken(form.market.data, form.phone.data, rider):
+        form.phone.errors.append("Another rider in this market already has this number.")
+        return False
+    return True
+
+
 @bp.route("/riders/new", methods=["GET", "POST"])
 def new_rider():
     form = _rider_form()
-    if form.validate_on_submit():
+    if form.validate_on_submit() and _phone_free(form, None):
         rider = Rider()
         _save_rider(form, rider)
         db.session.add(rider)
@@ -280,7 +294,7 @@ def edit_rider(rider_id: uuid.UUID):
         form.status.choices = [SelectChoice(rider.status, STATUSES[rider.status])]
     if not form.is_submitted():  # stored as ISO text (encrypted); `obj` would hand the field a string
         form.date_of_birth.data = date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None
-    if form.validate_on_submit():
+    if form.validate_on_submit() and _phone_free(form, rider):
         _save_rider(form, rider)
         db.session.commit()
         audit("rider_updated", g.user.id, f"rider={rider.id}")

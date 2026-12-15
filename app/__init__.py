@@ -2,13 +2,15 @@ import logging
 import os
 from datetime import date, timedelta, timezone
 
-from flask import Flask, g, render_template
+from flask import Flask, g, jsonify, render_template, request
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 from flask_migrate import Migrate
 from flask_talisman import Talisman
 from flask_wtf.csrf import CSRFError, CSRFProtect
+from cryptography.exceptions import InvalidTag
+import sqlalchemy as sa
 from werkzeug.exceptions import HTTPException, InternalServerError
 
 limiter = Limiter(get_remote_address, storage_uri="memory://")
@@ -62,6 +64,9 @@ def create_app(test_config: dict | None = None) -> Flask:
         # Behind Cloudflare Tunnel (or another proxy): take the visitor's address and https from the
         # proxy's headers, so the login limit is per visitor. Only set it when the proxy is the sole way in.
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops)
+    # HSTS is only sent on requests that look like https, which needs PROXY_HOPS. Set HSTS=true to send it regardless
+    # when TLS ends at the proxy (tailscale serve, Cloudflare Tunnel) and the site is only ever reached over https.
+    send_hsts = env.get("HSTS", "false").lower() == "true"
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -100,23 +105,36 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/health")
     @limiter.exempt
     def health():
+        try:
+            db.session.execute(sa.text("SELECT 1"))
+        except Exception:  # the database is down: the compose healthcheck and the scheduler should see that
+            app.logger.exception("Health check: database unreachable")
+            return {"status": "database unreachable"}, 503
         return {"status": "ok"}
 
     @app.after_request
     def no_store_when_logged_in(response):
         if g.get("user") is not None:
             response.headers["Cache-Control"] = "no-store"
+        if send_hsts:
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
 
     @app.errorhandler(HTTPException)
     def http_error(error):
+        if request.path.startswith("/api/"):  # client systems get JSON, never an HTML page
+            return jsonify(error=error.name, detail=error.description), error.code
         expired_form = isinstance(error, CSRFError)  # usually a page left open past the session timeout
         return render_template("error.html", code=error.code, name=error.name, expired_form=expired_form), error.code
 
     @app.errorhandler(Exception)
     def unhandled_error(error):
         db.session.rollback()
+        if any(isinstance(e, InvalidTag) for e in (error, error.__cause__, error.__context__)):
+            app.logger.critical("Stored data can't be decrypted: DATA_ENCRYPTION_KEY is not the key it was written with")
         app.logger.exception("Unhandled error")  # full detail in the server log only
+        if request.path.startswith("/api/"):
+            return jsonify(error="Internal Server Error"), 500
         return render_template("error.html", code=500, name=InternalServerError().name), 500
 
     return app

@@ -72,7 +72,7 @@ def test_api_orders_push_with_km(client):
     r = setup_rider()
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
-    page = client.post("/operator/integrations", data={"name": "Sys", "market": "UAE"}).get_data(as_text=True)
+    page = client.post("/operator/integrations", data={"name": "Sys", "market": "UAE", "kinds": ["orders", "locations"]}).get_data(as_text=True)
     token = page.split("<code>")[1].split("</code>")[0]
     client.post("/logout")
     body = f"rider,date,orders,km\n{r.staff_id},2026-11-03,9,42.5\n"

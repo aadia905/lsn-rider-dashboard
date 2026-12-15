@@ -175,6 +175,7 @@ def payslip_context(payout: Payout) -> dict:
 @bp.get("/payouts/<uuid:payout_id>")
 def payslip(payout_id: uuid.UUID):
     payout = _payout_or_404(payout_id)
+    audit("payslip_viewed", g.user.id, f"payout={payout.id}")  # shows money and the IBAN's last four: keep a trail
     history = db.session.scalars(sa.select(AuditEvent).where(sa.or_(
         AuditEvent.detail.contains(f"payout={payout.id}"), AuditEvent.detail.contains(f"period={payout.period_id}"),
         AuditEvent.detail.contains(f"rider={payout.rider_id} payouts"))).order_by(AuditEvent.at)).all()

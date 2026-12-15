@@ -9,7 +9,7 @@ from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
-from .imports import MAX_DAILY_ORDERS
+from .imports import API_KINDS, MAX_DAILY_ORDERS
 from .models import FREQUENCIES, GRIEVANCE_CATEGORIES, MODES, STATUSES, today
 from .nationalities import NATIONALITIES
 
@@ -112,7 +112,7 @@ class UploadForm(FlaskForm):
     def validate_expiry_date(self, field):
         if self.issue_date.data and field.data and field.data <= self.issue_date.data:
             raise ValidationError("The expiry date must be after the issue date.")
-        if field.data and field.data.year > today().year + 30:
+        if field.data and field.data.year > today().year + 15:  # no ordinary document runs longer
             raise ValidationError("Check the year.")
 
 
@@ -485,6 +485,8 @@ class AdvanceForm(FlaskForm):
 class ApiKeyForm(FlaskForm):
     name = _text("Who uses this key (the client system)", 80)
     market = SelectField("Market")
+    kinds = SelectMultipleField("What this key may send", widget=ListWidget(prefix_label=False), option_widget=CheckboxInput(),
+                                choices=[SelectChoice(k, k) for k in API_KINDS])  # none ticked: the key can't send anything
 
 
 class TransferForm(FlaskForm):

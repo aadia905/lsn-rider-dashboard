@@ -7,11 +7,12 @@ the id on their own login, never by an id from the URL or a form.
 
 import hashlib
 import logging
+import time
 import uuid
 from urllib.parse import urlsplit
 
 import sqlalchemy as sa
-from flask import abort, g, redirect, request, session, url_for
+from flask import abort, current_app, g, redirect, request, session, url_for
 
 from .models import AuditEvent, Rider, User, db
 
@@ -26,6 +27,20 @@ def audit(event: str, user_id: uuid.UUID | None = None, detail: str | None = Non
     db.session.add(AuditEvent(event=event, user_id=user_id, detail=detail))
     db.session.commit()
     audit_log.info("%s user=%s %s", event, user_id, detail or "")
+
+
+def audit_throttled(event: str, user_id: uuid.UUID | None = None, detail: str | None = None, limit: int = 10) -> None:
+    """For events anyone can trigger (failed logins, denied API calls): the first `limit` per address per minute get a database
+    row; the rest are only logged, so a flood can't fill the table. shortcut: per process; fine for one worker."""
+    now = time.monotonic()
+    slot = current_app.extensions.setdefault("audit_flood", {}).setdefault((event, request.remote_addr), [now, 0])
+    if now - slot[0] > 60:
+        slot[:] = [now, 0]
+    slot[1] += 1
+    if slot[1] <= limit:
+        audit(event, user_id, detail)
+    else:
+        audit_log.info("%s user=%s %s (not stored: over %d a minute from one address)", event, user_id, detail or "", limit)
 
 
 def session_fingerprint(user: User) -> str:

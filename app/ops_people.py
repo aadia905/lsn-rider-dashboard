@@ -23,8 +23,9 @@ def _markets() -> list[str]:
 
 
 def _operators(market: str) -> list[User]:
+    # the super operator is offered only to the super operator, not to every market's operators
     return db.session.scalars(sa.select(User).where(User.role == "operator", User.active, sa.or_(
-        User.is_super, User.id.in_(sa.select(OperatorMarket.user_id).where(OperatorMarket.market == market)))).order_by(User.email)).all()
+        User.is_super & bool(g.user.is_super), User.id.in_(sa.select(OperatorMarket.user_id).where(OperatorMarket.market == market)))).order_by(User.email)).all()
 
 
 def _owner_choices(market: str) -> list[SelectChoice]:

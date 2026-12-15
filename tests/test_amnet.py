@@ -384,7 +384,7 @@ def test_api_takes_a_bearer_key_for_its_market_only(client):
     rider = active(a)
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
-    page = client.post("/operator/integrations", data={"name": "Client A system", "market": "UAE"}).get_data(as_text=True)
+    page = client.post("/operator/integrations", data={"name": "Client A system", "market": "UAE", "kinds": ["orders", "locations"]}).get_data(as_text=True)
     token = page.split("<code>")[1].split("</code>")[0]
     client.post("/logout")
     body = f"rider,date,orders\n{rider.staff_id},2026-11-03,9\n"
@@ -404,7 +404,7 @@ def test_riders_app_pushes_locations_operators_see_the_last_one(client):
     rider = active(Client(market="UAE", name="A"))
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
-    page = client.post("/operator/integrations", data={"name": "Riders' app", "market": "UAE"}).get_data(as_text=True)
+    page = client.post("/operator/integrations", data={"name": "Riders' app", "market": "UAE", "kinds": ["orders", "locations"]}).get_data(as_text=True)
     token = page.split("<code>")[1].split("</code>")[0]
     assert "no location received yet" in client.get(f"/operator/riders/{rider.id}").get_data(as_text=True)
     sid = rider.staff_id

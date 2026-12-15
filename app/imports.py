@@ -16,7 +16,8 @@ import sqlalchemy as sa
 from . import documents, payouts
 from .formulas import figure_name
 from .models import (MODES, STATUSES, Asset, Attendance, Client, DailyOrders, DocumentType, Loan, PayoutPeriod, Rider, RiderClient,
-                     RiderLocation, RosterShift, TrafficFine, User, VehicleAssignment, db, set_clients, today, utcnow)
+                     RiderLocation, RosterShift, TrafficFine, User, VehicleAssignment, db, phone_key, set_clients, today, utcnow)
+from .crypto import blind_index
 from .nationalities import NATIONALITIES
 
 MAX_CSV_BYTES = 2 * 1024 * 1024
@@ -70,13 +71,18 @@ class RowError(ValueError):
     pass
 
 
+def csv_cell(value) -> str:
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text  # spreadsheet formula injection
+
+
 def template(kind: str, rows: list[dict] | None = None) -> str:
     _, required, optional, example = KINDS[kind]
     out = io.StringIO()
     writer = csv.DictWriter(out, fieldnames=required + optional + [k for k in example if k not in required + optional], extrasaction="ignore")
     writer.writeheader()
     for row in rows or [example]:
-        writer.writerow(row)
+        writer.writerow({k: csv_cell(v) for k, v in row.items()})
     return out.getvalue()
 
 
@@ -116,6 +122,16 @@ def _date(value: str, label: str) -> date:
         return date.fromisoformat(value)
     except ValueError:
         raise RowError(f"{label}: use a date like 2026-12-01.") from None
+
+
+def _near(value: str, label: str, ahead_years: int = 2) -> date:
+    """A date within two years of today (more ahead where `ahead_years` says): a year typed wrong is a typo, not data."""
+    day = _date(value, label)
+    now = date.today()
+    low, high = now.replace(year=now.year - 2, day=min(now.day, 28)), now.replace(year=now.year + ahead_years, day=min(now.day, 28))
+    if not low <= day <= high:
+        raise RowError(f"{label}: {day} is more than {'two years back' if day < low else f'{ahead_years} years ahead'}. Check the year.")
+    return day
 
 
 def _time(value: str, label: str) -> time:
@@ -196,6 +212,16 @@ def _client(rider: Rider, name: str) -> Client:
     return link.client
 
 
+def _phone_taken(market: str, phone: str, rider: Rider | None) -> bool:
+    """Another rider of the market with the same number: phone login couldn't tell them apart."""
+    key = blind_index(phone_key(phone))
+    query = sa.select(Rider.id).where(Rider.market == market, Rider.phone_index == key)
+    if rider is not None and rider.id is not None:
+        query = query.where(Rider.id != rider.id)
+    with db.session.no_autoflush:
+        return db.session.scalar(query.limit(1)) is not None
+
+
 def _riders(row: dict, ctx: Context) -> None:
     rider = None
     if row.get("staff_id"):
@@ -221,6 +247,8 @@ def _riders(row: dict, ctx: Context) -> None:
         if row.get(key):
             if not PHONE_RE.match(row[key]):
                 raise RowError(f"{key}: use digits, spaces and an optional + at the start.")
+            if key == "phone" and _phone_taken(market, row[key], rider):
+                raise RowError("phone: another rider in this market already has that number.")
             setattr(rider, key, row[key])
     if row.get("date_of_birth"):
         rider.date_of_birth = _date(row["date_of_birth"], "date_of_birth").isoformat()
@@ -274,6 +302,9 @@ def _assignments(row: dict, ctx: Context) -> None:
         raise RowError("the rider and the vehicle are in different markets.")
     start = _datetime(row["start_at"], "start_at")
     end = _datetime(row["end_at"], "end_at") if row.get("end_at") else None
+    for label, when in (("start_at", start), ("end_at", end)):
+        if when:
+            _near(when.date().isoformat(), label)
     if end and end < start:
         raise RowError("end_at is before start_at.")
     clash = db.session.scalar(sa.select(VehicleAssignment.id).where(
@@ -289,7 +320,7 @@ def _assignments(row: dict, ctx: Context) -> None:
 def _liabilities(row: dict, ctx: Context) -> None:
     rider = ctx.rider(row["rider"])
     amount, instalment = _money(row["amount"], "amount"), _money(row["instalment"], "instalment")
-    start = _date(row["start_date"], "start_date") if row.get("start_date") else today(rider.market)
+    start = _near(row["start_date"], "start_date") if row.get("start_date") else today(rider.market)
     moratorium = _int(row["moratorium_days"], "moratorium_days", 0, 365) if row.get("moratorium_days") else 0
     db.session.add(Loan(rider_id=rider.id, name=row["name"][:80] or "Opening balance", principal=amount, instalment=instalment,
                         start_date=start, moratorium_days=moratorium))
@@ -307,7 +338,7 @@ def _documents(row: dict, ctx: Context, by) -> None:
     if not number or len(number) > 40 or (spec.number_re and not spec.number_re.match(number)):
         raise RowError(f"number: write it as {spec.number_hint or 'it is printed, up to 40 characters'}.")
     issued = _date(row["issue_date"], "issue_date") if row.get("issue_date") else None
-    expires = _date(row["expiry_date"], "expiry_date")
+    expires = _near(row["expiry_date"], "expiry_date", ahead_years=15)  # a passport or visa can run for years
     if issued and expires <= issued:
         raise RowError("expiry_date must be after issue_date.")
     doc = store(rider, doc_type, number, issued, expires, None, None, None, by, commit=False)
@@ -344,7 +375,7 @@ def figure_values(raw: dict) -> dict:
 def _orders(row: dict, ctx: Context) -> None:
     rider = ctx.rider(row["rider"])
     client = _client(rider, row.get("client", ""))
-    day = _date(row["date"], "date")
+    day = _near(row["date"], "date")
     orders = _int(row["orders"], "orders", 0, MAX_DAILY_ORDERS)
     hours = hours_value(row.get("hours", ""))
     figures = figure_values(row.get("figures", {}))
@@ -363,7 +394,7 @@ def _orders(row: dict, ctx: Context) -> None:
 
 def _attendance(row: dict, ctx: Context) -> None:
     rider = ctx.rider(row["rider"])
-    day = _date(row["date"], "date")
+    day = _near(row["date"], "date")
     login = _time(row["login"], "login")
     logout = _time(row["logout"], "logout") if row.get("logout") else None
     idle = _int(row["idle_minutes"], "idle_minutes", 0, 24 * 60) if row.get("idle_minutes") else 0
@@ -376,10 +407,11 @@ def _attendance(row: dict, ctx: Context) -> None:
 
 def _fines(row: dict, ctx: Context) -> None:
     number = row["fine_number"][:40]
-    if db.session.scalar(sa.select(TrafficFine.id).where(TrafficFine.fine_number == number)):
+    asset = ctx.asset(row["plate"])  # the plate's market is the fine's market, and fine numbers are unique within it
+    if db.session.scalar(sa.select(TrafficFine.id).where(TrafficFine.fine_number == number, TrafficFine.market == asset.market)):
         raise RowError("this fine is already loaded.")
-    asset = ctx.asset(row["plate"])
     at = _datetime(row["offence_at"], "offence_at")
+    _near(at.date().isoformat(), "offence_at")
     holder = db.session.scalar(sa.select(VehicleAssignment).where(
         VehicleAssignment.asset_id == asset.id, VehicleAssignment.start_at <= at,
         sa.or_(VehicleAssignment.end_at.is_(None), VehicleAssignment.end_at >= at)).limit(1))
@@ -392,7 +424,7 @@ def _fines(row: dict, ctx: Context) -> None:
 def _roster(row: dict, ctx: Context) -> None:
     from .workflows import rosterable
     rider = ctx.rider(row["rider"])
-    day = _date(row["date"], "date")
+    day = _near(row["date"], "date")
     start = _time(row["start"], "start")
     if reason := rosterable(rider, day):
         raise RowError(f"{rider.staff_id} can't be rostered on {day}: {reason}.")

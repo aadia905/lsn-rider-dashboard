@@ -50,8 +50,12 @@ def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) 
         refused.add(rejected.document_type_id)
         todo.append((f"Your {rejected.document_type.name} upload was turned down: {rejected.rejection_reason}",
                      upload_link(rejected.document_type), "Upload again"))
+    waiting = {d.document_type_id for d in db.session.scalars(sa.select(Document).where(Document.rider_id == rider.id, Document.state == "pending"))}
     for doc in documents:
         name = doc.document_type.name
+        if doc.document_type_id in waiting:
+            todo.append((f"Your new {name} is waiting for your operator to check it.", None, None))
+            continue
         if doc.card_ready_at:
             todo.append((f"Your {name} is now available. Collect it from your operator.", None, None))
         if (doc.expiry_date - now).days <= 30:
@@ -215,6 +219,9 @@ def dispute(fine_id: uuid.UUID):
 def vehicle():
     rider = _me()
     asset = _my_vehicle(rider)
+    if asset is not None and asset.owner in ("lsn", "partner"):  # a company vehicle: its plate and type are the operator's records
+        flash("This vehicle belongs to the company. Ask your operator if its details are wrong.")
+        return redirect(url_for("rider.home"))
     form = VehicleForm()
     if not form.is_submitted() and asset:
         form.type.data = asset.type
@@ -234,9 +241,10 @@ def vehicle():
                 db.session.add(asset)
                 assign_vehicle(asset, rider.id)
             # Only these two fields come from the form: no mass assignment.
+            before = f"{asset.type} {asset.identifier}" if asset.identifier else ""
             asset.type, asset.identifier = form.type.data, identifier
             db.session.commit()
-            audit("vehicle_saved", g.user.id, f"asset={asset.id}")
+            audit("vehicle_saved", g.user.id, f"asset={asset.id} from={before or 'new'} to={asset.type} {identifier}")
             return redirect(url_for("rider.home"))
     return render_template("rider/vehicle.html", form=form, is_new=asset is None)
 
@@ -266,7 +274,7 @@ def upload():
         form.expiry_date.errors.append("This one has already expired. Upload your new document once you have it.")
         valid = False
     if (valid and documents.check(form, spec, rider, doc_type.name)
-            and (doc := accept_upload(form, rider, allowed, g.user.id, documents.details_from(form, spec)))):
+            and (doc := accept_upload(form, rider, allowed, g.user.id, documents.details_from(form, spec), by_rider=True))):
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("rider.home"))
     return render_template("upload.html", form=form, picked=doc_type.name, **page)

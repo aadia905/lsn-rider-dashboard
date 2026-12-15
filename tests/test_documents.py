@@ -65,7 +65,7 @@ def test_a_licence_of_the_wrong_class_counts_as_missing_once_the_rider_becomes_a
 
 def test_ksa_iqama_format_and_the_licence_carries_its_number(client):
     rider, types = setup(client, market="KSA")
-    assert set(types) == {"Iqama", "Driving licence", "Insurance card"}
+    assert set(types) == {"Iqama", "Driving licence", "Insurance card", "Medical test"}
     assert "Write it as 10 digits, starting with 2." in post(client, rider, types["Iqama"], document_number="1234567890").get_data(as_text=True)
     assert post(client, rider, types["Iqama"], document_number="2123456789").status_code == 302
     page = post(client, rider, types["Driving licence"], document_number="2999999999", x_licence_class="Motorcycle").get_data(as_text=True)
