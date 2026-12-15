@@ -410,3 +410,114 @@ def test_closing_a_cycle_with_no_pay_asks_first(client):
     assert not db.session.get(PayoutPeriod, period.id).closed_at
     client.post(f"/operator/pay/{period.id}/close", data={"empty": "1"})
     assert db.session.get(PayoutPeriod, period.id).closed_at
+
+
+# --- Review round: exits, absconding, leave by frequency, carry, settlement message, MG top-up line ---------------------
+
+def test_a_stray_order_after_an_exit_is_not_paid_in_a_later_cycle(client):
+    a = client_()
+    card(a, rule("fixed", "Basic", amount="3000"), rule("per_order", "Orders", rate="10"))
+    rider = active(a)
+    work(rider, a, DEC, 10)
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    client.post(f"/operator/riders/{rider.id}/exit", data={"exit-exit_date": "2026-12-10"})
+    client.post(f"/operator/riders/{rider.id}/exit", data={"checks-checks": ["vehicle", "sim", "uniform", "documents"], "save_checks": "1"})
+    client.post(f"/operator/riders/{rider.id}/settle")
+    work(rider, a, date(2027, 1, 5), 1)
+    jan = payouts.period_for("UAE", date(2027, 1, 1))
+    payouts.calculate(jan)
+    payouts.calculate(payouts.period_for("UAE", DEC))
+    assert slip(rider, jan) is None and slip(rider, payouts.period_for("UAE", DEC)).locked_at
+
+
+def test_an_exited_rider_is_paid_only_to_the_exit_date_in_a_regular_cycle():
+    a = client_()
+    card(a, rule("fixed", "Basic", amount="3000"), rule("per_order", "Orders", rate="10"))
+    rider = active(a)
+    work(rider, a, NOV, 20)
+    rider.status, rider.exit_date = "exited", date(2026, 11, 15)
+    db.session.commit()
+    payouts.calculate(nov())
+    assert slip(rider, nov()).gross == Decimal("3000.00")  # 15 days x 10 orders x 10 + 3000 x 15/30 (5,000 uncut)
+
+
+def test_an_absconded_rider_gets_no_regular_payout():
+    a = client_()
+    card(a)
+    rider = active(a)
+    db.session.add(Loan(rider_id=rider.id, name="L", principal=Decimal(2000), instalment=Decimal(100), start_date=date(2026, 9, 1),
+                        moratorium_days=0))
+    work(rider, a, NOV, 20)
+    from app import workflows
+    workflows.mark_absconded(rider)
+    db.session.commit()
+    payouts.calculate(nov())
+    assert slip(rider, nov()) is None
+
+
+def test_paid_leave_goes_to_a_client_of_the_cycles_frequency():
+    m, w = client_("M"), client_("W", "weekly")
+    card(m, rule("per_order", "Orders", rate="1"), mg="3200", days=24)
+    card(w)
+    rider = active(m, w)
+    work(rider, w, date(2026, 11, 2), 10)  # weekly is worked most, but this is the monthly cycle
+    db.session.add(Leave(rider_id=rider.id, start_date=NOV, end_date=date(2026, 11, 25), paid=True, status="approved", reason="x"))
+    db.session.commit()
+    payouts.calculate(nov())
+    line = slip(rider, nov()).lines[0]
+    assert (line.days, line.amount) == (25, Decimal(3200))
+
+
+def test_recalculating_a_cycle_carries_what_was_short_before_it_even_after_later_cycles_took_some():
+    a = client_()
+    card(a)
+    rider = active(a)
+    oct_ = payouts.period_for("UAE", date(2026, 10, 1))
+    work(rider, a, date(2026, 10, 1), 5)  # 500: the room is 500 short
+    work(rider, a, NOV, 13)  # 1,300: carry 500, room 800 (200 short)
+    work(rider, a, DEC, 20)  # 2,000: carry 200, room 1,000
+    db.session.add(RiderDeduction(rider_id=rider.id, name="Room", amount=Decimal(1000)))
+    db.session.commit()
+    payouts.calculate(oct_)
+    payouts.calculate(nov())
+    assert taken(slip(rider, nov()), "carry:") == [Decimal(500)]
+    payouts.calculate(payouts.period_for("UAE", DEC))
+    assert taken(slip(rider, payouts.period_for("UAE", DEC)), "carry:") == [Decimal(200)]
+    payouts.calculate(nov())
+    assert taken(slip(rider, nov()), "carry:") == [Decimal(500)]
+    payouts.calculate(payouts.period_for("UAE", DEC))  # and nothing is taken twice
+    assert taken(slip(rider, payouts.period_for("UAE", DEC)), "carry:") == [Decimal(200)]
+
+
+def test_a_settlement_with_nothing_to_pay_says_so(client):
+    a = client_()
+    card(a)
+    rider = active(a)
+    work(rider, a, NOV, 10)
+    payouts.calculate(nov())
+    payouts.close(nov())
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    client.post(f"/operator/riders/{rider.id}/exit", data={"exit-exit_date": "2026-11-20"})
+    client.post(f"/operator/riders/{rider.id}/exit", data={"checks-checks": ["vehicle", "sim", "uniform", "documents"], "save_checks": "1"})
+    page = client.post(f"/operator/riders/{rider.id}/settle", follow_redirects=True).get_data(as_text=True)
+    assert "nothing to pay" in page and "next bank file" not in page
+
+
+@pytest.mark.parametrize("rules, mg, days, label, extra", [
+    ([rule("per_order", "Orders", rate="10")], "3200", 1, "Minimum guarantee top-up", "3100.00"),
+    ([rule("formula", "Penalty", formula="0 - 50")], "0", 0, "Floored at 0", "50.00"),
+])
+def test_a_raised_line_shows_the_difference_so_the_amounts_add_up(client, rules, mg, days, label, extra):
+    a = client_()
+    card(a, *rules, mg=mg, days=days)
+    rider = active(a)
+    work(rider, a, NOV, 1)
+    payouts.calculate(nov())
+    line = slip(rider, nov()).lines[0]
+    assert line.rule_detail[-1] == {"label": label, "amount": extra}
+    assert sum(Decimal(d["amount"]) for d in line.rule_detail) == line.amount
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    assert label in client.get(f"/operator/payouts/{slip(rider, nov()).id}").get_data(as_text=True)

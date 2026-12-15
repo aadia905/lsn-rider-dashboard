@@ -345,7 +345,8 @@ def settle_rider(rider_id: uuid.UUID):
         flash("No settlement payout: no client of the rider has a rate card in force for the settlement cycle. "
               "What they still owe stays on the liability book.")
         return redirect(url_for("operator.rider", rider_id=rider.id))
-    flash("Final settlement done. It goes in the next bank file.")
+    flash("Final settlement done. It goes in the next bank file." if any(s.net > 0 for s in slips)
+          else "Final settlement done. There is nothing to pay: what the rider still owes stays on the liability book.")
     return redirect(url_for("operator.payslip", payout_id=slips[-1].id))
 
 

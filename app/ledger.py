@@ -51,22 +51,31 @@ def _taken(source: str, rider_id) -> Decimal:
                              .where(PayoutDeduction.source == source, Payout.rider_id == rider_id)) or ZERO
 
 
-def carried(rider_id, before=None) -> Decimal:
-    """Recurring deductions that went unpaid, less what has since been taken as "carried forward". With `before` (a
-    cycle's first day), only shortfalls of cycles that ended before it: recalculating a cycle never carries in a
-    shortfall that arose after it."""
-    short = sa.select(sa.func.coalesce(sa.func.sum(PayoutDeduction.owed - PayoutDeduction.amount), 0)).join(Payout) \
-        .where(Payout.rider_id == rider_id, PayoutDeduction.source.like("rd:%"))
-    if before is not None:
-        short = short.join(PayoutPeriod, Payout.period_id == PayoutPeriod.id).where(PayoutPeriod.end_date < before)
-    return max(Decimal(db.session.scalar(short) or 0) - _taken(f"carry:{rider_id}", rider_id), ZERO)
+def carried(rider_id, cycle: PayoutPeriod | None = None) -> Decimal:
+    """Recurring deductions that went unpaid, less what has since been taken as "carried forward". For a `cycle` being
+    calculated: shortfalls of cycles that ended before it starts, less carry taken by cycles that started by its end.
+    So recalculating a cycle sees what it saw the first time, not what later cycles did; two overlapping cycles (a week
+    inside the month) each see the other's take, and a later cycle always sees an earlier one's, so nothing is taken
+    twice."""
+    def total(amount, *where):
+        query = sa.select(sa.func.coalesce(sa.func.sum(amount), 0)).join(Payout).where(Payout.rider_id == rider_id, *where)
+        if cycle is not None:
+            query = query.join(PayoutPeriod, Payout.period_id == PayoutPeriod.id)
+        return Decimal(db.session.scalar(query) or 0)
+    if cycle is None:
+        short = total(PayoutDeduction.owed - PayoutDeduction.amount, PayoutDeduction.source.like("rd:%"))
+        took = total(PayoutDeduction.amount, PayoutDeduction.source == f"carry:{rider_id}")
+    else:
+        short = total(PayoutDeduction.owed - PayoutDeduction.amount, PayoutDeduction.source.like("rd:%"), PayoutPeriod.end_date < cycle.start_date)
+        took = total(PayoutDeduction.amount, PayoutDeduction.source == f"carry:{rider_id}", PayoutPeriod.start_date <= cycle.end_date)
+    return max(short - took, ZERO)
 
 
 def _remaining(source: str, total: Decimal, rider_id) -> Decimal:
     return max(Decimal(total) - _taken(source, rider_id), ZERO)
 
 
-def balances(rider: Rider, before=None) -> list[tuple]:
+def balances(rider: Rider, cycle: PayoutPeriod | None = None) -> list[tuple]:
     """Every open source with what it still owes: (head key, source, reference, remaining, the row or None).
     Approved recoveries and write-offs pay off the oldest debts first, so payroll never takes them again."""
     rid, out = rider.id, []  # (date owed from, row tuple)
@@ -88,7 +97,7 @@ def balances(rider: Rider, before=None) -> list[tuple]:
                                    _remaining(f"advance:{adv.id}", adv.amount, rid), adv)))
     for pen in db.session.scalars(sa.select(Penalty).where(Penalty.rider_id == rid)):
         out.append((pen.on_date, ("penalty", f"penalty:{pen.id}", pen.reason, _remaining(f"penalty:{pen.id}", pen.amount, rid), pen)))
-    if carry := carried(rid, before):
+    if carry := carried(rid, cycle):
         out.append((date.min, ("carry", f"carry:{rid}", "Unpaid deductions from earlier cycles", carry, None)))
     left, rows = adjustments(rid), []
     for _, (key, source, reference, remaining, row) in sorted(out, key=lambda item: (item[0], item[1][1])):
@@ -118,7 +127,7 @@ def due(rider: Rider, period: PayoutPeriod, final: bool) -> list[Due]:
     """What this cycle owes, before caps and the floor."""
     by_key = {h.key: h for h in heads(rider.market) if h.key}
     out = []
-    for key, source, reference, remaining, row in balances(rider, before=period.start_date):
+    for key, source, reference, remaining, row in balances(rider, cycle=period):
         if key == "loan" and not final:
             if row.status == "frozen" or period.end_date < row.first_deduction:
                 continue  # frozen (absconded), or still in its moratorium

@@ -134,7 +134,12 @@ def figures(rider: Rider, client_id, start: date, end: date, days: int, share: D
 def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | None, list[str]]:
     """A fresh payout for one rider (None when no client of this frequency has a card in force), and the names of the
     rider's clients of this frequency that have no card in force, whose figures are not paid."""
-    end = min(period.end_date, rider.exit_date) if final and rider.exit_date else period.end_date
+    if rider.status == "absconded" and not final:
+        return None, []  # paid only through a final settlement, which nets the frozen loans
+    cut = final or rider.status == "exited"  # an exited rider is paid to the exit date, never for a later stray order
+    end = min(period.end_date, rider.exit_date) if cut and rider.exit_date else period.end_date
+    if end < period.start_date and not final:
+        return None, []
     cycle_days = (period.end_date - period.start_date).days + 1
     # fixed amounts are paid from the join date (or the cycle start) to the exit date (a final settlement) or cycle end
     share_start = max(period.start_date, rider.deployment_date or period.start_date)
@@ -148,7 +153,8 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | No
     fixed_share = max(worked_share - Decimal(unpaid_leave) / cycle_days, Decimal(0))
     # paid leave counts as days present for one client's MG only: the one worked most days this cycle, else the first linked
     links = rider.client_links
-    leave_client = max(links, key=lambda link: len(worked.get(link.client_id, ())), default=None)
+    leave_client = max((link for link in links if link.client.frequency == period.frequency),
+                       key=lambda link: len(worked.get(link.client_id, ())), default=None)
     lines = []
     no_card = [] if links or period.frequency == "weekly" else ["no client linked"]
     for link in links:
@@ -165,9 +171,11 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | No
             r = compute(card, f)
         except FormulaError as e:
             raise FormulaError(f"{rider.full_name}: {link.client.name}, {MODES[card.mode]} card from {card.effective_from:%d %b %Y}, {e}") from None
+        detail = [{"label": label, "amount": str(amount)} for label, amount in r.parts]
+        if raised := r.payable - sum((amount for _, amount in r.parts), Decimal(0)):  # shown, so the amounts add up to the line
+            detail.append({"label": "Minimum guarantee top-up" if r.mg_applied else "Floored at 0", "amount": str(raised)})
         lines.append(PayoutLine(client_id=link.client_id, rate_card_id=card.id, orders=int(f["orders"]), days=days,
-                                mg_applied=r.mg_applied, amount=r.payable,
-                                rule_detail=[{"label": label, "amount": str(amount)} for label, amount in r.parts]))
+                                mg_applied=r.mg_applied, amount=r.payable, rule_detail=detail))
     if not lines:
         return None, no_card
     total = sum((line.amount for line in lines), Decimal(0))
