@@ -22,7 +22,7 @@ Operators supply riders to several clients, and each client pays in its own way.
 ## Goals
 
 - A card is: client, mode, store (optional), in force from/to, the **minimum guarantee** (amount, days to qualify, orders to qualify), and an ordered list of **rules**.
-- Rule presets: **per order**, **tiers** (on any figure, either mode), **per km**, **fixed amount** (cut for unpaid leave), **fuel per order**, **incentive**, and **formula**.
+- Rule presets: **per order**, **tiers** (on any figure, either mode), **per km**, **fixed amount** (cut for unpaid leave), **fuel per order**, **fuel stipend** (motorcyclist cards only: a set amount a cycle, cut for unpaid leave, or an amount per day present), **incentive**, and **formula**. Adding a fuel stipend to a cyclist card is refused with "Only motorcyclists get a fuel stipend."
 - The order import (CSV and `/api/v1`) accepts **km** and any other numeric column per day.
 - The card page has a "Try it" box. The period page and the rider payslip show what each rule paid.
 
@@ -79,6 +79,7 @@ The figures for one rider, one client and one cycle are what rules read:
 | Per km | rate, optional "after the first N km" | `km * 0.5` or `max(0, km - 100) * 0.5` | no |
 | Fixed amount | amount a cycle | `3000 * share` | no |
 | Fuel per order | amount | `orders * 0.25` | no |
+| Fuel stipend (motorcyclist cards only) | amount, and "a cycle" or "a day present" | `400 * share` or `days * 15` | no |
 | Incentive | amount, minimum orders, minimum days | `if(orders >= 500 and days >= 24, 200, 0)` | **yes** |
 | Formula | free text, plus a "Pay on top of the minimum guarantee" checkbox | as typed | operator's choice |
 
