@@ -197,7 +197,8 @@ def test_orders_override_deductions_close_and_only_then_the_rider_sees_it(client
     client.post("/logout")
     login(client, "op@example.com")
     client.post(f"/operator/pay/{mine.period_id}/close")
-    assert client.post(f"/operator/payouts/{mine.id}/override", data={"amount": "1", "reason": "x"}).status_code == 302
+    mine = payout_for(rider, month)  # closing recalculates first, so the row is rebuilt (same figures)
+    assert mine.period.closed_at and client.post(f"/operator/payouts/{mine.id}/override", data={"amount": "1", "reason": "x"}).status_code == 302
     db.session.add(RiderDeduction(rider_id=rider.id, name="Late change", amount=Decimal("99")))
     db.session.commit()
     payouts.calculate(payout_for(rider, month).period)  # refused: closed
@@ -219,7 +220,7 @@ def test_riders_without_a_card_are_named_not_guessed():
     rider.status = "active"
     db.session.commit()
     note = payouts.calculate(payouts.period_for("UAE", date(2026, 11, 1)))
-    assert "1 rider has no rate card" in note and payout_for(rider, date(2026, 11, 1)) is None
+    assert "No rate card in force" in note and "Test Rider (no client linked)" in note and payout_for(rider, date(2026, 11, 1)) is None
 
 
 def test_pay_pages_are_scoped_to_the_operators_markets(client):

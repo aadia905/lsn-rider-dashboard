@@ -39,7 +39,7 @@ def new_loan(rider_id: uuid.UUID):
             db.session.add(loan)
             db.session.commit()
             audit("loan_created", g.user.id, f"rider={rider.id} loan={loan.id}")
-            flash(f"Loan added. Deductions start after {loan.first_deduction:%d %b %Y}.")
+            flash(f"Loan added. The first instalment comes off the pay cycle that includes {loan.first_deduction:%d %b %Y}.")
             return redirect(url_for("operator.rider", rider_id=rider.id))
     return render_template("operator/form_page.html", form=form, heading=f"Lend to {rider.full_name}", submit="Add loan",
                            back=url_for("operator.rider", rider_id=rider.id),
@@ -121,9 +121,7 @@ def liabilities():
                                     .order_by(Rider.full_name)):
         owed = ledger.balances(rider)
         if owed:
-            adjusted = ledger.adjustments(rider.id)
-            total = max(sum((b[3] for b in owed), Decimal(0)) - adjusted, Decimal(0))
-            rows.append((rider, owed, adjusted, total))
+            rows.append((rider, owed, ledger.adjustments(rider.id), sum((b[3] for b in owed), Decimal(0))))
     pending = db.session.scalars(sa.select(LiabilityAdjustment).join(Rider).where(Rider.market.in_(g.user.markets),
                                                                                   LiabilityAdjustment.status == "pending")).all()
     totals: dict = {}
@@ -136,18 +134,21 @@ def liabilities():
 def adjust(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
     form = AdjustmentForm()
+    owed = ledger.outstanding(rider)
     if form.validate_on_submit():
-        recovery = form.kind.data == "recovery"
-        row = LiabilityAdjustment(rider_id=rider.id, kind=form.kind.data, amount=form.amount.data, note=form.note.data,
-                                  requested_by=g.user.id, status="approved" if recovery else "pending")
-        db.session.add(row)
-        db.session.commit()
-        audit("liability_" + form.kind.data, g.user.id, f"rider={rider.id} adjustment={row.id}")
-        flash("Recovery recorded." if recovery else "Write-off requested. Another operator must approve it on Liabilities.")
-        return redirect(url_for("operator.liabilities"))
+        if form.amount.data > owed:
+            form.amount.errors.append(f"That's more than the rider owes ({owed:,.2f}).")
+        else:
+            row = LiabilityAdjustment(rider_id=rider.id, kind=form.kind.data, amount=form.amount.data, note=form.note.data,
+                                      requested_by=g.user.id, status="pending")
+            db.session.add(row)
+            db.session.commit()
+            audit("liability_" + form.kind.data, g.user.id, f"rider={rider.id} adjustment={row.id}")
+            flash(f"{'Recovery' if form.kind.data == 'recovery' else 'Write-off'} requested. Another operator must approve it on Liabilities.")
+            return redirect(url_for("operator.liabilities"))
     return render_template("operator/form_page.html", form=form, heading=f"Recovery or write-off: {rider.full_name}", submit="Save",
-                           back=url_for("operator.liabilities"), intro=f"Owed now: {ledger.outstanding(rider):,.2f}. "
-                                                                       "A write-off needs a second operator's approval.")
+                           back=url_for("operator.liabilities"), intro=f"Owed now: {owed:,.2f}. "
+                                                                       "A recovery or write-off needs a second operator's approval.")
 
 
 @bp.post("/adjustments/<uuid:adjustment_id>/<any(approve, reject):decision>")
@@ -156,11 +157,13 @@ def decide_adjustment(adjustment_id: uuid.UUID, decision: str):
                                                                              Rider.market.in_(g.user.markets))) or abort(404)
     if FlaskForm().validate_on_submit() and row.status == "pending":
         if row.requested_by == g.user.id:
-            flash("You asked for this write-off, so another operator must approve it.")
+            flash("You asked for this, so another operator must approve it.")
+        elif decision == "approve" and row.amount > ledger.outstanding(row.rider):
+            flash(f"The rider now owes {ledger.outstanding(row.rider):,.2f}, less than this. Turn it down and ask again for the right amount.")
         else:
             row.status, row.approved_by = ("approved" if decision == "approve" else "rejected"), g.user.id
             db.session.commit()
-            audit(f"write_off_{row.status}", g.user.id, f"adjustment={row.id}")
+            audit(f"{row.kind}_{row.status}", g.user.id, f"adjustment={row.id}")
     return redirect(url_for("operator.liabilities"))
 
 
@@ -201,11 +204,17 @@ def bank(period_id: uuid.UUID):
 
 @bp.post("/pay/<uuid:period_id>/bank.csv")
 def bank_file(period_id: uuid.UUID):
-    """A bank-ready salary transfer file. shortcut: a generic CSV; the WPS SIF layout is still being confirmed (open question)."""
+    """A bank-ready salary transfer file. shortcut: a generic CSV; the WPS SIF layout is still being confirmed (open question).
+    With `again`, the rows already marked sent (and not since rejected or resolved), for a lost download; nothing changes."""
     period = _period_or_404(period_id)
     if not FlaskForm().validate_on_submit():
         abort(400)
-    ready, _ = _bank_rows(period)
+    again = bool(request.form.get("again"))
+    if again:
+        ready = db.session.scalars(sa.select(Payout).join(Rider).where(Payout.period_id == period.id, Payout.transfer_status == "sent")
+                                   .order_by(Rider.staff_id)).all()
+    else:
+        ready, _ = _bank_rows(period)
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["staff_id", "name", "bank", "iban", "amount", "currency", "reference"])
@@ -215,7 +224,7 @@ def bank_file(period_id: uuid.UUID):
                                                  currency, f"{'SETTLEMENT' if p.final else 'SALARY'} {period.label}")])
         p.transfer_status = "sent"
     db.session.commit()
-    audit("bank_file_exported", g.user.id, f"period={period.id} rows={len(ready)}")
+    audit("bank_file_downloaded_again" if again else "bank_file_exported", g.user.id, f"period={period.id} rows={len(ready)}")
     return Response(out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=bank-{period.market}-{period.start_date}.csv"})
 
@@ -244,14 +253,19 @@ def margin():
     picked = next((p for p in periods if str(p.id) == request.args.get("period")), periods[0] if periods else None)
     by_client, by_rider = {}, []
     if picked:
-        for line, rider_name, rider_id in db.session.execute(sa.select(PayoutLine, Rider.full_name, Rider.id).select_from(PayoutLine)
-                                                             .join(Payout, PayoutLine.payout_id == Payout.id).join(Rider, Payout.rider_id == Rider.id)
-                                                             .where(Payout.period_id == picked.id).order_by(Rider.full_name)):
+        rows = db.session.execute(sa.select(PayoutLine, Payout, Rider.full_name, Rider.id).select_from(PayoutLine)
+                                  .join(Payout, PayoutLine.payout_id == Payout.id).join(Rider, Payout.rider_id == Rider.id)
+                                  .where(Payout.period_id == picked.id).order_by(Rider.full_name, PayoutLine.id)).all()
+        for line, payout, rider_name, rider_id in rows:
             client = line.client
+            cost = line.amount
+            if payout.override_reason:  # what LSN actually pays: the typed figure, shared over the lines like the calculated one
+                count = sum(1 for row in rows if row[1] is payout)
+                cost = payout.gross * line.amount / payout.calculated if payout.calculated else payout.gross / count
             billed = (client.billing_rate or Decimal(0)) * line.orders if client else Decimal(0)
             row = by_client.setdefault(client.name if client else "No client", [0, Decimal(0), Decimal(0), client and client.billing_rate is not None])
             row[0] += line.orders
             row[1] += billed
-            row[2] += line.amount
-            by_rider.append((rider_id, rider_name, client.name if client else "", line.orders, billed, line.amount))
+            row[2] += cost
+            by_rider.append((rider_id, rider_name, client.name if client else "", line.orders, billed, cost))
     return render_template("operator/margin.html", periods=periods, picked=picked, by_client=by_client, by_rider=by_rider)

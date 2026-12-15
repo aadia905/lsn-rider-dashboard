@@ -133,7 +133,7 @@ DEDUCTION_ROWS = 4
 class DeductionForm(Form):
     """A recurring deduction under one of the market's heads (accommodation, SIM...). Blank rows are ignored."""
     head = SelectField("Deduction", default="", validate_choice=False)  # choices: the market's heads, set in the view
-    amount = DecimalField("Amount a pay cycle", places=2, render_kw={"inputmode": "decimal"},
+    amount = DecimalField("Amount a month", places=2, render_kw={"inputmode": "decimal"},
                           validators=[Optional(), NumberRange(min=0.01, max=100_000, message="Use 0.01 to 100,000.")])
     ends_on = DateField("Until (optional)", validators=[Optional()])
 
@@ -259,7 +259,7 @@ class TryForm(FlaskForm):
 
 
 class OverrideForm(FlaskForm):
-    amount = DecimalField("Final payout", validators=[DataRequired(message="Enter the amount."), NumberRange(min=0, max=1_000_000)], **MONEY)
+    amount = DecimalField("Final payout", validators=[InputRequired(message="Enter the amount."), NumberRange(min=0, max=1_000_000)], **MONEY)
     reason = StringField("Reason (riders don't see it)", filters=[lambda v: v.strip() if v else v],
                          validators=[DataRequired(message="Say why the calculated figure is wrong."), Length(max=200)])
 

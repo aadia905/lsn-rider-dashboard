@@ -7,7 +7,7 @@
   <div class="panel-head"><span>{% if payout.final %}Final settlement{% else %}Payslip{% endif %} · {{ period.label }}</span><span class="label">{{ m }}</span></div>
   <div class="panel-body">
     <h1>{{ rider.full_name }}</h1>
-    <p class="muted">{{ rider.staff_id }} · {{ period.start_date.strftime('%d %b %Y') }} to {{ (rider.exit_date if payout.final and rider.exit_date and rider.exit_date < period.end_date else period.end_date).strftime('%d %b %Y') }}{% if not payout.fixed %} · <strong>not final yet</strong>{% endif %}</p>
+    <p class="muted">{{ rider.staff_id }} · {{ period.start_date.strftime('%d %b %Y') }} to {{ (rider.exit_date if payout.final and rider.exit_date and period.start_date <= rider.exit_date < period.end_date else period.end_date).strftime('%d %b %Y') }}{% if not payout.fixed %} · <strong>not final yet</strong>{% endif %}</p>
     <h2>Earnings by client</h2>
     <div class="scroll" role="region" aria-label="Earnings by client" tabindex="0">
     <table class="board list compact">
@@ -24,7 +24,7 @@
       {% else %}<tr><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
       </tbody>
       <tfoot>
-        {% if payout.override_reason %}<tr><td colspan="4">Set by hand: {{ payout.override_reason }}</td><td class="num">{{ payout.gross | money(m) }}</td></tr>{% endif %}
+        {% if payout.override_reason %}<tr><td colspan="4">Set by hand{% if operator %}: {{ payout.override_reason }}{% endif %}</td><td class="num">{{ payout.gross | money(m) }}</td></tr>{% endif %}
         <tr><td colspan="4"><strong>Gross</strong></td><td class="num"><strong>{{ payout.gross | money(m) }}</strong></td></tr>
       </tfoot>
     </table>

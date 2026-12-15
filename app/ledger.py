@@ -8,6 +8,7 @@ forward. A final settlement nets everything: no caps, no floor, every loan in fu
 """
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 import sqlalchemy as sa
@@ -50,37 +51,52 @@ def _taken(source: str, rider_id) -> Decimal:
                              .where(PayoutDeduction.source == source, Payout.rider_id == rider_id)) or ZERO
 
 
-def carried(rider_id) -> Decimal:
-    """Recurring deductions that went unpaid, less what has since been taken as "carried forward"."""
-    short = db.session.scalar(sa.select(sa.func.coalesce(sa.func.sum(PayoutDeduction.owed - PayoutDeduction.amount), 0))
-                              .join(Payout).where(Payout.rider_id == rider_id, PayoutDeduction.source.like("rd:%"))) or ZERO
-    return max(Decimal(short) - _taken(f"carry:{rider_id}", rider_id), ZERO)
+def carried(rider_id, before=None) -> Decimal:
+    """Recurring deductions that went unpaid, less what has since been taken as "carried forward". With `before` (a
+    cycle's first day), only shortfalls of cycles that ended before it: recalculating a cycle never carries in a
+    shortfall that arose after it."""
+    short = sa.select(sa.func.coalesce(sa.func.sum(PayoutDeduction.owed - PayoutDeduction.amount), 0)).join(Payout) \
+        .where(Payout.rider_id == rider_id, PayoutDeduction.source.like("rd:%"))
+    if before is not None:
+        short = short.join(PayoutPeriod, Payout.period_id == PayoutPeriod.id).where(PayoutPeriod.end_date < before)
+    return max(Decimal(db.session.scalar(short) or 0) - _taken(f"carry:{rider_id}", rider_id), ZERO)
 
 
 def _remaining(source: str, total: Decimal, rider_id) -> Decimal:
     return max(Decimal(total) - _taken(source, rider_id), ZERO)
 
 
-def balances(rider: Rider) -> list[tuple]:
-    """Every open source with what it still owes: (head key, source, reference, remaining, the row or None)."""
-    rid, out = rider.id, []
+def balances(rider: Rider, before=None) -> list[tuple]:
+    """Every open source with what it still owes: (head key, source, reference, remaining, the row or None).
+    Approved recoveries and write-offs pay off the oldest debts first, so payroll never takes them again."""
+    rid, out = rider.id, []  # (date owed from, row tuple)
     for loan in db.session.scalars(sa.select(Loan).where(Loan.rider_id == rid, Loan.status != "closed")):
-        out.append(("loan", f"loan:{loan.id}", loan.name + (" (frozen)" if loan.status == "frozen" else ""),
-                    _remaining(f"loan:{loan.id}", loan.principal, rid), loan))
+        out.append((loan.start_date, ("loan", f"loan:{loan.id}", loan.name + (" (frozen)" if loan.status == "frozen" else ""),
+                                      _remaining(f"loan:{loan.id}", loan.principal, rid), loan)))
     for fine in db.session.scalars(sa.select(TrafficFine).where(TrafficFine.rider_id == rid, TrafficFine.status == "charged")):
-        out.append(("fine", f"fine:{fine.id}", f"Fine {fine.fine_number}", _remaining(f"fine:{fine.id}", fine.amount, rid), fine))
+        out.append((fine.offence_at.date(), ("fine", f"fine:{fine.id}", f"Fine {fine.fine_number}",
+                                             _remaining(f"fine:{fine.id}", fine.amount, rid), fine)))
     for dmg in db.session.scalars(sa.select(DamageCharge).where(DamageCharge.rider_id == rid, DamageCharge.status == "approved")):
-        out.append(("damage", f"damage:{dmg.id}", f"Damage {dmg.event_date:%d %b %Y}", _remaining(f"damage:{dmg.id}", dmg.chargeable, rid), dmg))
+        out.append((dmg.event_date, ("damage", f"damage:{dmg.id}", f"Damage {dmg.event_date:%d %b %Y}",
+                                     _remaining(f"damage:{dmg.id}", dmg.chargeable, rid), dmg)))
     for claim in db.session.scalars(sa.select(InsuranceClaim).where(InsuranceClaim.rider_id == rid, InsuranceClaim.rider_recovery > 0,
                                                                     InsuranceClaim.status.in_(("approved", "settled")))):
-        out.append(("claim", f"claim:{claim.id}", f"Claim {claim.claim_number}", _remaining(f"claim:{claim.id}", claim.rider_recovery, rid), claim))
+        out.append((claim.created_at.date(), ("claim", f"claim:{claim.id}", f"Claim {claim.claim_number}",
+                                              _remaining(f"claim:{claim.id}", claim.rider_recovery, rid), claim)))
     for adv in db.session.scalars(sa.select(Advance).where(Advance.rider_id == rid)):
-        out.append(("advance", f"advance:{adv.id}", f"Advance {adv.taken_on:%d %b %Y}", _remaining(f"advance:{adv.id}", adv.amount, rid), adv))
+        out.append((adv.taken_on, ("advance", f"advance:{adv.id}", f"Advance {adv.taken_on:%d %b %Y}",
+                                   _remaining(f"advance:{adv.id}", adv.amount, rid), adv)))
     for pen in db.session.scalars(sa.select(Penalty).where(Penalty.rider_id == rid)):
-        out.append(("penalty", f"penalty:{pen.id}", pen.reason, _remaining(f"penalty:{pen.id}", pen.amount, rid), pen))
-    if carry := carried(rid):
-        out.append(("carry", f"carry:{rid}", "Unpaid deductions from earlier cycles", carry, None))
-    return [row for row in out if row[3] > 0]
+        out.append((pen.on_date, ("penalty", f"penalty:{pen.id}", pen.reason, _remaining(f"penalty:{pen.id}", pen.amount, rid), pen)))
+    if carry := carried(rid, before):
+        out.append((date.min, ("carry", f"carry:{rid}", "Unpaid deductions from earlier cycles", carry, None)))
+    left, rows = adjustments(rid), []
+    for _, (key, source, reference, remaining, row) in sorted(out, key=lambda item: (item[0], item[1][1])):
+        cut = min(left, remaining)
+        left -= cut
+        if remaining > cut:
+            rows.append((key, source, reference, remaining - cut, row))
+    return rows
 
 
 def adjustments(rider_id) -> Decimal:
@@ -90,8 +106,8 @@ def adjustments(rider_id) -> Decimal:
 
 
 def outstanding(rider: Rider) -> Decimal:
-    """The rider's liability: everything still owed, less recoveries and write-offs. Never below zero."""
-    return max(sum((b[3] for b in balances(rider)), ZERO) - adjustments(rider.id), ZERO)
+    """The rider's liability: everything still owed, after recoveries and write-offs."""
+    return sum((b[3] for b in balances(rider)), ZERO)
 
 
 def loan_outstanding(rider: Rider) -> Decimal:
@@ -102,7 +118,7 @@ def due(rider: Rider, period: PayoutPeriod, final: bool) -> list[Due]:
     """What this cycle owes, before caps and the floor."""
     by_key = {h.key: h for h in heads(rider.market) if h.key}
     out = []
-    for key, source, reference, remaining, row in balances(rider):
+    for key, source, reference, remaining, row in balances(rider, before=period.start_date):
         if key == "loan" and not final:
             if row.status == "frozen" or period.end_date < row.first_deduction:
                 continue  # frozen (absconded), or still in its moratorium
@@ -110,7 +126,10 @@ def due(rider: Rider, period: PayoutPeriod, final: bool) -> list[Due]:
         if key in ("advance", "penalty") and not final and (row.taken_on if key == "advance" else row.on_date) > period.end_date:
             continue  # belongs to a later cycle
         out.append(Due(by_key[key], source, reference, remaining))
-    for rd in db.session.scalars(sa.select(RiderDeduction).where(RiderDeduction.rider_id == rider.id)):
+    # recurring deductions are monthly: in the monthly payout, or for a rider paid only weekly, the first week starting in the month
+    monthly = period.frequency == "monthly" or (period.start_date.day <= 7 and
+                                                not any(link.client.frequency == "monthly" for link in rider.client_links))
+    for rd in db.session.scalars(sa.select(RiderDeduction).where(RiderDeduction.rider_id == rider.id)) if monthly else ():
         if rd.ends_on is None or rd.ends_on >= period.start_date:
             out.append(Due(rd.head or by_key["other"], f"rd:{rd.id}", rd.name, rd.amount))
     return sorted(out, key=lambda d: (d.head.priority, d.head.name, d.reference))

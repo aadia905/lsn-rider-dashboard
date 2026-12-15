@@ -10,7 +10,7 @@
 </div>
 {{ market_chips('operator.liabilities', market, {}) }}
 {% if pending %}
-<h2>Write-offs waiting for approval</h2>
+<h2>Recoveries and write-offs waiting for approval</h2>
 <p>A second operator must approve each one.</p>
 <div class="table-scroll"><table class="board list compact">
   <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Amount</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Decide</span></th></tr></thead>
@@ -19,7 +19,7 @@
     <tr>
       <th scope="row">{{ a.rider.full_name }}</th>
       <td class="num">{{ a.amount | money(a.rider.market) }}</td>
-      <td>{{ a.note }}</td>
+      <td>{{ 'Recovered' if a.kind == 'recovery' else 'Write-off' }}: {{ a.note }}</td>
       <td class="row-actions">{% if a.requested_by == g.user.id %}<span class="muted">You asked for this one</span>{% else %}
         <form method="post" action="{{ url_for('operator.decide_adjustment', adjustment_id=a.id, decision='approve') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small">Approve</button></form>
         <form method="post" action="{{ url_for('operator.decide_adjustment', adjustment_id=a.id, decision='reject') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Turn down</button></form>{% endif %}

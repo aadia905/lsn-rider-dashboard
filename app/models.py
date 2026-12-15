@@ -139,7 +139,7 @@ class RiderDeduction(db.Model):
     id: Mapped[int] = mapped_column(primary_key=True)
     rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
     name: Mapped[str] = mapped_column(sa.String(80))
-    amount: Mapped[Decimal] = mapped_column(Money)  # per pay cycle
+    amount: Mapped[Decimal] = mapped_column(Money)  # per calendar month (ledger.due)
     head_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("deduction_head.id"))  # None: the "Other" head
     ends_on: Mapped[date | None]  # None: until removed
 

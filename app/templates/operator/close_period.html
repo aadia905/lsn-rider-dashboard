@@ -8,6 +8,9 @@
     <p>Riders will see their pay for this cycle, and its figures can't change after this. Orders for these dates can't be imported again. This can't be undone.</p>
     <form method="post">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if empty %}<p class="alert-box">Nobody has pay in this cycle: payroll was never calculated, or no rider has a rate card in force.</p>
+      <p><label><input type="checkbox" name="empty" value="1"> Close it with no payouts</label></p>{% endif %}
+      <p class="muted">Closing recalculates first. If any pay changed since you last looked, it stops so you can check it.</p>
       <div class="actions">
         <button type="submit" class="btn">Close cycle</button>
         <a href="{{ url_for('operator.period', period_id=period.id) }}">Cancel</a>

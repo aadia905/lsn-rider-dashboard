@@ -5,10 +5,15 @@
   <div class="panel-head"><span>Delete rider</span><span class="label">{{ rider.market }}</span></div>
   <div class="panel-body">
     <h1 dir="auto">{{ rider.full_name }}</h1>
+    {% if fixed %}
+    <p class="alert-box">{{ rider.full_name }} can't be deleted: {{ fixed }} payslip{{ 's are' if fixed != 1 else ' is' }} in a closed cycle or a settled exit, and paid history is kept.</p>
+    <p>To take them off the books, <a href="{{ url_for('operator.exit_rider', rider_id=rider.id) }}">mark them exited</a> (or set the status to Inactive).</p>
+    <p><a href="{{ url_for('operator.rider', rider_id=rider.id) }}">Back to {{ rider.full_name }}</a></p>
+    {% else %}
     <p>This deletes the rider and everything that belongs only to them:</p>
     <ul>
       <li>{{ documents }} document{{ 's' if documents != 1 }}, with any uploaded files</li>
-      <li>{{ payslips }} payslip{{ 's' if payslips != 1 }}{% if payslips %}, including closed months{% endif %}</li>
+      <li>{{ payslips }} payslip{{ 's' if payslips != 1 }} from open cycles</li>
       <li>{% if rider.user %}Their login ({{ rider.user.email }}){% else %}No login to remove{% endif %}</li>
     </ul>
     {% if vehicle %}<p>{{ vehicle.identifier }} goes back to the pool.</p>{% endif %}
@@ -20,6 +25,7 @@
         <a href="{{ url_for('operator.rider', rider_id=rider.id) }}">Cancel</a>
       </div>
     </form>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

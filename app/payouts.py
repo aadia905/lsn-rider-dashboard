@@ -42,15 +42,23 @@ class RuleError(FormulaError):
         super().__init__(f"{label}: {error}")
 
 
+MAX_MONEY = Decimal("99999999.99")  # the money columns are Numeric(10, 2)
+
+
 def compute(card: RateCard, figures: Mapping[str, Decimal]) -> Result:
-    """One client's cycle on one card: each rule's formula on the figures, then the minimum guarantee as a floor."""
-    parts, earned, on_top = [], Decimal(0), Decimal(0)
+    """One client's cycle on one card: each rule's formula on the figures, then the minimum guarantee as a floor.
+    The rules are added unrounded and the line is rounded once; each rule's shown amount is the change in the rounded
+    running total, so the shown amounts add up to the line exactly (each within a cent of its own value)."""
+    parts, earned, on_top, running = [], Decimal(0), Decimal(0), Decimal(0)
     for rule in card.rules:
         try:
-            amount = money(evaluate(rule.formula, figures))
+            amount = evaluate(rule.formula, figures)
         except FormulaError as e:
             raise RuleError(rule.label, e) from None
-        parts.append((rule.label, amount))
+        if abs(amount) > MAX_MONEY:
+            raise RuleError(rule.label, FormulaError("This rule gives more than the system can pay on one line (99,999,999.99)."))
+        parts.append((rule.label, money(running + amount) - money(running)))
+        running += amount
         if rule.after_mg:
             on_top += amount
         else:
@@ -58,18 +66,25 @@ def compute(card: RateCard, figures: Mapping[str, Decimal]) -> Result:
     orders, days = figures.get("orders", 0), figures.get("days", 0)
     qualifies = days >= card.mg_min_days and (card.mg_min_orders is None or orders >= card.mg_min_orders)
     mg = money(card.minimum_guarantee) if qualifies else Decimal(0)
-    payable = max(max(earned, mg) + on_top, mg, Decimal(0))  # penalties never take a line below the MG, or below zero
-    return Result(parts, earned, mg, mg > 0 and payable > max(earned + on_top, 0), payable)  # no "MG applied" when there is no MG to apply
+    payable = money(max(max(earned, mg) + on_top, mg, Decimal(0)))  # penalties never take a line below the MG, or below zero
+    if payable > MAX_MONEY:
+        raise FormulaError("The rules add up to more than the system can pay on one line (99,999,999.99).")
+    rules_total = max(money(earned + on_top), Decimal(0))
+    return Result(parts, earned, mg, mg > 0 and payable > rules_total, payable)  # no "MG applied" when there is no MG to apply
 
 
 def card_for(rider: Rider, link: RiderClient, period: PayoutPeriod) -> RateCard | None:
-    """The card in force on the cycle's first day: the rider's store's own card if there is one, else the client-wide one."""
-    return db.session.scalar(sa.select(RateCard).where(
-        RateCard.market == period.market, RateCard.client_id == link.client_id, RateCard.mode == rider.mode,
+    """The card in force on the cycle's first day: the rider's store's own card if there is one, else the client-wide one.
+    With no card in force that day, the earliest card starting inside the cycle covers the whole cycle (a client's first
+    card); a card replacing another mid-cycle still applies from the next cycle."""
+    match = sa.select(RateCard).where(RateCard.market == period.market, RateCard.client_id == link.client_id, RateCard.mode == rider.mode,
+                                      sa.or_(RateCard.store.is_(None), RateCard.store == link.store))
+    return db.session.scalar(match.where(
         RateCard.effective_from <= period.start_date,
         sa.or_(RateCard.effective_to.is_(None), RateCard.effective_to >= period.start_date),
-        sa.or_(RateCard.store.is_(None), RateCard.store == link.store),
-    ).order_by(RateCard.store.is_(None)).limit(1))
+    ).order_by(RateCard.store.is_(None)).limit(1)) or db.session.scalar(match.where(
+        RateCard.effective_from.between(period.start_date, period.end_date),
+    ).order_by(RateCard.effective_from, RateCard.store.is_(None)).limit(1))
 
 
 def period_for(market: str, day: date, frequency: str = "monthly") -> PayoutPeriod:
@@ -89,16 +104,17 @@ def period_for(market: str, day: date, frequency: str = "monthly") -> PayoutPeri
     return period
 
 
-def leave_days(rider_id, start: date, end: date) -> tuple[int, int]:
-    """(paid, unpaid) approved leave days inside start..end."""
-    paid = unpaid = 0
+def leave_days(rider_id, start: date, end: date) -> tuple[set[date], int]:
+    """(the paid leave days, the number of unpaid leave days) of approved leave inside start..end."""
+    paid, unpaid = set(), 0
     for leave in db.session.scalars(sa.select(Leave).where(Leave.rider_id == rider_id, Leave.status == "approved",
                                                            Leave.start_date <= end, Leave.end_date >= start)):
-        days = (min(leave.end_date, end) - max(leave.start_date, start)).days + 1
+        first, last = max(leave.start_date, start), min(leave.end_date, end)
+        days = {first + timedelta(days=i) for i in range((last - first).days + 1)}
         if leave.paid:
-            paid += days
+            paid |= days
         else:
-            unpaid += days
+            unpaid += len(days)
     return paid, unpaid
 
 
@@ -115,92 +131,115 @@ def figures(rider: Rider, client_id, start: date, end: date, days: int, share: D
     return out | {"orders": orders, "hours": hours, "days": Decimal(days), "share": share}
 
 
-def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
-    """A fresh payout for one rider, or None when no client of this frequency has a card in force."""
+def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | None, list[str]]:
+    """A fresh payout for one rider (None when no client of this frequency has a card in force), and the names of the
+    rider's clients of this frequency that have no card in force, whose figures are not paid."""
     end = min(period.end_date, rider.exit_date) if final and rider.exit_date else period.end_date
     cycle_days = (period.end_date - period.start_date).days + 1
-    paid_leave, unpaid_leave = leave_days(rider.id, period.start_date, end)
-    present_days = dict(db.session.execute(
-        sa.select(DailyOrders.client_id, sa.func.count(sa.distinct(DailyOrders.order_date)))
-        .where(DailyOrders.rider_id == rider.id, DailyOrders.order_date.between(period.start_date, end))
-        .group_by(DailyOrders.client_id)
-    ).all())
-    all_days = db.session.scalar(sa.select(sa.func.count(sa.distinct(DailyOrders.order_date))).where(
-        DailyOrders.rider_id == rider.id, DailyOrders.order_date.between(period.start_date, end))) or 0
-    worked_share = Decimal((end - period.start_date).days + 1) / cycle_days  # a final settlement pays fixed amounts to the exit date
+    # fixed amounts are paid from the join date (or the cycle start) to the exit date (a final settlement) or cycle end
+    share_start = max(period.start_date, rider.deployment_date or period.start_date)
+    paid_leave, unpaid_leave = leave_days(rider.id, share_start, end)
+    worked = {}  # client id -> the days the rider had orders for that client
+    for client_id, day in db.session.execute(sa.select(DailyOrders.client_id, DailyOrders.order_date).distinct().where(
+            DailyOrders.rider_id == rider.id, DailyOrders.order_date.between(period.start_date, end))):
+        worked.setdefault(client_id, set()).add(day)
+    all_days = set().union(*worked.values())
+    worked_share = Decimal(max((end - share_start).days + 1, 0)) / cycle_days
     fixed_share = max(worked_share - Decimal(unpaid_leave) / cycle_days, Decimal(0))
+    # paid leave counts as days present for one client's MG only: the one worked most days this cycle, else the first linked
+    links = rider.client_links
+    leave_client = max(links, key=lambda link: len(worked.get(link.client_id, ())), default=None)
     lines = []
-    for link in rider.client_links:
+    no_card = [] if links or period.frequency == "weekly" else ["no client linked"]
+    for link in links:
         if link.client.frequency != period.frequency:
             continue
         card = card_for(rider, link, period)
         if card is None:
+            no_card.append(link.client.name)
             continue
-        days = min(present_days.get(link.client_id, 0) + paid_leave, cycle_days)  # paid leave counts as days present for the MG
+        present = worked.get(link.client_id, set()) | (paid_leave if link is leave_client else set())
+        days = min(len(present), cycle_days)
         f = figures(rider, link.client_id, period.start_date, end, days, fixed_share)
         try:
             r = compute(card, f)
-        except RuleError as e:
+        except FormulaError as e:
             raise FormulaError(f"{rider.full_name}: {link.client.name}, {MODES[card.mode]} card from {card.effective_from:%d %b %Y}, {e}") from None
         lines.append(PayoutLine(client_id=link.client_id, rate_card_id=card.id, orders=int(f["orders"]), days=days,
                                 mg_applied=r.mg_applied, amount=r.payable,
                                 rule_detail=[{"label": label, "amount": str(amount)} for label, amount in r.parts]))
     if not lines:
-        return None
+        return None, no_card
     total = sum((line.amount for line in lines), Decimal(0))
+    if total > MAX_MONEY:
+        raise FormulaError(f"{rider.full_name}: the clients add up to more than the system can pay (99,999,999.99).")
     return Payout(period_id=period.id, rider_id=rider.id, orders=sum(line.orders for line in lines),
-                  attendance_days=min(all_days + paid_leave, cycle_days), calculated=total, gross=total, net=total, lines=lines,
-                  final=final)
+                  attendance_days=min(len(all_days | paid_leave), cycle_days), calculated=total, gross=total, net=total, lines=lines,
+                  final=final), no_card
 
 
 def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str | None:
-    """Rebuild the payouts of an open cycle (all paid riders, or just `rider_ids`). Overrides survive; locked final
-    settlements are left alone. Returns a note for the operator, or None. A rule that can't be worked out (a divide by
-    zero) stops the whole run, writes nothing, and the note names the rider, client and rule."""
+    """Rebuild the payouts of an open cycle (all riders with pay in it, or just `rider_ids`). Overrides survive; locked
+    final settlements and payouts already sent to the bank are left alone. Returns a note for the operator, or None. A
+    rule that can't be worked out (a divide by zero) stops the whole run, writes nothing, and the note names the rider,
+    client and rule."""
     try:
         return _recalculate(period, rider_ids, final)
     except FormulaError as e:
         return str(e)
 
 
+SENT = ("sent", "resolved")  # the money has left (or was paid another way): the payout is kept as it was
+
+
 def _recalculate(period: PayoutPeriod, rider_ids, final: bool) -> str | None:
     """calculate(), but a failing rule raises FormulaError (after rolling back) instead of returning the note."""
     if period.closed_at:
         return "This period is closed. Its figures can't change."
-    riders = sa.select(Rider).where(Rider.market == period.market)
-    riders = riders.where(Rider.id.in_(rider_ids)) if rider_ids is not None else riders.where(Rider.status.in_(PAID_STATUSES))
-    riders = db.session.scalars(riders).all()
-    old = sa.select(Payout).where(Payout.period_id == period.id, Payout.locked_at.is_(None))
+    old = sa.select(Payout).where(Payout.period_id == period.id)
     if rider_ids is not None:
-        old = old.where(Payout.rider_id.in_(rider_ids))  # a full run also drops riders no longer paid
+        old = old.where(Payout.rider_id.in_(rider_ids))
     old_rows = db.session.scalars(old).all()
-    locked = set(db.session.scalars(sa.select(Payout.rider_id).where(Payout.period_id == period.id, Payout.locked_at.is_not(None))))
-    overrides = {p.rider_id: (p.gross, p.override_reason, p.overridden_by) for p in old_rows if p.override_reason}
-    for old in old_rows:
-        db.session.delete(old)
+    keep = {p.rider_id for p in old_rows if p.locked_at or p.transfer_status in SENT}
+    riders = sa.select(Rider).where(Rider.market == period.market)
+    if rider_ids is not None:
+        riders = riders.where(Rider.id.in_(rider_ids))
+    else:  # paid riders, and anyone with figures or a payout in the cycle: an exit or a status change never loses earned pay
+        riders = riders.where(sa.or_(
+            Rider.status.in_(PAID_STATUSES),
+            Rider.id.in_(sa.select(DailyOrders.rider_id).where(DailyOrders.order_date.between(period.start_date, period.end_date))),
+            Rider.id.in_([p.rider_id for p in old_rows])))
+    riders = db.session.scalars(riders.order_by(Rider.full_name)).all()
+    carried = {p.rider_id: (p.gross, p.override_reason, p.overridden_by, p.transfer_status, p.transfer_note)
+               for p in old_rows if p.rider_id not in keep}
+    for row in old_rows:
+        if row.rider_id not in keep:
+            db.session.delete(row)
     db.session.flush()
-    no_card = 0
+    missing = []
     for rider in riders:
-        if rider.id in locked:
+        if rider.id in keep:
             continue
         try:
-            payout = _build(period, rider, final)
+            payout, no_card = _build(period, rider, final)
         except FormulaError:  # nothing is written: the earlier payouts of this cycle stay as they were
             db.session.rollback()
             raise
+        missing += [f"{rider.full_name} ({name})" for name in no_card]
         if payout is None:
-            if period.frequency == "monthly" and not any(link.client.frequency == "weekly" for link in rider.client_links):
-                no_card += 1
             continue
-        if rider.id in overrides:
-            payout.gross, payout.override_reason, payout.overridden_by = overrides[rider.id]
+        if rider.id in carried:
+            gross, reason, by, payout.transfer_status, payout.transfer_note = carried[rider.id]
+            if reason:
+                payout.gross, payout.override_reason, payout.overridden_by = gross, reason, by
         db.session.add(payout)
         ledger.apply(payout, rider, period, final)
         db.session.flush()  # the next rider's ledger must see this one's deductions
     db.session.commit()
-    if no_card:
-        return (f"{no_card} rider{'s have' if no_card != 1 else ' has'} no rate card in force for {period.label} "
-                f"(check their clients and mode, or add a card), so they weren't calculated.")
+    if missing:
+        shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
+        return (f"No rate card in force for {period.label} for {shown}: those orders weren't paid "
+                f"(check the clients and mode, or add a card).")
     return None
 
 
@@ -225,14 +264,16 @@ def override(payout: Payout, amount: Decimal | None, reason: str | None, by) -> 
 
 def final_settlement(rider: Rider) -> list[Payout]:
     """An exit: the last cycle of each frequency the rider is paid in, to the exit date, with every liability netted.
-    Each settlement is locked at once so it can be paid without waiting for its period to close. A card rule that
-    can't be worked out raises FormulaError naming the rider, client and rule, and nothing is locked."""
+    If that cycle is already closed (its pay was final), the settlement goes in the next open cycle, with nothing more
+    earned, so what the rider still owes is netted there. Each settlement is locked at once so it can be paid without
+    waiting for its period to close. A card rule that can't be worked out raises FormulaError naming the rider, client
+    and rule, and nothing is locked."""
     frequencies = sorted({link.client.frequency for link in rider.client_links}) or ["monthly"]
     out = []
     for frequency in frequencies:
         period = period_for(rider.market, rider.exit_date, frequency)
-        if period.closed_at:
-            continue
+        while period.closed_at:
+            period = period_for(rider.market, period.end_date + timedelta(days=1), frequency)
         _recalculate(period, [rider.id], final=True)  # a failing rule raises: nothing of this exit is locked
         payout = db.session.scalar(sa.select(Payout).where(Payout.period_id == period.id, Payout.rider_id == rider.id))
         if payout:

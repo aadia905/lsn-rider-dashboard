@@ -363,9 +363,10 @@ def delete_rider(rider_id: uuid.UUID):
     docs = db.session.scalars(sa.select(Document).where(Document.rider_id == rider.id)).all()
     payslips = db.session.scalars(sa.select(Payout).where(Payout.rider_id == rider.id)).all()
     vehicle = db.session.scalar(sa.select(Asset).where(Asset.rider_id == rider.id))
-    if request.method == "GET":
+    fixed = sum(1 for p in payslips if p.fixed)  # closed or settled pay is history: it is never deleted
+    if request.method == "GET" or fixed:
         return render_template("operator/delete_rider.html", rider=rider, documents=len(docs),
-                               payslips=len(payslips), vehicle=vehicle)
+                               payslips=len(payslips), fixed=fixed, vehicle=vehicle), 409 if fixed and request.method == "POST" else 200
     name = rider.full_name
     for row in [*docs, *payslips]:  # payslips take their lines and deductions with them
         db.session.delete(row)
@@ -679,6 +680,9 @@ def override(payout_id: uuid.UUID):
     if payout.fixed:
         flash("This payout is closed (or a settled exit). Its figures can't change.")
         return back
+    if payout.transfer_status in payouts.SENT:
+        flash("This payout was already sent to the bank (or paid another way). Its figures can't change.")
+        return back
     if request.form.get("clear"):
         payouts.override(payout, None, None, g.user.id)
         audit("payout_override_cleared", g.user.id, f"payout={payout.id}")
@@ -917,12 +921,32 @@ def close_period(period_id: uuid.UUID):
     period = _period_or_404(period_id)
     if period.closed_at:
         return redirect(url_for("operator.period", period_id=period.id))
+    def pay():
+        return {p.rider_id: (p.gross, p.net, p.calculated) for p in db.session.scalars(sa.select(Payout).where(Payout.period_id == period.id))}
     if request.method == "POST":
+        before = pay()
+        try:  # close what the inputs say now, never figures left stale by a later edit
+            note = payouts._recalculate(period, None, False)
+        except FormulaError as e:
+            flash(f"Not closed: {e}")
+            return redirect(url_for("operator.period", period_id=period.id))
+        after = pay()
+        if before != after:
+            audit("payouts_recalculated", g.user.id, f"period={period.id}")
+            changed = sum(1 for r in before.keys() | after.keys() if before.get(r) != after.get(r))
+            flash(f"Not closed: pay changed for {changed} rider{'s' if changed != 1 else ''} since the last calculation (orders, a rate "
+                  f"card or deductions changed). It's recalculated now: check the figures, then close again. {note or ''}".strip())
+            return redirect(url_for("operator.period", period_id=period.id))
+        if not after and not request.form.get("empty"):
+            flash("Nobody has pay in this cycle. Tick the box to close it empty.")
+            return render_template("operator/close_period.html", period=period, empty=True)
+        if note:
+            flash(note)
         payouts.close(period)
         audit("payout_period_closed", g.user.id, f"period={period.id}")
-        flash(f"{period.start_date:%B %Y} is closed. Riders can now see their pay for it.")
+        flash(f"{period.label} is closed. Riders can now see their pay for it.")
         return redirect(url_for("operator.period", period_id=period.id))
-    return render_template("operator/close_period.html", period=period)
+    return render_template("operator/close_period.html", period=period, empty=not pay())
 
 
 # --- Vehicles ----------------------------------------------------------------------------
