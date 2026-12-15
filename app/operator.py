@@ -420,18 +420,6 @@ def fleet():
 OTHER = "other"
 
 
-def _document_types(market: str) -> list[DocumentType]:
-    """The market's document types, creating its tracked set on first use (a fresh install has none)."""
-    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    missing = [name for name in documents.tracked(market) if name not in {t.name for t in types}]
-    if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, for_mode=documents.FOR_MODE.get(n), rider_uploads=n == documents.LICENCE,
-                                        password_protected=n in documents.PASSWORD_PROTECTED) for n in missing)
-        db.session.commit()
-        types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    return list(types)
-
-
 @bp.get("/emirates-id")
 def cards():
     """Current Emirates IDs; the operator marks when the physical card arrives and is handed over."""
@@ -530,7 +518,7 @@ def _resolve_other(form: DocumentForm, market: str, allowed: list[DocumentType])
 @bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    allowed = _document_types(rider.market)
+    allowed = documents.ensure_types(rider.market)
     page = {"heading": f"Add a document for {rider.full_name}", "back": url_for("operator.rider", rider_id=rider.id),
             "intro": "This becomes the rider's current document; the previous one is kept as history. The scan is optional."}
     picked = request.form.get("document_type") or request.args.get("type")  # preselected from a "missing" link
