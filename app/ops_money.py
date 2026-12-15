@@ -117,11 +117,12 @@ def market_settings():
 def liabilities():
     """Everything riders owe LSN, absconded riders included; write-offs waiting for a second operator."""
     rows = []
-    for rider in db.session.scalars(riders_query(g.user).where(Rider.market.in_([_market()] if _market() else g.user.markets))
-                                    .order_by(Rider.full_name)):
-        owed = ledger.balances(rider)
-        if owed:
-            adjusted = ledger.adjustments(rider.id)
+    riders = db.session.scalars(riders_query(g.user).where(Rider.market.in_([_market()] if _market() else g.user.markets))
+                                .order_by(Rider.full_name)).all()
+    balances, adjustments = ledger.balances_many([r.id for r in riders]), ledger.adjustments_many([r.id for r in riders])
+    for rider in riders:
+        if owed := balances[rider.id]:
+            adjusted = adjustments.get(rider.id, Decimal(0))
             total = max(sum((b[3] for b in owed), Decimal(0)) - adjusted, Decimal(0))
             rows.append((rider, owed, adjusted, total))
     pending = db.session.scalars(sa.select(LiabilityAdjustment).join(Rider).where(Rider.market.in_(g.user.markets),

@@ -56,8 +56,10 @@ def dashboard():
               "31–60 days": count(docs.where(Document.expiry_date.between(now + timedelta(days=31), now + timedelta(days=60)))),
               "61–90 days": count(docs.where(Document.expiry_date.between(now + timedelta(days=61), now + timedelta(days=90))))}
     book: dict = {}
-    for r in db.session.scalars(riders.where(Rider.status != "onboarding")):
-        book[r.market] = book.get(r.market, 0) + ledger.outstanding(r)
+    rows = db.session.execute(sa.select(Rider.id, Rider.market).where(Rider.market.in_(markets), Rider.status != "onboarding")).all()
+    owed = ledger.outstanding_many([rid for rid, _ in rows])
+    for rid, market in rows:
+        book[market] = book.get(market, 0) + owed[rid]
     open_counts = {
         "Open tasks": (count(sa.select(Task).where(Task.market.in_(markets), Task.status == "open")), url_for("operator.tasks")),
         "Overdue tasks": (count(sa.select(Task).where(Task.market.in_(markets), Task.status == "open", Task.due_date < now)), url_for("operator.tasks")),

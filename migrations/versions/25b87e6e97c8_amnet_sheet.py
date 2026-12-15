@@ -502,7 +502,7 @@ def downgrade():
         batch_op.drop_column('staff_id')
 
     # shortcut: a rider with several clients keeps the first one by id; the others are lost on downgrade
-    op.execute("UPDATE rider SET client_id = (SELECT MIN(client_id) FROM rider_client WHERE rider_client.rider_id = rider.id)")
+    op.execute("UPDATE rider SET client_id = (SELECT client_id FROM rider_client WHERE rider_client.rider_id = rider.id ORDER BY client_id LIMIT 1)")
 
     with op.batch_alter_table('rate_card', schema=None) as batch_op:
         batch_op.drop_column('store')

@@ -164,7 +164,8 @@ def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str 
 
 
 def _recalculate(period: PayoutPeriod, rider_ids, final: bool) -> str | None:
-    """calculate(), but a failing rule raises FormulaError (after rolling back) instead of returning the note."""
+    """calculate(), but a failing rule raises FormulaError (after rolling back) instead of returning the note.
+    The rollback discards anything the caller has not committed: commit your own changes before calling."""
     if period.closed_at:
         return "This period is closed. Its figures can't change."
     riders = sa.select(Rider).where(Rider.market == period.market)

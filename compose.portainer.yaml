@@ -73,7 +73,7 @@ services:
     image: ghcr.io/gamershamer905/lsn-rider-dashboard-app:latest
     restart: unless-stopped
     # shortcut: runs on start, then every 24 hours from then (not at a fixed time); use cron or a job runner for that
-    command: ["sh", "-c", "while :; do flask run-daily; flask send-alerts; sleep 86400; done"]
+    command: ["sh", "-c", "while :; do for job in run-daily send-alerts; do flask $$job || echo \"scheduler: flask $$job FAILED (exit $$?)\" >&2; done; sleep 86400; done"]
     environment:
       DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
       SECRET_KEY: ${SECRET_KEY}
