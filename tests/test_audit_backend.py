@@ -177,3 +177,83 @@ def test_rider_cannot_read_incident_evidence(client):
     db.session.add(row)
     db.session.commit()
     assert _forbidden_for_rider(client, rider, "get", f"/operator/incidents/{row.id}/evidence") == 403
+
+
+# --- rule blocks punish a set of fines once ------------------------------------------------------------------
+
+def _fine(rider, number):
+    db.session.add(TrafficFine(market="UAE", fine_number=number, plate="P1", offence_at=utcnow() - timedelta(days=3), amount=Decimal(100),
+                               rider_id=rider.id, status="charged"))
+    db.session.commit()
+
+
+def test_rule_block_penalises_once_across_a_lift_and_reblock_cycle(app):
+    rider = make_rider()
+    rider.status = "active"
+    for key, value in (("blocking_enabled", "yes"), ("block_after_fines", "2"), ("block_penalty", "50"), ("block_days", "7")):
+        settings.put("UAE", key, value)
+    _fine(rider, "A1"), _fine(rider, "A2")
+    assert workflows.apply_block_rules("UAE") == (1, 0)
+    rider.blocked_at = utcnow() - timedelta(days=8)
+    db.session.commit()
+    assert workflows.apply_block_rules("UAE") == (0, 1)  # lifted
+    assert workflows.apply_block_rules("UAE") == (0, 0)  # the same two fines don't block or fine again
+    assert db.session.scalar(sa.select(sa.func.count()).select_from(Penalty)) == 1
+    _fine(rider, "B1")
+    assert workflows.apply_block_rules("UAE") == (0, 0)  # one new fine is below the limit
+    _fine(rider, "B2")
+    assert workflows.apply_block_rules("UAE") == (1, 0)  # a new qualifying set blocks and penalises once more
+    assert db.session.scalar(sa.select(sa.func.count()).select_from(Penalty)) == 2
+
+
+# --- first-use races -----------------------------------------------------------------------------------------
+
+def test_task_insert_survives_losing_the_race(app, monkeypatch):
+    db.session.add(workflows.Task(market="UAE", source_key="doc:1", kind="renewal", title="x", due_date=today()))
+    db.session.commit()
+    monkeypatch.setattr(db.session, "scalar", lambda *a, **k: None)  # the existence check saw nothing: the other writer was not visible yet
+    assert workflows._task("UAE", "doc:1", "renewal", "x", today()) == 0
+    monkeypatch.undo()
+    assert db.session.scalar(sa.select(sa.func.count()).select_from(workflows.Task)) == 1
+
+
+def test_heads_survive_losing_the_race(app, monkeypatch):
+    from app import ledger
+    from app.models import DeductionHead
+    db.session.add(DeductionHead(market="UAE", key="advance", name="Advance", priority=2))
+    db.session.commit()
+    real, calls = db.session.scalars, []
+
+    def blind_once(*args, **kwargs):
+        calls.append(1)
+        return type("Empty", (), {"all": lambda self: []})() if len(calls) == 1 else real(*args, **kwargs)
+
+    monkeypatch.setattr(db.session, "scalars", blind_once)
+    names = [h.name for h in ledger.heads("UAE")]
+    assert names.count("Advance") == 1 and len(names) == len(ledger.DEFAULT_HEADS)
+
+
+# --- scheduler jobs fail loudly ------------------------------------------------------------------------------
+
+def test_run_daily_logs_a_failing_market_and_exits_nonzero(app, monkeypatch):
+    make_rider(), make_rider("K", market="KSA")
+    calls = []
+
+    def boom(market):
+        calls.append(market)
+        if market == "KSA":
+            raise RuntimeError("broken")
+        return 0
+
+    monkeypatch.setattr(workflows, "sync_tasks", boom)
+    result = app.test_cli_runner().invoke(workflows.run_daily_command)
+    assert result.exit_code == 1
+    assert calls == ["KSA", "UAE"]  # the other market still ran
+    assert "KSA: FAILED" in result.output and "UAE: 0 new task" in result.output
+
+
+def test_send_alerts_exits_nonzero_on_failure(app, monkeypatch):
+    from app import alerts
+    app.config["ALERTS_EMAIL_ENABLED"] = True
+    monkeypatch.setattr(alerts, "build_alerts", lambda: (_ for _ in ()).throw(RuntimeError("down")))
+    assert app.test_cli_runner().invoke(alerts.send_alerts_command).exit_code == 1

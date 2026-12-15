@@ -5,6 +5,7 @@ provider is wired in: when LSN picks one, replace `send()` and keep the rest.
 """
 
 import logging
+import sys
 from datetime import timedelta
 
 import click
@@ -51,7 +52,12 @@ def send_alerts_command():
     if not current_app.config["ALERTS_EMAIL_ENABLED"]:
         click.echo("Email alerts are off (ALERTS_EMAIL_ENABLED=false). Nothing sent.")
         return
-    alerts = build_alerts()
-    for user, subject, lines in alerts:
-        send(user, subject, lines)
+    try:
+        alerts = build_alerts()
+        for user, subject, lines in alerts:
+            send(user, subject, lines)
+    except Exception:
+        log.exception("send-alerts FAILED")
+        click.echo("send-alerts FAILED (see the traceback above).", err=True)
+        sys.exit(1)
     click.echo(f"{len(alerts)} alert email(s) passed to the stub sender (logged, not sent).")

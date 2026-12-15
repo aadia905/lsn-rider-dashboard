@@ -14,7 +14,7 @@ docker compose exec app flask seed           # fake data; prints dummy logins on
 
 Start over: `docker compose exec app flask seed --reset`. Wipe everything: `docker compose down -v`.
 
-Three containers run: `db`, `app` (the site and `/api/v1`, migrating the database on start) and `scheduler`, which runs `flask run-daily` and `flask send-alerts` on start and every 24 hours after.
+Three containers run: `db`, `app` (the site and `/api/v1`, migrating the database on start) and `scheduler`, which runs `flask run-daily` and `flask send-alerts` on start and every 24 hours after. A failing job is logged with its traceback, the other job and the next day's run still happen, and `docker compose logs scheduler` shows `... FAILED (exit 1)` (the commands exit 1 on failure, so a cron or job runner sees it too).
 
 ### Portainer
 

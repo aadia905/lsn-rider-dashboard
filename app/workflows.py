@@ -3,6 +3,8 @@ absconding, performance flags. `sync(market)` brings tasks and rule blocks up to
 the task list opens and from `flask run-daily`.
 """
 
+import logging
+import sys
 import uuid
 from datetime import date, datetime, timedelta
 
@@ -11,7 +13,7 @@ import sqlalchemy as sa
 from flask.cli import with_appcontext
 
 from . import documents, settings
-from .models import (Asset, Attendance, DailyOrders, Document, DocumentType, Leave, Loan, Penalty, Rider, RiderLocation, RosterShift, Task,
+from .models import (Asset, AuditEvent, Attendance, DailyOrders, Document, DocumentType, Leave, Loan, Penalty, Rider, RiderLocation, RosterShift, Task,
                      TrafficFine, User, db, today, utcnow)
 
 # document type -> days before expiry the renewal task opens (the sheet: visa T-60, licence T-30)
@@ -19,6 +21,8 @@ RENEWAL_DAYS = {documents.VISA: 60, documents.LICENCE: 30, documents.INSURANCE: 
                 documents.IQAMA: 30, documents.LABOUR: 30}
 VEHICLE_DAYS = 30
 SERVICE_DAYS = 7
+
+log = logging.getLogger("workflows")
 
 
 def _current(rider: Rider, name: str) -> Document | None:
@@ -74,7 +78,11 @@ def rosterable(rider: Rider, day: date, asset: Asset | None = None, pre: dict | 
 def _task(market: str, key: str, kind: str, title: str, due: date, rider_id=None, asset_id=None) -> int:
     if db.session.scalar(sa.select(Task.id).where(Task.source_key == key)):
         return 0
-    db.session.add(Task(market=market, source_key=key, kind=kind, title=title, due_date=due, rider_id=rider_id, asset_id=asset_id))
+    try:
+        with db.session.begin_nested():
+            db.session.add(Task(market=market, source_key=key, kind=kind, title=title, due_date=due, rider_id=rider_id, asset_id=asset_id))
+    except sa.exc.IntegrityError:  # another request or run-daily opened it between our check and insert
+        return 0
     return 1
 
 
@@ -137,14 +145,22 @@ def apply_block_rules(market: str) -> tuple[int, int]:
     limit = int(settings.number(market, "block_after_fines"))
     if limit > 0:
         since = datetime.combine(now - timedelta(days=30), datetime.min.time())
-        counts = db.session.execute(sa.select(TrafficFine.rider_id, sa.func.count()).where(
+        # Fines already punished by an earlier rule block don't count again: only those recorded after the rider's last one.
+        last = dict(db.session.execute(sa.select(AuditEvent.detail, sa.func.max(AuditEvent.at)).where(AuditEvent.event == "rule_block")
+                                       .group_by(AuditEvent.detail)).all())
+        fines = db.session.execute(sa.select(TrafficFine.rider_id, TrafficFine.created_at).where(
             TrafficFine.market == market, TrafficFine.rider_id.is_not(None), TrafficFine.status != "waived",
-            TrafficFine.offence_at >= since).group_by(TrafficFine.rider_id)).all()
+            TrafficFine.offence_at >= since)).all()
+        counts: dict = {}
+        for rider_id, created in fines:
+            if created > last.get(f"rider={rider_id}", datetime.min):
+                counts[rider_id] = counts.get(rider_id, 0) + 1
         penalty = settings.number(market, "block_penalty")
-        for rider_id, count in counts:
+        for rider_id, count in counts.items():
             rider = db.session.get(Rider, rider_id)
             if count >= limit and rider.blocked_at is None and rider.status == "active":
                 block(rider, f"{count} traffic fines in 30 days", by_rule=True)
+                db.session.add(AuditEvent(event="rule_block", detail=f"rider={rider.id}"))
                 if penalty > 0:
                     db.session.add(Penalty(rider_id=rider.id, on_date=now, amount=penalty, reason="Block rule: traffic fines"))
                 blocked += 1
@@ -240,9 +256,20 @@ def prune_locations(market: str) -> int:
 @click.command("run-daily")
 @with_appcontext
 def run_daily_command():
-    """Open renewal and service tasks, apply block rules, prune old locations (run it daily from cron)."""
+    """Open renewal and service tasks, apply block rules, prune old locations (run it daily from cron).
+    A market that fails is logged with its traceback and the others still run; the exit code is 1 if any failed."""
+    failed = False
     for market in sorted({m for (m,) in db.session.execute(sa.select(Rider.market).distinct())}):
-        made = sync_tasks(market)
-        blocked, lifted = apply_block_rules(market)
-        pruned = prune_locations(market)
+        try:
+            made = sync_tasks(market)
+            blocked, lifted = apply_block_rules(market)
+            pruned = prune_locations(market)
+        except Exception:
+            db.session.rollback()
+            log.exception("run-daily FAILED for market %s", market)
+            click.echo(f"{market}: FAILED (see the traceback above).", err=True)
+            failed = True
+            continue
         click.echo(f"{market}: {made} new task(s), {blocked} blocked, {lifted} block(s) lifted, {pruned} old location(s) deleted.")
+    if failed:
+        sys.exit(1)
