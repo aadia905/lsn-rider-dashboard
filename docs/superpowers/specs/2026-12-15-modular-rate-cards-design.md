@@ -1,108 +1,106 @@
-# Modular rate cards: design
+# Modular rate cards: design (v2, on the merged AMNET pay system)
+
+v1 of this design was written for the older salary-only code. Main has since merged the AMNET pay system (`ab6de70`): clients, rider–client links, per-client rate cards with slabs, minimum guarantee (MG), fuel, fixed salary and incentives, daily order imports, and one payout line per client. v2 builds on that and replaces v1.
 
 ## Why
 
-Operators supply riders to several delivery companies, and each company pays in its own way: per order, per km, in tiers, a guaranteed minimum, or something unusual. Today pay is a single typed-in salary (`app/payouts.py`), so operators can't express any of that. They want to **create rate cards**, **apply them to groups of riders**, and use preset rules for the common cases plus a formula for anything else.
+Operators supply riders to several clients, and each client pays in its own way. The merged card has a fixed shape: order slabs paid "whole cycle at the band reached", MG, fuel, fixed salary and incentives. Operators can't pay per km, use slabs where each band pays its own rate, or express anything unusual. They want cards that are **modular**: the common pieces ready-made, plus a formula for anything else.
+
+## Decided in conversation
+
+- **A group is a client.** Operators already create clients and link riders to them (`RiderClient`), and that link decides which card applies. There is no separate group entity.
+- **A rider working for several clients is paid by each client's card, added together.** The merged system already works this way: one `PayoutLine` per client.
+- **Presets write formulas, and one engine runs them** (approach A). Each preset is a form that writes a formula, so there's a single engine, and the operator can see the formula behind any preset.
+- **Tiers: the operator chooses the mode.** Either each band pays its own rate, or the whole cycle is paid at the band reached.
+- **Figures come in by CSV, or are typed in by the operator.** Riders don't enter their own.
 
 ## Goals
 
-- An operator creates any number of rate cards in their market. A card is a list of rules.
-- Preset rules: AED per order, AED per km, tiers, fixed monthly amount. Plus a **formula** rule for anything else.
-- An operator creates groups of riders. A rider can be in any number of groups. Cards are applied to groups.
-- A rider in several groups is paid by **every** card that reaches them, **added together**.
-- Each month's orders, kilometres and any other figures come in by **CSV per company** or are **typed in or corrected by the operator**.
-- Riders see, for closed months, which card and rule each part of their pay came from.
+- Add rules to a rate card: **per km**, **tiers on any figure** (either mode), and **formula**.
+- Let the existing order slabs use either mode. Today's behaviour, the whole cycle at the band reached, stays the default.
+- The order import (CSV and `/api/v1`) accepts **km** and any other numeric column per day, so formulas can use them.
+- The payout line, the operator's period page and the rider's payslip show what each rule paid.
+- A "Try it" box on the card shows what the card would pay for figures the operator types in.
 
 ## Non-goals
 
-- Riders entering their own figures.
-- Daily figures. Figures are per rider, per company, per month.
-- Keeping old versions of a card. Closed months keep the amounts they were paid; editing a card only changes open months.
-- Approval workflows and currencies other than AED.
+- A separate rider-groups feature (a group is a client).
+- Converting the existing fixed fields (MG, fuel, fixed salary, incentives) into rules. They stay as they are and act as the built-in presets.
+- Editing a card once a closed month or a locked settlement has used it. The existing rule stands: start a new card from a date.
 
-## Anti-goals (failure even if it works)
+## Anti-goals
 
 - A formula box that can run code or hang the server.
-- The same orders paid twice because a rider is in two groups.
-- A closed month's pay changing after a card edit.
-- Presets and formulas giving different answers for the same rule.
+- Any change to what existing cards pay. Every card without rules, and in the default slab mode, must give exactly today's figures.
+- A closed month's payslip changing after a card edit.
+
+## Constraints
+
+- Builds on `app/payouts.py` (`compute`, `_build`), `RateCard`/`RateSlab`/`RateIncentive`, `DailyOrders`, `app/imports.py` (`_orders`), and the card pages in `app/operator.py`.
+- Money is `Decimal`, and amounts are rounded with `payouts.money`. Everything is scoped to the operator's markets. Changes are audited with `audit()`. Every page works on phone and desktop.
+- Weekly and monthly cycles both work: "the cycle" below means either.
 
 ## Approaches considered
 
-- **A. Presets generate formulas, and one engine runs them (chosen).** Each preset is a form that writes a formula, so there's one engine and one set of tests, and the operator can see the formula behind any preset.
-- B. Presets as separate code, with formulas on the side. Rejected: two engines that can disagree, and every new preset needs code.
-- C. Formulas only, with an examples page. Rejected: too hard for operators who don't think in formulas.
+- **Rules added to the existing card (chosen).** Keep the merged fields and add an ordered list of rules run by the formula engine. Existing cards and paid months are untouched, and the diff is small.
+- Convert the whole card into rules. This would be the most uniform, but it rewrites working pay maths and migrates every card for no gain to operators.
+- A parallel rate-card system (v1). Rejected: it duplicates clients, cards and payout lines that now exist.
 
-## Data
+## The formula engine (`app/formulas.py`, unchanged from v1)
 
-New tables, all scoped to a market like the rest of the app:
+- Allowed: numbers, figure names, `+ - * /`, brackets, comparisons, `and or not`, and `min max round(x, n) floor ceil if(cond, then, else)`. Nothing else: no `**`, attributes, subscripts, keywords or other names. It is parsed with Python's `ast` against an allow-list. No `eval`, and no new dependency.
+- It uses `Decimal` arithmetic. A missing figure counts as 0. Formulas are at most 500 characters.
+- On save, a formula is checked for parse errors, the allow-list and function argument counts. It isn't evaluated, because sample values would falsely reject formulas such as `orders / (km - 1)`.
+- If it divides by zero or fails at calculation time, the cycle's calculation stops with a message naming the rider, client, card and rule, and nothing is written.
 
-- `company`: (market, name), unique per market. Examples: Talabat, Noon.
-- `rider_group`: (market, name), unique per market.
-- `rider_group_member`: (group_id, rider_id), primary key on both.
-- `rate_card`: market, name, `company_id` (nullable: a card with no company, such as a night bonus or a group salary), `minimum` (nullable money: the card pays at least this if the rider had any figures for its company, or always if the card has no company).
-- `rate_card_rule`: card_id, position, kind (`per_order` | `per_km` | `tiers` | `fixed` | `formula`), label, `params` (JSON: the preset form's inputs), `formula` (text: what the engine runs; generated for presets, typed for `formula`).
-- `rate_card_group`: (card_id, group_id). A card can be applied to many groups, and a group can have many cards.
-- `activity`: period_id, rider_id, company_id, `figures` (JSON of name → number, e.g. `{"orders": 412, "km": 980.5, "hours": 160}`), source (`import` | `manual`), updated_at. Unique on (period, rider, company).
-- `payout_line`: payout_id, card name, rule label, amount. A snapshot, so later card edits never change a closed payout.
+## Figures
 
-`Rider.salary`, the salary period and the onboarding-cost recovery stay as they are. See "Salary" below.
+The figures for one rider, one client and one cycle are what formulas and tiers read:
 
-## The formula engine
+| Name | Meaning |
+|---|---|
+| `orders` | sum of `DailyOrders.orders` (as today) |
+| `days` | days present plus paid leave, capped at the cycle length (the same `days` the MG uses) |
+| `hours` | sum of `DailyOrders.hours` |
+| `km` and any extra column | sum of the extra figures on `DailyOrders` |
+| `rate` | the order-slab rate reached (0 with no slabs) |
 
-- Allowed: numbers; figure names (`orders`, `km`, or any CSV column name made into a lowercase identifier); `+ - * /`; brackets; comparisons; `and`/`or`/`not`; and the functions `min`, `max`, `round(x, n)`, `floor`, `ceil`, `if(condition, then, else)`.
-- Not allowed: everything else, including `**`, attribute access, subscripts, lambdas and other names. Parsed with Python's `ast` module and walked against this allow-list. No `eval`, no new dependency.
-- Arithmetic uses `Decimal`. A figure missing from that month counts as 0. A formula is at most 500 characters.
-- Checked on save: it must parse, and it must evaluate without error on sample figures. The operator sees the error inline.
-- Division by zero or another failure during a run stops that month's calculation with a message naming the rider, card and rule. Nothing is half-written.
+- **Storage:** `DailyOrders` gains `figures` (JSON of name to decimal string, nullable).
+- **Import:** the orders import accepts optional extra numeric columns beyond `rider, date, orders, client, hours`. Each header is made into a figure name (lowercase, non-alphanumerics become `_`). A header that is empty, starts with a digit, is a function name or a keyword, or collides with another header or with `orders`, `days`, `hours` or `rate` makes the import refuse the whole file, naming the column. Values must be numbers of 0 or more; an empty cell is skipped.
+- **Typing figures in:** this uses the existing per-day orders entry if there is one. If there isn't, the builder adds a small "Add or fix a day" form (rider, client, date, orders, hours, figures as `km=42.5, tips=10`) on the period page.
 
-### What the presets generate
+## Rules on a card
+
+`RateRule`: `card_id`, `position`, `kind` (`per_km` | `tiers` | `formula`), `label`, `params` (JSON: the form's inputs), `formula` (the text the engine runs).
 
 | Preset | Form | Formula |
 |---|---|---|
-| Per order | rate | `orders * 5` |
-| Per km | rate, optional "after the first N km" | `max(0, km - 100) * 0.5` |
-| Tiers | figure (orders or km), rows of (up to, rate), and a mode choice | see below |
-| Fixed | amount | `3000` |
+| Per km | rate, optional "after the first N km" | `km * 0.5` or `max(0, km - 100) * 0.5` |
+| Tiers | figure (any figure name), bands (up to, rate), mode | slab: `min(x, 300) * 5 + max(0, x - 300) * 6`; whole: `if(x <= 300, x * 5, x * 6)` (nested for more bands) |
 | Formula | free text | as typed |
 
-The operator chooses the tier mode on each tiers rule (decided by the operator, not fixed by the app):
+- `RateCard.slab_mode`: `whole` (default, today's behaviour) or `slab`. In `slab` mode, `base` is the sum of each band's orders times that band's rate, and `rate` (for fuel percent and the formula figure) is the top band reached.
+- **Where rules count:** the rules total is added to earnings **before** the MG check, together with `fixed + base + fuel`. So rule earnings count towards the guarantee, and if the MG applies it replaces them, with no fuel on top, as today. Incentives are still added after.
+- **Negative results:** a rule may come out negative (a penalty), but the line's amount is never below 0.
+- **Snapshot:** `PayoutLine` gains `rules` (Money, the total) and `rule_detail` (JSON list of `{label, amount}`), so closed payslips never change.
 
-- **Each slab at its own rate** (like tax brackets): `min(orders, 300) * 5 + max(0, orders - 300) * 6`
-- **Whole amount at the tier reached**: `if(orders > 300, orders * 6, orders * 5)`, with nested `if`s when there are more tiers.
+## Screens
 
-The form describes each mode in plain words with a worked example ("400 orders pays …").
-
-## How a month is calculated
-
-This rebuilds an open period, replacing `payouts.calculate`. For each active rider in the market:
-
-1. Find their cards: every card applied to any group they're in. **A card reached through two groups counts once.**
-2. For each card, take the figures from the rider's `activity` row for the card's company. A card with no company sees the sum of the rider's figures across all companies.
-3. The card total is the sum of its rules, raised to `minimum` where that applies and **floored at 0**. Write one `payout_line` per rule.
-4. Gross = the monthly salary (if any) + the sum of the card totals. The recovery deduction and net work as today.
-
-A rider with no salary, no cards and no figures gets no payout, as now. Closed periods refuse recalculation, as now.
-
-## Salary
-
-In the conversation I proposed turning each rider's salary into a card. Writing it up showed that would need one group per rider just to carry one number. Instead, **the salary field stays** and appears as a "Salary" line in the breakdown, while the Fixed preset covers salaries shared by a whole group. **This changes what was discussed; please check it.**
-
-## Getting figures in
-
-- **CSV per company.** The operator picks a company and a month, then uploads a file. The header must contain `rider_email`. Every other column must be numeric and becomes a figure (`orders`, `km` and so on). Reuse the old import's safety rules (commit `db43638`): UTF-8 only, 2 MB cap, riders matched by login email within the operator's markets, problems listed per line, closed months refused. A file replaces that company's rows **for the riders it lists**, and leaves other riders' rows, including manual ones, alone.
-- **Manual.** On the period page, the operator can add or edit a rider's figures for a company. The row is marked `manual`.
-
-## Screens (operator, must work on desktop and phone)
-
-- **Rate cards:** a list, plus an editor with name, company, minimum and rules. Add a rule from the preset list; a "Show formula" link on each preset; a formula rule with a text box and a live "with orders = 400, km = 900 this pays …" preview using sample figures.
-- **Groups:** a list, a group page with members (add or remove riders) and the cards applied to it. The rider page lists the rider's groups.
-- **Companies:** managed inline from the card editor and the import form (just a name).
-- **Pay / period:** the import form gains a company picker. Each payout shows its per-card lines.
-- **Rider view:** closed months show each line (card, rule, amount), then deductions, then net.
-
-All card, group and figure changes go through the existing `audit()`.
+- **Card page** (new, `GET /operator/rate-cards/<id>`): the card's existing figures, the slab mode, and the rules, each with a plain-English line and a "Show formula" disclosure.
+  - While no closed month or locked settlement has used the card (`_card_used_by_closed_month`), the operator can add, reorder and delete rules and change the slab mode. After that the page is read-only, with the existing hint to start a new card.
+  - It has a "Try it" form (`orders=400, days=26, km=900`) that shows each part (base, fuel, fixed, each rule, MG, incentives) and the line total.
+- **New card form:** gains the slab mode. When the new card takes over from a previous card (same client, mode and store), it **copies that card's rules**, so operators don't retype them.
+- **Rate cards list:** each card links to its page and shows a rule count.
+- **Period page and rider payslip:** each client line lists its rule amounts under the orders and days.
+- **Orders import page/template:** mentions the optional extra columns (`km`, and so on).
 
 ## Left to the builder
 
-Template layout and wording, following the existing operator pages and DESIGN.md; migration ordering; the sample figures used for checking and previewing; updating the seed with a placeholder card labelled as such, `docs/data-model.md`, and open question #14; and tests (the engine allow-list and edge cases, tiers, dedupe across groups, minimum and floor, import replacement scope, closed-period refusal).
+Template wording and layout following DESIGN.md; migration details; how the rule add-form shows only the fields for the chosen kind (server-rendered, no JS required); seed data (one seeded card gets a per-km rule and the sample orders get `km`, all fake); updating `docs/data-model.md`, `docs/open-questions.md` and the README imports section; and tests. The tests cover:
+- the engine's allow-list and edge cases
+- both slab modes, on order slabs and on tier rules
+- rules before the MG
+- the negative floor
+- every existing payout test still passing unchanged
+- import header rules
+- a closed month's lines staying fixed after editing a new card
