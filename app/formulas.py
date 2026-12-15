@@ -22,6 +22,10 @@ _BINOPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
 _CMPS = {ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge,
          ast.Eq: operator.eq, ast.NotEq: operator.ne}
 _ONE, _ZERO = Decimal(1), Decimal(0)
+MAX_VALUE = 10 ** 12  # keeps every result safely roundable to 0.01
+
+
+_TOO_BIG = "This formula gives a number too large or invalid to pay."
 
 
 class FormulaError(ValueError):
@@ -65,6 +69,8 @@ def _vet(node) -> None:
             raise FormulaError(f"'{node.id}' is a reserved word and cannot be used as a figure.")
         kids = []
     elif t is ast.Constant and type(node.value) in (int, float):
+        if not abs(node.value) <= MAX_VALUE:  # also rejects inf/nan from literals like 1e999
+            raise FormulaError("A number in this formula is too large.")
         kids = []
     else:
         raise FormulaError("This formula uses something that is not allowed. Use numbers, figure names, + - * /, brackets and the listed functions.")
@@ -90,9 +96,14 @@ def names(formula: str) -> set[str]:
 def evaluate(formula: str, figures: Mapping[str, Decimal]) -> Decimal:
     tree = _parse(formula)
     try:
-        return _ev(tree.body, figures)
-    except decimal.DecimalException:
+        result = _ev(tree.body, figures)
+    except decimal.DivisionByZero:
         raise FormulaError("This formula tried to divide by zero.") from None
+    except (decimal.DecimalException, OverflowError, ValueError):
+        raise FormulaError(_TOO_BIG) from None
+    if not abs(result) <= MAX_VALUE:  # False for NaN too
+        raise FormulaError(_TOO_BIG)
+    return result
 
 
 def _ev(node, fig) -> Decimal:
@@ -102,7 +113,10 @@ def _ev(node, fig) -> Decimal:
     if t is ast.Name:
         return Decimal(fig.get(node.id, 0))
     if t is ast.BinOp:
-        return _BINOPS[type(node.op)](_ev(node.left, fig), _ev(node.right, fig))
+        left, right = _ev(node.left, fig), _ev(node.right, fig)
+        if isinstance(node.op, ast.Div) and not right:  # also covers 0 / 0
+            raise decimal.DivisionByZero
+        return _BINOPS[type(node.op)](left, right)
     if t is ast.UnaryOp:
         v = _ev(node.operand, fig)
         if isinstance(node.op, ast.Not):

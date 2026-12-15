@@ -71,3 +71,15 @@ def test_names():
 ])
 def test_figure_name(header, want):
     assert figure_name(header) == want
+
+
+@pytest.mark.parametrize("f", ["round(1, 1e999)", "round(1, 99999999999)", "1e999999", "1e999999 - 1e999999",
+                               "1e999999 * 0", "1e12 * 1e12 * 1e12", "999999999999 * 999999999999"])
+def test_huge_or_nonfinite_is_formula_error(f):
+    with pytest.raises(FormulaError) as e:
+        evaluate(f, {})
+    assert "divide by zero" not in str(e.value)
+
+
+def test_plain_decimals_still_work():
+    assert evaluate("0.45 * 420 + 0.00001", {}) == D("189.00001")
