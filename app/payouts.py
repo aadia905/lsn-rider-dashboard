@@ -156,7 +156,15 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
 def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str | None:
     """Rebuild the payouts of an open cycle (all paid riders, or just `rider_ids`). Overrides survive; locked final
     settlements are left alone. Returns a note for the operator, or None. A rule that can't be worked out (a divide by
-    zero) stops the whole run and names the rider, client and rule."""
+    zero) stops the whole run, writes nothing, and the note names the rider, client and rule."""
+    try:
+        return _recalculate(period, rider_ids, final)
+    except FormulaError as e:
+        return str(e)
+
+
+def _recalculate(period: PayoutPeriod, rider_ids, final: bool) -> str | None:
+    """calculate(), but a failing rule raises FormulaError (after rolling back) instead of returning the note."""
     if period.closed_at:
         return "This period is closed. Its figures can't change."
     riders = sa.select(Rider).where(Rider.market == period.market)
@@ -177,9 +185,9 @@ def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str 
             continue
         try:
             payout = _build(period, rider, final)
-        except FormulaError as e:  # nothing is written: the earlier payouts of this cycle stay as they were
+        except FormulaError:  # nothing is written: the earlier payouts of this cycle stay as they were
             db.session.rollback()
-            return str(e)
+            raise
         if payout is None:
             if period.frequency == "monthly" and not any(link.client.frequency == "weekly" for link in rider.client_links):
                 no_card += 1
@@ -217,16 +225,16 @@ def override(payout: Payout, amount: Decimal | None, reason: str | None, by) -> 
 
 def final_settlement(rider: Rider) -> list[Payout]:
     """An exit: the last cycle of each frequency the rider is paid in, to the exit date, with every liability netted.
-    Each settlement is locked at once so it can be paid without waiting for its period to close."""
+    Each settlement is locked at once so it can be paid without waiting for its period to close. A card rule that
+    can't be worked out raises FormulaError naming the rider, client and rule, and nothing is locked."""
     frequencies = sorted({link.client.frequency for link in rider.client_links}) or ["monthly"]
     out = []
     for frequency in frequencies:
         period = period_for(rider.market, rider.exit_date, frequency)
         if period.closed_at:
             continue
-        calculate(period, [rider.id], final=True)
-        payout = db.session.scalar(sa.select(Payout).where(Payout.period_id == period.id, Payout.rider_id == rider.id,
-                                                            Payout.final.is_(True)))  # not an open payout a failed run left
+        _recalculate(period, [rider.id], final=True)  # a failing rule raises: nothing of this exit is locked
+        payout = db.session.scalar(sa.select(Payout).where(Payout.period_id == period.id, Payout.rider_id == rider.id))
         if payout:
             payout.locked_at = utcnow()
             out.append(payout)

@@ -9,6 +9,7 @@ import pytest
 import sqlalchemy as sa
 
 from app import ledger, payouts
+from app.formulas import FormulaError
 from app.models import Client, DailyOrders, Leave, Payout, PayoutPeriod, RateCard, RiderDeduction, db, set_clients, today
 
 from .conftest import login, make_rider, make_user, numbered, rule, sample_card
@@ -273,14 +274,17 @@ def test_rule_detail_snapshot():
     assert line.amount == Decimal("253.50")
 
 
-def test_formula_error_locks_no_settlement():
+def test_formula_error_stops_the_settlement_and_locks_nothing():
     card_ = saved_card(rule("per_order", "Orders", rate="10"))
     rider = rider_on(card_)
     work(rider, NOV, 10, 3)
-    payouts.calculate(payouts.period_for("UAE", NOV))
-    card_.rules.append(rule("formula", "Orders per hour", formula="orders / hours"))
-    card_.rules[-1].position = 1
     rider.exit_date = date(2026, 11, 20)
     db.session.commit()
-    assert payouts.final_settlement(rider) == []
-    assert payout_for(rider, NOV).locked_at is None  # the open payout the failed run left is not taken as the settlement
+    payouts.calculate(payouts.period_for("UAE", NOV), [rider.id], final=True)  # an earlier final payout, not locked yet
+    assert payout_for(rider, NOV).final
+    card_.rules.append(rule("formula", "Orders per hour", formula="orders / hours"))
+    card_.rules[-1].position = 1
+    db.session.commit()
+    with pytest.raises(FormulaError, match="Test Rider: Client B \\(fake\\), Orders per hour: This formula tried to divide by zero."):
+        payouts.final_settlement(rider)
+    assert payout_for(rider, NOV).locked_at is None  # the stale figures are not taken as the settlement
