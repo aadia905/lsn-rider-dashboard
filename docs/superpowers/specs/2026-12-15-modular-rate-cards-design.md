@@ -62,11 +62,16 @@ New tables, all scoped to a market like the rest of the app:
 |---|---|---|
 | Per order | rate | `orders * 5` |
 | Per km | rate, optional "after the first N km" | `max(0, km - 100) * 0.5` |
-| Tiers | figure (orders or km), rows of (up to, rate) | marginal slabs: `min(orders, 300) * 5 + max(0, orders - 300) * 6` |
+| Tiers | figure (orders or km), rows of (up to, rate), and a mode choice | see below |
 | Fixed | amount | `3000` |
 | Formula | free text | as typed |
 
-Tiers are marginal (each slab pays its own rate, like tax brackets). An operator who wants "past 300, every order pays 6" can write that as a formula.
+The operator chooses the tier mode on each tiers rule (decided by the operator, not fixed by the app):
+
+- **Each slab at its own rate** (like tax brackets): `min(orders, 300) * 5 + max(0, orders - 300) * 6`
+- **Whole amount at the tier reached**: `if(orders > 300, orders * 6, orders * 5)`, with nested `if`s when there are more tiers.
+
+The form describes each mode in plain words with a worked example ("400 orders pays …").
 
 ## How a month is calculated
 
