@@ -4,7 +4,7 @@ from datetime import timedelta
 import sqlalchemy as sa
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from flask import Blueprint, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from . import limiter
 from .forms import ChangePasswordForm, LoginForm
@@ -17,6 +17,7 @@ bp = Blueprint("auth", __name__)
 hasher = PasswordHasher()  # Argon2id
 _DUMMY_HASH = hasher.hash(secrets.token_urlsafe(16))  # verified when the email is unknown, so timing reveals nothing
 TEMP_PASSWORD_LIFETIME = timedelta(hours=72)
+REMEMBER_EMAIL_COOKIE = "login_email"
 LOGIN_FAILED = "That email or phone and password don't match, or your temporary password has expired."
 
 
@@ -75,9 +76,15 @@ def login():
             db.session.commit()
             start_session(user)
             audit("login", user.id)
-            return redirect(safe_next(request.args.get("next")) or home_url(user))
+            response = redirect(safe_next(request.args.get("next")) or home_url(user))
+            # Remembered past logout and the idle timeout, so only the password needs retyping.
+            response.set_cookie(REMEMBER_EMAIL_COOKIE, user.email, max_age=365 * 24 * 3600, httponly=True,
+                                samesite="Lax", secure=current_app.config["SESSION_COOKIE_SECURE"])
+            return response
         audit("login_failed", user.id if user else None)
         error = LOGIN_FAILED
+    elif not form.is_submitted():
+        form.email.data = request.cookies.get(REMEMBER_EMAIL_COOKIE, "")[:254]
     return render_template("auth/login.html", form=form, error=error)
 
 

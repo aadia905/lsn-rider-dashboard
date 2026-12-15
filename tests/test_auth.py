@@ -26,6 +26,14 @@ def test_login_sends_each_role_home(client):
     assert events() == ["login", "logout", "login"]
 
 
+def test_login_page_remembers_email_after_logout(client):
+    make_user("op@example.com", role="operator")
+    assert 'value="op@example.com"' not in client.get("/login").get_data(as_text=True)
+    login(client, "OP@example.com")
+    client.post("/logout")
+    assert 'value="op@example.com"' in client.get("/login").get_data(as_text=True)
+
+
 def test_wrong_password_and_unknown_email_look_the_same(client):
     make_user("op@example.com", role="operator")
     wrong = login(client, "op@example.com", "not the password").get_data(as_text=True)
