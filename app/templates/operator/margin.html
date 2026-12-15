@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Client margin{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Client cost and margin</h1>
+    <p>What each client is billed (orders × the client's billing rate, set on Clients) against what their riders are paid before deductions.</p>
+  </div>
+</div>
+{% if periods %}
+<form method="get" class="inline-form">
+  <label for="period">Cycle</label>
+  <select name="period" id="period">{% for p in periods %}<option value="{{ p.id }}"{% if p == picked %} selected{% endif %}>{{ p.market }} · {{ p.label }}</option>{% endfor %}</select>
+  <button type="submit" class="btn small secondary">Show</button>
+</form>
+{% set m = picked.market %}
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Billed</th><th scope="col" class="num">Rider cost</th><th scope="col" class="num">Margin</th></tr></thead>
+  <tbody>
+  {% for name, (orders, billed, cost, has_rate) in by_client.items() %}
+    <tr><th scope="row">{{ name }}</th><td class="num">{{ orders }}</td><td class="num">{{ billed | money(m) if has_rate else 'No billing rate' }}</td><td class="num">{{ cost | money(m) }}</td><td class="num">{{ (billed - cost) | money(m) if has_rate else '—' }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">Nothing calculated for this cycle.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2>By rider</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Billed</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Margin</th></tr></thead>
+  <tbody>
+  {% for rid, name, client, orders, billed, cost in by_rider %}
+    <tr><td><a href="{{ url_for('operator.rider', rider_id=rid) }}">{{ name }}</a></td><td>{{ client or '—' }}</td><td class="num">{{ orders }}</td><td class="num">{{ billed | money(m) }}</td><td class="num">{{ cost | money(m) }}</td><td class="num">{{ (billed - cost) | money(m) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="empty">No pay cycles yet.</p>{% endif %}
+{% endblock %}

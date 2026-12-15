@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Damage{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Damage and repairs</h1>
+    <p>Log damage from a vehicle's page. Approving a chargeable amount recovers it from the rider through deductions.</p>
+  </div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Date</th><th scope="col">Vehicle</th><th scope="col">What</th><th scope="col">Rider</th><th scope="col" class="num">Repair</th><th scope="col" class="num">Charge to rider</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for d in rows %}
+    <tr>
+      <td>{{ d.event_date.strftime('%d %b %Y') }}</td>
+      <td class="plate"><a href="{{ url_for('operator.asset', asset_id=d.asset_id) }}">{{ d.asset.identifier }}</a></td>
+      <td>{{ d.description }}</td>
+      <td>{{ d.rider.full_name if d.rider else '—' }}</td>
+      <td class="num">{{ d.repair_cost | money(d.asset.market) }}</td>
+      <td class="num">{{ d.chargeable | money(d.asset.market) }}</td>
+      <td>{% if d.status == 'pending' %}
+        <form method="post" action="{{ url_for('operator.decide_damage', damage_id=d.id) }}" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" name="approve" value="1" class="btn small">Approve</button>
+          <button type="submit" name="reject" value="1" class="btn small secondary">Turn down</button>
+        </form>{% else %}{{ d.status | capitalize }}{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="7" class="empty">No damage logged.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

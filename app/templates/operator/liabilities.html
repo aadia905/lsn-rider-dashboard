@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import market_chips %}
+{% block title %}Liabilities{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Liability book</h1>
+    <p>What riders owe LSN: loans, advances, fines, damage, claims, penalties and negative balances carried forward, absconded riders included.{% for m, t in totals.items() %} {{ m }}: <strong>{{ t | money(m) }}</strong>.{% endfor %}</p>
+  </div>
+</div>
+{{ market_chips('operator.liabilities', market, {}) }}
+{% if pending %}
+<h2>Write-offs waiting for approval</h2>
+<p>A second operator must approve each one.</p>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Amount</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Decide</span></th></tr></thead>
+  <tbody>
+  {% for a in pending %}
+    <tr>
+      <th scope="row">{{ a.rider.full_name }}</th>
+      <td class="num">{{ a.amount | money(a.rider.market) }}</td>
+      <td>{{ a.note }}</td>
+      <td class="row-actions">{% if a.requested_by == g.user.id %}<span class="muted">You asked for this one</span>{% else %}
+        <form method="post" action="{{ url_for('operator.decide_adjustment', adjustment_id=a.id, decision='approve') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small">Approve</button></form>
+        <form method="post" action="{{ url_for('operator.decide_adjustment', adjustment_id=a.id, decision='reject') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Turn down</button></form>{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+<div class="scroll" role="region" aria-label="Owed" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Status</th><th scope="col">Owed for</th><th scope="col" class="num">Recovered or written off</th><th scope="col" class="num">Outstanding</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+  <tbody>
+  {% for r, owed, adjusted, total in rows %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a> <span class="muted">{{ r.staff_id }}</span></th>
+      <td>{{ r.status | replace('_', ' ') | capitalize }}</td>
+      <td>{% for b in owed %}{{ b[2] }}: {{ b[3] | money(r.market) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td class="num">{{ adjusted | money(r.market) if adjusted else '—' }}</td>
+      <td class="num">{{ total | money(r.market) }}</td>
+      <td><a href="{{ url_for('operator.adjust', rider_id=r.id) }}">Recovery or write-off</a></td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="empty">Nobody owes anything.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

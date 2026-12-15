@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Imports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Imports</h1>
+    <p>Bulk onboarding and the daily files: orders, attendance, fines and rosters.</p>
+    <details class="about"><summary>How this works</summary><p>Also for edits and migration from the old Google Sheets. Every file is checked row by row; a bad row is listed and skipped, the rest load. Riders are matched by staff ID or login email.</p></details>
+  </div>
+</div>
+{% if result %}
+<div class="panel">
+  <div class="panel-head"><span>{{ result.kind }}</span><span class="label">{{ result.loaded }} loaded</span></div>
+  <div class="panel-body">
+    {% if result.problems %}<ul class="problems">{% for p in result.problems[:200] %}<li>{{ p }}</li>{% endfor %}</ul>{% if result.problems | length > 200 %}<p>And {{ result.problems | length - 200 }} more.</p>{% endif %}
+    {% else %}<p>No problems.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-head"><span>Upload a file</span></div>
+    <div class="panel-body">
+      <form method="post" enctype="multipart/form-data" novalidate>
+        {{ form.hidden_tag() }}
+        {{ field(form.kind) }}
+        {{ field(form.file) }}
+        <div class="actions"><button type="submit" class="btn">Import</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><span>Templates</span></div>
+    <div class="panel-body">
+      <div class="table-scroll"><table class="board list compact">
+        <thead><tr><th scope="col">File</th><th scope="col">Required columns</th></tr></thead>
+        <tbody>{% for k, (label, required, optional, example) in kinds.items() %}<tr><td><a href="{{ url_for('operator.import_template', kind=k) }}">{{ label }}</a></td><td>{{ required | join(', ') }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% if clients %}<p>Orders templates for one client: {% for c in clients %}<a href="{{ url_for('operator.client_template', client_id=c.id) }}">{{ c.name }} ({{ c.market }})</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

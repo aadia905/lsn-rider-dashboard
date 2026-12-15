@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Leave{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Leave</h1>
+    <p>Riders ask from their app; you approve as paid or unpaid. Approved leave takes them off the roster for those days. Unpaid days come off a fixed salary.</p>
+  </div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Dates</th><th scope="col">Reason</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Decide</span></th></tr></thead>
+  <tbody>
+  {% for l in rows %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=l.rider_id) }}">{{ l.rider.full_name }}</a></th>
+      <td>{{ l.start_date.strftime('%d %b') }} – {{ l.end_date.strftime('%d %b %Y') }} <span class="muted">({{ (l.end_date - l.start_date).days + 1 }} days)</span></td>
+      <td>{{ l.reason or '—' }}</td>
+      <td>{{ l.status | capitalize }}{% if l.status == 'approved' %}, {{ 'paid' if l.paid else 'unpaid' }}{% endif %}</td>
+      <td>{% if l.status == 'requested' %}
+        <form method="post" action="{{ url_for('operator.decide_leave', leave_id=l.id) }}" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label><input type="checkbox" name="paid" value="y"> Paid</label>
+          <button type="submit" name="approve" value="1" class="btn small">Approve</button>
+          <button type="submit" name="reject" value="1" class="btn small secondary">Reject</button>
+        </form>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="empty">No leave requests.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

@@ -1,6 +1,6 @@
 import logging
 import os
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone
 
 from flask import Flask, g, render_template
 from flask_limiter import Limiter
@@ -21,18 +21,22 @@ CSP = {
     "base-uri": "'none'",
     "form-action": "'self'",
     "frame-ancestors": "'none'",
+    # shortcut: OpenStreetMap's free tiles allow light use only; switch to a paid tile provider before many operators use the map
+    "img-src": "'self' https://tile.openstreetmap.org",
 }
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    from . import auth, operator, rider
+    from . import api, auth, operator, rider
     from .bootstrap import ensure_super_operator
     from .crypto import load_key
+    from .documents import shown
     from .expiry import bucket, days_left_text
-    from .models import db, today
+    from .models import CURRENCY, MARKET_TZ, db, today
     from .policy import enforce_login
     from .alerts import send_alerts_command
     from .seed import seed_command
+    from .workflows import run_daily_command
 
     app = Flask(__name__)
     env = os.environ
@@ -74,15 +78,20 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
 
     app.before_request(enforce_login)
-    for blueprint in (auth.bp, operator.bp, rider.bp):
+    for blueprint in (auth.bp, operator.bp, rider.bp, api.bp):
         app.register_blueprint(blueprint)
     app.cli.add_command(seed_command)
     app.cli.add_command(ensure_super_operator)
     app.cli.add_command(send_alerts_command)
+    app.cli.add_command(run_daily_command)
     app.add_template_global(bucket)
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
-    app.add_template_filter(lambda v: f"AED {v:,.2f}".replace("AED -", "−AED "), "aed")
+    app.add_template_global(shown, "doc_details")
+    app.add_template_filter(lambda v: f"•••• {v[-4:]}" if v else "—", "mask")
+    app.add_template_filter(lambda utc, market: utc.replace(tzinfo=timezone.utc).astimezone(MARKET_TZ[market]).strftime("%d %b %Y %H:%M"),
+                            "local_time")  # a stored UTC time, shown in the market's own zone  # IBANs on screen: the last four only
+    app.add_template_filter(lambda v, market="UAE": f"{CURRENCY[market]} {v:,.2f}".replace(f"{CURRENCY[market]} -", f"−{CURRENCY[market]} "), "money")
 
     @app.context_processor
     def dubai_date():

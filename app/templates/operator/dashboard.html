@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import market_chips %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Operations</h1><p>The last seven days, from {{ week.strftime('%d %b') }}.</p></div></div>
+{{ market_chips('operator.dashboard', market, {}) }}
+<dl class="counts" aria-label="Needs attention">
+  {% for label, (n, href) in open_counts.items() %}<div{% if n %} class="is-30"{% endif %}><dt><a href="{{ href }}">{{ label }}</a></dt><dd>{{ n }}</dd></div>{% endfor %}
+</dl>
+<div class="two-col">
+  <div class="panel">
+    <div class="panel-head"><span>Riders</span></div>
+    <div class="panel-body">
+      <div class="table-scroll"><table class="board list compact"><tbody>
+        <tr><th scope="row">Onboarding</th><td class="num">{{ status_counts.get('onboarding', 0) }}</td></tr>
+        <tr><th scope="row">Active or on hold</th><td class="num">{{ status_counts.get('active', 0) + status_counts.get('on_hold', 0) }}</td></tr>
+        <tr><th scope="row">Ever delivered an order</th><td class="num">{{ first_order }}</td></tr>
+        <tr><th scope="row">Inactive</th><td class="num">{{ status_counts.get('inactive', 0) }}</td></tr>
+        <tr><th scope="row">Left in the last 30 days</th><td class="num">{{ attrition[0] }}{% if attrition[1] %} <span class="muted">({{ '%.1f' % (100 * attrition[0] / attrition[1]) }}% of active)</span>{% endif %}</td></tr>
+        <tr><th scope="row">Absconded, all time</th><td class="num">{{ status_counts.get('absconded', 0) }}</td></tr>
+        <tr><th scope="row">Average idle a day</th><td class="num">{{ '%.0f min' % idle if idle is not none else '—' }}</td></tr>
+      </tbody></table></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-head"><span>Documents expiring</span></div>
+    <div class="panel-body">
+      <div class="table-scroll"><table class="board list compact"><tbody>
+        {% for label, n in ageing.items() %}<tr><th scope="row">{{ label }}</th><td class="num">{% if loop.first and n %}<span class="status is-expired">{{ n }}</span>{% else %}{{ n }}{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+      <p><a href="{{ url_for('operator.expiring') }}">See them</a></p>
+    </div>
+  </div>
+</div>
+<h2>Utilisation by client</h2>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Client</th><th scope="col" class="num">Riders tagged</th><th scope="col" class="num">Riders working</th><th scope="col" class="num">Utilisation</th><th scope="col" class="num">Orders</th></tr></thead>
+  <tbody>
+  {% for name, mkt, tagged, orders, working in by_client %}
+    <tr><th scope="row">{{ name }} <span class="muted">{{ mkt }}</span></th><td class="num">{{ tagged }}</td><td class="num">{{ working }}</td><td class="num">{{ '%.0f%%' % (100 * working / tagged) if tagged else '—' }}</td><td class="num">{{ orders }}</td></tr>
+  {% else %}<tr><td colspan="5" class="empty">No clients.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2>Orders a day</h2>
+<div class="table-scroll"><table class="board list compact">
+  <tbody>{% for day, n in orders_by_day %}<tr><th scope="row">{{ day.strftime('%a %d %b') }}</th><td class="num">{{ n }}</td></tr>{% else %}<tr><td class="empty">No orders imported this week.</td></tr>{% endfor %}</tbody>
+</table></div>
+<h2>Liability book</h2>
+<p>Riders owe {% for m, t in book.items() %}<strong>{{ t | money(m) }}</strong> in {{ m }}{% if not loop.last %}, {% endif %}{% else %}nothing{% endfor %}. <a href="{{ url_for('operator.liabilities') }}">See who</a>.</p>
+{% endblock %}

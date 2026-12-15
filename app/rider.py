@@ -1,15 +1,19 @@
 import uuid
 from datetime import timedelta
+from decimal import Decimal
 
 import sqlalchemy as sa
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask_wtf import FlaskForm
 from wtforms.fields import SelectChoice
 
-from . import limiter
+from . import documents, ledger, limiter, settings
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
-from .forms import PLATE_RE, UnlockForm, UploadForm, VehicleForm
-from .models import Asset, Document, Payout, PayoutPeriod, Rider, db, ensure_document_types, today
+from .forms import PLATE_RE, AdvanceForm, GrievanceForm, LeaveForm, NoteForm, UnlockForm, UploadForm, VehicleForm
+from .models import (GRIEVANCE_CATEGORIES, Advance, Asset, Document, DocumentType, Grievance, Leave, Payout, PayoutPeriod, Rider, TrafficFine,
+                     assign_vehicle, db, today)
+from .payouts import money
 from .policy import audit, riders_query, role_required
 
 bp = Blueprint("rider", __name__, url_prefix="/me")
@@ -37,9 +41,9 @@ def _todos(rider: Rider, documents: list[Document], vehicle: Asset | None, now) 
     refused = set()  # types already listed as turned down: don't list them again as missing
     for rejected in db.session.scalars(sa.select(Document).where(
         Document.rider_id == rider.id, Document.state == "revoked", Document.rejection_reason.is_not(None)
-    ).order_by(Document.reviewed_at.desc())):
+    ).order_by(Document.verified_at.desc())):
         cur = current_by_type.get(rejected.document_type_id)
-        if cur and cur.file_uploaded_at and cur.file_uploaded_at > rejected.reviewed_at:
+        if cur and cur.file_uploaded_at and cur.file_uploaded_at > rejected.verified_at:
             continue  # already uploaded again
         if rejected.document_type_id in refused:
             continue  # only the latest refusal per document
@@ -81,20 +85,130 @@ def home():
     ).all()
     vehicle = _my_vehicle(rider)
     now = today(rider.market)
-    pay = db.session.scalars(  # closed months only: open ones can still change (open question 1)
-        sa.select(Payout).join(PayoutPeriod)
-        .where(Payout.rider_id == rider.id, PayoutPeriod.closed_at.is_not(None))
-        .order_by(PayoutPeriod.start_date.desc()).limit(6)
+    slips = db.session.scalars(
+        sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id).order_by(PayoutPeriod.start_date.desc()).limit(12)
     ).all()
     return render_template(
         "rider/home.html",
         rider=rider,
         documents=documents,
-        pay=pay,
+        pay=[p for p in slips if p.fixed],  # closed cycles and settled exits: open ones can still change
+        live=[p for p in slips if not p.fixed],  # the running estimate, as of the last payroll run
         todos=_todos(rider, documents, vehicle, now),
         vehicle=vehicle,
         today=now,
+        owed=ledger.balances(rider),
+        outstanding=ledger.outstanding(rider),
+        fines=db.session.scalars(sa.select(TrafficFine).where(TrafficFine.rider_id == rider.id, TrafficFine.status.in_(("charged", "disputed")))
+                                 .order_by(TrafficFine.offence_at.desc()).limit(10)).all(),
+        leave=db.session.scalars(sa.select(Leave).where(Leave.rider_id == rider.id, Leave.end_date >= now).order_by(Leave.start_date)).all(),
+        advance_limit=_advance_limit(rider),
     )
+
+
+def _open_payouts(rider: Rider) -> list[Payout]:
+    return [p for p in db.session.scalars(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id, PayoutPeriod.closed_at.is_(None),
+                                                                                     Payout.locked_at.is_(None))).all()]
+
+
+def _advance_limit(rider: Rider) -> Decimal:
+    """A share (Settings) of what the open cycles have earned so far, less advances already taken in them.
+    shortcut: earnings are as of the last payroll run; run payroll daily (or on each import) for a fresher figure."""
+    if rider.status != "active" or rider.blocked_at:
+        return Decimal(0)
+    slips = _open_payouts(rider)
+    if not slips:
+        return Decimal(0)
+    start = min(p.period.start_date for p in slips)
+    earned = sum((p.gross for p in slips), Decimal(0))
+    taken = db.session.scalar(sa.select(sa.func.coalesce(sa.func.sum(Advance.amount), 0)).where(Advance.rider_id == rider.id,
+                                                                                               Advance.taken_on >= start)) or 0
+    return max(money(earned * settings.number(rider.market, "advance_percent") / 100 - Decimal(taken)), Decimal(0))
+
+
+@bp.get("/payslips/<uuid:payout_id>")
+def payslip(payout_id: uuid.UUID):
+    rider = _me()
+    payout = db.session.scalar(sa.select(Payout).where(Payout.id == payout_id, Payout.rider_id == rider.id)) or abort(404)
+    if not payout.fixed:
+        abort(404)  # an open cycle can still change
+    audit("payslip_viewed", g.user.id, f"payout={payout.id}")
+    return render_template("payslip.html", payout=payout, rider=rider, period=payout.period, loans=ledger.loan_outstanding(rider),
+                           outstanding=ledger.outstanding(rider), operator=False)
+
+
+@bp.route("/advance", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
+def advance():
+    """Instant withdrawal of part of what's earned so far; it comes off the next payout."""
+    rider = _me()
+    limit = _advance_limit(rider)
+    form = AdvanceForm()
+    if form.validate_on_submit():
+        if form.amount.data > limit:
+            form.amount.errors.append(f"You can take up to {limit:,.2f} now.")
+        else:
+            row = Advance(rider_id=rider.id, taken_on=today(rider.market), amount=form.amount.data)
+            db.session.add(row)
+            db.session.commit()
+            audit("advance_taken", g.user.id, f"advance={row.id}")
+            flash(f"Advance of {row.amount:,.2f} requested. It comes off your next payout.")
+            return redirect(url_for("rider.home"))
+    return render_template("rider/form.html", form=form, heading="Take an advance", submit="Request advance",
+                           intro=f"You can take up to {limit:,.2f} of what you've earned so far this cycle. It comes off your next payout.")
+
+
+@bp.route("/leave", methods=["GET", "POST"])
+def leave():
+    rider = _me()
+    form = LeaveForm()
+    if form.validate_on_submit():
+        if form.end_date.data < form.start_date.data:
+            form.end_date.errors.append("The last day can't be before the first.")
+        elif form.start_date.data < today(rider.market):
+            form.start_date.errors.append("Ask for leave from today on.")
+        else:
+            row = Leave(rider_id=rider.id, start_date=form.start_date.data, end_date=form.end_date.data, reason=form.reason.data or None)
+            db.session.add(row)
+            db.session.commit()
+            audit("leave_requested", g.user.id, f"leave={row.id}")
+            flash("Leave requested. You'll see here when your operator answers.")
+            return redirect(url_for("rider.home"))
+    return render_template("rider/form.html", form=form, heading="Ask for leave", submit="Ask for leave",
+                           intro="Your operator approves it as paid or unpaid. You're off the roster for those days.")
+
+
+@bp.route("/help", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
+def help():
+    rider = _me()
+    form = GrievanceForm()
+    if form.validate_on_submit():
+        row = Grievance(rider_id=rider.id, category=form.category.data, subject=form.subject.data, body=form.body.data)
+        db.session.add(row)
+        db.session.commit()
+        audit("grievance_raised", g.user.id, f"grievance={row.id}")
+        flash("Sent. Your operator's reply appears here.")
+        return redirect(url_for("rider.help"))
+    rows = db.session.scalars(sa.select(Grievance).where(Grievance.rider_id == rider.id).order_by(Grievance.created_at.desc()).limit(20)).all()
+    return render_template("rider/help.html", form=form, rows=rows, categories=GRIEVANCE_CATEGORIES)
+
+
+@bp.route("/fines/<uuid:fine_id>/dispute", methods=["GET", "POST"])
+def dispute(fine_id: uuid.UUID):
+    rider = _me()
+    fine = db.session.scalar(sa.select(TrafficFine).where(TrafficFine.id == fine_id, TrafficFine.rider_id == rider.id,
+                                                          TrafficFine.status == "charged")) or abort(404)
+    form = NoteForm()
+    form.note.label.text = "Why it wasn't you"
+    if form.validate_on_submit():
+        fine.status, fine.dispute_note = "disputed", f"Rider: {form.note.data}"
+        db.session.commit()
+        audit("fine_disputed", g.user.id, f"fine={fine.id}")
+        flash("Dispute sent. The fine isn't deducted while your operator looks at it.")
+        return redirect(url_for("rider.home"))
+    return render_template("rider/form.html", form=form, heading=f"Dispute fine {fine.fine_number}", submit="Send dispute",
+                           intro=f"{fine.offence_at:%d %b %Y %H:%M}, plate {fine.plate}, {fine.amount:,.2f}. Our records say you had the vehicle then.")
 
 
 @bp.route("/vehicle", methods=["GET", "POST"])
@@ -116,8 +230,9 @@ def vehicle():
             form.plate_number.errors.append("This number plate is already registered. Ask your operator.")
         else:
             if asset is None:
-                asset = Asset(market=rider.market, rider_id=rider.id, owner="unknown")
+                asset = Asset(market=rider.market, owner="unknown")
                 db.session.add(asset)
+                assign_vehicle(asset, rider.id)
             # Only these two fields come from the form: no mass assignment.
             asset.type, asset.identifier = form.type.data, identifier
             db.session.commit()
@@ -137,20 +252,26 @@ def _my_file(rider: Rider, doc_id: uuid.UUID) -> Document:
 @bp.route("/upload", methods=["GET", "POST"])
 def upload():
     rider = _me()
-    allowed = [t for t in ensure_document_types(rider.market) if t.rider_uploads]
-    form = UploadForm()
+    allowed = db.session.scalars(
+        sa.select(DocumentType).where(DocumentType.market == rider.market, DocumentType.rider_uploads).order_by(DocumentType.name)
+    ).all()
+    page = {"heading": "Upload a document", "back": url_for("rider.home"),
+            "intro": "Got a new licence? Upload it here. Your operator checks it and you see the result on your page."}
+    picked = request.form.get("document_type") or request.args.get("type")  # preselected from a to-do link
+    doc_type = next((t for t in allowed if str(t.id) == picked), allowed[0] if len(allowed) == 1 else None)
+    if doc_type is None:
+        return render_template("upload.html", form=None, chooser=[(str(t.id), t.name) for t in allowed], **page)
+    form, spec = documents.typed_form(UploadForm, rider, doc_type, str(doc_type.id))
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed]
-    if request.method == "GET":
-        form.document_type.data = request.args.get("type")  # preselect from a to-do link; unknown ids select nothing
     valid = form.validate_on_submit()
     if valid and form.expiry_date.data < today(rider.market):
         form.expiry_date.errors.append("This one has already expired. Upload your new document once you have it.")
         valid = False
-    if valid and (doc := accept_upload(form, rider, allowed, g.user.id)):
+    if (valid and documents.check(form, spec, rider, doc_type.name)
+            and (doc := accept_upload(form, rider, allowed, g.user.id, documents.details_from(form, spec)))):
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("rider.home"))
-    return render_template("upload.html", form=form, heading="Upload a document", back=url_for("rider.home"),
-                           intro="After your medical test or a new licence, upload it here. Your operator checks it and you see the result on your page.")
+    return render_template("upload.html", form=form, picked=doc_type.name, **page)
 
 
 @bp.get("/documents/<uuid:doc_id>/file")

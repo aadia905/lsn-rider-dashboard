@@ -15,8 +15,9 @@
     <div class="panel-body">
       <dl class="facts">
         <div><dt class="label">Number</dt><dd>••••{{ doc.document_number[-4:] }}</dd></div>
-        <div><dt class="label">Issued</dt><dd>{{ doc.issue_date.strftime('%d %b %Y') }}</dd></div>
+        <div><dt class="label">Issued</dt><dd>{{ doc.issue_date.strftime('%d %b %Y') if doc.issue_date else 'Not on this document' }}</dd></div>
         <div><dt class="label">Expires</dt><dd>{{ doc.expiry_date.strftime('%d %b %Y') }}</dd></div>
+        {% for label, value in doc_details(doc.rider.market, doc.document_type.name, doc.details) %}<div><dt class="label">{{ label }}</dt><dd dir="auto">{{ value }}</dd></div>{% endfor %}
       </dl>
       <p><a href="{{ url_for('operator.download', doc_id=doc.id) }}">Open the file ({{ doc.file_name }})</a></p>
       <form method="post" action="{{ url_for('operator.review', doc_id=doc.id) }}" novalidate>

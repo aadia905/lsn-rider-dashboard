@@ -247,7 +247,7 @@ Three radii: 8px for buttons, inputs and notices; 12px for panels, boards, docum
 ## Components
 
 ### Header bar
-Deep Navy, min-height 60px. Left: logo (28px mark plus "**Load**share" wordmark in Satoshi capitals), a Bar Rule divider, the product name in Bar Text. Nav links are Satoshi 500 pills in Bar Text; hover fills Bar Rule; the current page fills Working Blue in white 700. Account sits right: Password link and a small outline Log out button that inverts to white on hover.
+Deep Navy, min-height 60px. Left: logo (28px mark plus "**Load**share" wordmark in Satoshi capitals), a Bar Rule divider, the product name in Bar Text. Nav links are Satoshi 500 pills in Bar Text; hover fills Bar Rule; the current page fills Working Blue in white 700. Account sits right: Password link and a small outline Log out button that inverts to white on hover. Operators do not get the product name (their nine links need the row); the header fits one row from 1280px; under 720px the nav becomes one swipeable row below the logo. The "Fake data" tag is a white outline pill (not yellow: yellow means act now).
 
 ### Count bar
 Definition list in the page head. Each figure is Figure Count with its label beside it in tracked capitals and a 10px ringed dot. Expired: coral dot, Coral Text figure. 30 days: yellow dot. Each label links to its filter.
@@ -272,6 +272,9 @@ Satoshi 700 0.9375rem, min-height 44px, 16px side padding, 8px corners, 2px bord
 - **Disabled:** 50% opacity, not-allowed cursor.
 - Focus on every control: 3px Brilliant Blue outline, 2px offset.
 
+### Row Actions and Confirmation
+Row actions live in the board's last column. A rider with no login gets a small primary Create login; a rider with a login gets a quiet underlined Reset password. Every action carries an aria-label naming the rider. A destructive action never fires from the board: it opens a narrow confirm panel that states the consequence in plain words, with a primary button repeating the action name and a plain "Cancel" link beside it.
+
 ### Inputs
 48px high, white, 1.5px Input Border, 8px corners, Satoshi 1rem, labels above in 600. Hover darkens the border to Deep Navy; focus turns it Working Blue with a 3px Brilliant Blue outline. Invalid: 2px Coral Text border plus a Coral Text 700 message below. File inputs use a secondary-button-style selector. Search is the same field in a full pill.
 
@@ -279,7 +282,13 @@ Satoshi 700 0.9375rem, min-height 44px, 16px side padding, 8px corners, 2px bord
 36px pills, white with a Hairline border, Label type in Deep Navy. Hover turns the border Working Blue; the current filter fills Working Blue with white text.
 
 ### Panels
-White, 12px corners, 1px Hairline, clipped. The panel head is a Surface Tint strip with a Hairline under it: the title left, an optional Steel label right. Body padding 24px.
+White, 12px corners, 1px Hairline, clipped. The panel head is a Surface Tint strip with a Hairline under it: the title left, an optional Steel label right. Body padding 24px. The right side carries information only (a count, a state such as "Estimate" or "Shown once", or a link), never a category tag that repeats the name.
+
+### Segments
+A definition list of side-by-side boxes split by Hairlines: a tracked Satoshi capital label (0.6875rem, Steel) over a Satoshi 600 1rem value. Boxes are at least 11rem wide; two columns on phones. Used for the rider's profile, the temporary password and vehicles.
+
+### How This Works
+A page head or panel says what it is for in one line. Longer detail sits in a closed `<details class="about">` under it (summary "How this works", or what it covers, such as "File format"), never as a paragraph above the work.
 
 ### Segmented fact strip
 A row of auto-fit cells (min 140px) split by Hairline rules: Steel label term over a Figure Value. Stacks to one column under 720px.
@@ -308,3 +317,4 @@ Yellow Tint fill, 2px Golden Yellow border all round, 8px corners, Deep Navy 600
 - **Don't** use inline styles or inline scripts.
 - **Don't** add shadows, gradients on UI surfaces, or side-bar borders on notices.
 - **Don't** bring back the departures-board world: Atkinson Hyperlegible, monospace labels, ink and signal yellow, 4px corners.
+- **Don't** add JavaScript beyond `app/static/map.js`, the live map (asked for by the user): self-hosted, no library, loaded with `defer`. Its pins are Deep Navy, never an accent.

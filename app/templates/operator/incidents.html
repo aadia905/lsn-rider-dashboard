@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Accidents{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Accidents</h1>
+    <p>Log an accident from the rider's page. The rider goes on hold (still paid) and the vehicle to repair until the return-to-work checklist is done.</p>
+  </div>
+  <div class="actions"><a class="btn small secondary" href="{{ url_for('operator.claims') }}">Insurance claims</a></div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Date</th><th scope="col">Rider</th><th scope="col">Vehicle</th><th scope="col">Checklist</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for i in rows %}
+    <tr>
+      <td><a href="{{ url_for('operator.incident', incident_id=i.id) }}">{{ i.occurred_on.strftime('%d %b %Y') }}</a></td>
+      <td>{{ i.rider.full_name }}</td>
+      <td>{{ i.asset.identifier if i.asset else '—' }}</td>
+      <td>{{ i.ticked | length }} of {{ checks | length }}</td>
+      <td>{% if i.status == 'open' %}<span class="status is-30">Open</span>{% else %}Closed{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="empty">No accidents logged.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

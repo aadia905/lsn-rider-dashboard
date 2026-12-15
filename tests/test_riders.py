@@ -4,9 +4,9 @@ from datetime import date
 
 import sqlalchemy as sa
 
-from app.models import Document, DocumentType, Rider, db
+from app.models import Document, DocumentType, Rider, db, set_clients
 
-from .conftest import login, make_rider, make_user
+from .conftest import login, make_rider, make_user, sample_card
 
 NEW = {"full_name": "New Test Rider", "market": "UAE", "nationality": "Nepal", "phone": "+971 50 000 1234",
        "date_of_birth": "1995-04-03", "deployment_date": "2026-11-01", "status": "onboarding", "manpower_partner": "Partner Z (fake)"}
@@ -51,10 +51,10 @@ def test_operator_records_a_document_without_a_scan(client):
     rider = make_rider()
     operator(client)
     response = client.post(f"/operator/riders/{rider.id}/upload", content_type="multipart/form-data", data={
-        "document_type": str(visa.id), "document_number": "TEST-VISA-9", "issue_date": "2026-01-01", "expiry_date": "2028-01-01"})
+        "document_type": str(visa.id), "document_number": "201/2026/1234567", "issue_date": "2026-01-01", "expiry_date": "2028-01-01"})
     assert response.status_code == 302
     doc = db.session.scalar(sa.select(Document))
-    assert doc.document_number == "TEST-VISA-9" and doc.file_type is None and doc.file_uploaded_at is None
+    assert doc.document_number == "201/2026/1234567" and doc.file_type is None and doc.file_uploaded_at is None
     assert "Nothing to check" in client.get("/operator/uploads").get_data(as_text=True)
 
 
@@ -92,7 +92,8 @@ def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
     from app.models import Asset, AuditEvent, Payout, PayoutPeriod, User
     from app import payouts
     rider = make_rider()
-    rider.status, rider.salary = "active", 4000
+    rider.status = "active"
+    set_clients(rider, [sample_card().client])
     other = make_rider("Other Rider")
     visa = DocumentType(market="UAE", name="Visa")
     db.session.add_all([Document(rider=rider, document_type=visa, document_number="TEST-1", issue_date=date(2025, 1, 1),

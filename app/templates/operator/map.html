@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% from "_macros.html" import market_chips %}
+{% block title %}Live map{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Live map</h1>
+    <p>Riders on shift now: each one's last position from the riders' app in the past {{ live }} minutes. It updates every 30 seconds. <a href="{{ url_for('operator.fleet') }}">Fleet</a></p>
+  </div>
+</div>
+{{ market_chips('operator.live_map', market, {}) }}
+<div id="map" class="map" tabindex="0" role="region" aria-label="Map of riders on shift. Drag or use the arrow keys to move; plus and minus zoom."
+     data-feed="{{ url_for('operator.map_feed', market=market) if market else url_for('operator.map_feed') }}" data-centre="{{ centre[0] }},{{ centre[1] }}">
+  <div class="map-tiles"></div>
+  <div class="map-pins"></div>
+  <div class="map-zoom">
+    <button type="button" data-zoom="1" aria-label="Zoom in">+</button>
+    <button type="button" data-zoom="-1" aria-label="Zoom out">−</button>
+  </div>
+  <p class="map-credit">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors</p>
+</div>
+<p id="map-status" class="muted" role="status">{{ rows | length }} on shift.</p>
+<table class="board list linked">
+  <caption class="muted">As of {{ now | local_time(market or g.user.markets[0]) }}</caption>
+  <thead>
+    <tr><th scope="col">Rider</th><th scope="col">Position</th><th scope="col">Seen</th></tr>
+  </thead>
+  <tbody>
+    {% for r, loc in rows %}
+    <tr>
+      <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a><span class="sub">{{ r.staff_id }} · {{ r.market }}</span></th>
+      <td>{{ loc.latitude }}, {{ loc.longitude }}{% if loc.accuracy_m is not none %} <span class="muted">± {{ loc.accuracy_m }} m</span>{% endif %}</td>
+      <td>{{ loc.recorded_at | local_time(r.market) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3" class="muted">Nobody on shift: no position from the riders' app in the last {{ live }} minutes.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<script src="{{ url_for('static', filename='map.js') }}" defer></script>
+{% endblock %}

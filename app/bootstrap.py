@@ -1,5 +1,4 @@
-"""`flask ensure-super-operator`: create or update the mega operator from the environment,
-and make sure every market has the default document types.
+"""`flask ensure-super-operator`: create or update the mega operator from the environment.
 
 SUPER_OPERATOR_EMAIL and SUPER_OPERATOR_PASSWORD come from .env (scripts/init-env.sh writes
 them), never from the repo. The container runs this on every start, so .env is the source
@@ -14,15 +13,13 @@ from flask.cli import with_appcontext
 
 from .auth import check_password, hasher
 from .forms import PASSWORD_MIN
-from .models import MARKET_TZ, User, db, ensure_document_types
+from .models import User, db
 from .policy import audit
 
 
 @click.command("ensure-super-operator")
 @with_appcontext
 def ensure_super_operator() -> None:
-    for market in MARKET_TZ:  # also on every start: each market has the default document types
-        ensure_document_types(market)
     email = os.environ.get("SUPER_OPERATOR_EMAIL", "").strip().lower()
     password = os.environ.get("SUPER_OPERATOR_PASSWORD", "")
     if not email:

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('rider.home') }}">← My details</a></p>
+<div class="narrow panel">
+  <div class="panel-body">
+    <h1>{{ heading }}</h1>
+    {% if intro %}<p>{{ intro }}</p>{% endif %}
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {% for f in form if f.type not in ('CSRFTokenField', 'HiddenField', 'SubmitField') %}{{ field(f, 'off') }}{% endfor %}
+      <div class="actions"><button type="submit" class="btn">{{ submit }}</button><a href="{{ url_for('rider.home') }}">Cancel</a></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

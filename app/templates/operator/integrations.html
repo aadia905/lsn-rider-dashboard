@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}API keys{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.more') }}">← More</a></p>
+<div class="page-head">
+  <div>
+    <h1>API keys</h1>
+    <p>A client system can push {{ kinds | join(', ') }} as CSV, in the same columns as the upload templates, to <code>{{ url_for('api.upload', kind='orders', _external=True) }}</code> (change the last part), with the header <code>Authorization: Bearer &lt;key&gt;</code>. A key works for one market. It's shown once; only a hash is kept.</p>
+  </div>
+</div>
+<div class="table-scroll"><table class="board list compact">
+  <thead><tr><th scope="col">Name</th><th scope="col">Market</th><th scope="col">Key</th><th scope="col">Last used</th><th scope="col"><span class="visually-hidden">Revoke</span></th></tr></thead>
+  <tbody>
+  {% for k in keys %}
+    <tr>
+      <td>{{ k.name }}</td><td>{{ k.market }}</td><td><code>{{ k.prefix }}…</code></td>
+      <td>{{ k.last_used_at.strftime('%d %b %Y %H:%M') if k.last_used_at else 'Never' }}</td>
+      <td>{% if k.revoked_at %}Revoked {{ k.revoked_at.strftime('%d %b %Y') }}{% else %}<form method="post" action="{{ url_for('operator.revoke_key', key_id=k.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn small secondary">Revoke</button></form>{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="5" class="empty">No keys.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<div class="narrow panel">
+  <div class="panel-head"><span>New key</span></div>
+  <div class="panel-body">
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.name, 'off') }}
+      {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
+      <div class="actions"><button type="submit" class="btn">Create key</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -12,6 +12,11 @@
 # Optional: APP_PORT (default 8001), ALERTS_EMAIL_ENABLED (default false),
 #   PROXY_HOPS=1 when served through Cloudflare Tunnel (cloudflared on this host -> http://localhost:8001).
 #
+# Three containers: db, app (the website and /api/v1) and scheduler (the daily jobs). After an update the
+# app applies new database migrations on start; the scheduler waits until the app is healthy.
+# The riders' app and client systems push to https://<your host>/api/v1/<kind> with a key from
+# More > API keys, so the app must be reachable through the tunnel for that.
+#
 # Losing DATA_ENCRYPTION_KEY makes phone numbers, birthdays, document numbers and files unreadable:
 # keep a copy somewhere safe. Demo data: open the app container's Console and run `flask seed --reset`
 # (it deletes everything first).
@@ -50,7 +55,34 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:  # /health answers once migrations have run and gunicorn is up
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 4
     networks: [db, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Daily jobs: renewal and service tasks, block rules, deleting rider locations past their keep period,
+  # and email alerts (a logging stub unless ALERTS_EMAIL_ENABLED=true). Same image, no web port.
+  scheduler:
+    image: ghcr.io/gamershamer905/lsn-rider-dashboard-app:latest
+    restart: unless-stopped
+    # shortcut: runs on start, then every 24 hours from then (not at a fixed time); use cron or a job runner for that
+    command: ["sh", "-c", "while :; do flask run-daily; flask send-alerts; sleep 86400; done"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://app:${APP_DB_PASSWORD}@db:5432/rider?sslmode=require
+      SECRET_KEY: ${SECRET_KEY}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      ALERTS_EMAIL_ENABLED: ${ALERTS_EMAIL_ENABLED:-false}
+    depends_on:
+      app:
+        condition: service_healthy  # the app container runs the migrations first
+    networks: [db]  # database only: no route out
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

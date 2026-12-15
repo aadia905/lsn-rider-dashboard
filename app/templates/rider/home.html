@@ -28,7 +28,7 @@
     {{ status(doc.expiry_date, today) }}
     <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
     <span class="doc-date">Expires {{ doc.expiry_date.strftime('%d %b %Y') }}</span>
-    {% if doc.file_uploaded_at and not doc.reviewed_at %}<span class="doc-action pending">Waiting for your operator to check it</span>{% endif %}
+    {% if doc.file_uploaded_at and not doc.verified_at %}<span class="doc-action pending">Waiting for your operator to check it</span>{% endif %}
     {% if doc.file_type %}<a class="doc-action" href="{{ url_for('rider.download', doc_id=doc.id) }}">Download{% if doc.document_type.password_protected %} (locked PDF){% endif %}</a>{% endif %}
   </li>
 {% else %}
@@ -52,16 +52,46 @@
 {% endif %}
 
 <h2>My pay</h2>
+{% for p in live %}{% set m = rider.market %}
+<section class="panel ledger">
+  <div class="panel-head"><h3>{{ p.period.label }} so far</h3><span class="label">Estimate</span></div>
+  <dl>
+    {% for l in p.lines %}<div><dt>{{ l.client.name if l.client else 'Earnings' }}<span class="sub">{{ l.orders }} orders in {{ l.days }} days{% if l.rate_card and l.rate_card.minimum_guarantee %}. Minimum guarantee: {% if l.mg_applied %}reached, you get at least {{ l.rate_card.minimum_guarantee | money(m) }}{% else %}{{ [l.rate_card.mg_min_days - l.days, 0] | max }} more days present{% if l.rate_card.mg_min_orders %} and {{ [l.rate_card.mg_min_orders - l.orders, 0] | max }} more orders{% endif %} to qualify{% endif %}{% endif %}</span></dt><dd>{{ l.amount | money(m) }}</dd></div>
+    {% endfor %}
+    {% for d in p.deductions %}<div class="deduction"><dt>{{ d.name }}</dt><dd>− {{ d.amount | money(m) }}</dd></div>{% endfor %}
+    <div class="net"><dt>Estimated take-home</dt><dd>{{ p.net | money(m) }}</dd></div>
+  </dl>
+  <p class="small-print panel-body">As of the last payroll run. It can still change until the cycle closes.</p>
+</section>
+{% endfor %}
+{% if advance_limit %}<p>You can take up to {{ advance_limit | money(rider.market) }} now. <a class="btn small secondary" href="{{ url_for('rider.advance') }}">Take an advance</a></p>{% endif %}
 {% for p in pay %}
 <section class="panel ledger">
-  <div class="panel-head"><h3>{{ p.period.start_date.strftime('%B %Y') }}</h3><span class="label">Final</span></div>
+  <div class="panel-head"><h3>{{ p.period.label }}</h3><span class="label">{{ 'Final settlement' if p.final else 'Final' }}</span></div>
   <dl>
-    <div><dt>Salary</dt><dd>{{ p.gross | aed }}</dd></div>
-    {% for d in p.deductions %}<div class="deduction"><dt>{{ d.name }}</dt><dd>− {{ d.amount | aed }}</dd></div>{% endfor %}
-    <div class="net"><dt>Net pay</dt><dd>{{ p.net | aed }}</dd></div>
+    <div><dt>Earned</dt><dd>{{ p.gross | money(rider.market) }}</dd></div>
+    <div><dt>Deductions</dt><dd>− {{ p.deductions | sum(attribute='amount') | money(rider.market) }}</dd></div>
+    <div class="net"><dt>Paid to you</dt><dd>{{ p.net | money(rider.market) }}</dd></div>
   </dl>
+  <p class="panel-body"><a href="{{ url_for('rider.payslip', payout_id=p.id) }}">Payslip</a></p>
 </section>
 {% else %}
-<p class="muted">No pay to show yet. Each month appears here once your operator closes it.</p>
+<p class="muted">No payslips yet. Each cycle appears here once your operator closes it.</p>
 {% endfor %}
+
+<h2>What I owe</h2>
+{% if owed %}
+<dl class="segments boxed">
+  {% for key, source, reference, remaining, row in owed %}<div><dt class="label">{{ reference }}</dt><dd>{{ remaining | money(rider.market) }}{% if key == 'loan' %}<span class="sub">{{ row.instalment | money(rider.market) }} a cycle from {{ row.first_deduction.strftime('%d %b %Y') }}</span>{% endif %}</dd></div>{% endfor %}
+</dl>
+<p>In all: <strong>{{ outstanding | money(rider.market) }}</strong>. It comes off your pay a little at a time; you always keep a minimum.</p>
+{% else %}<p class="muted">Nothing.</p>{% endif %}
+{% if fines %}
+<h3>Traffic fines</h3>
+<ul>{% for f in fines %}<li>{{ f.offence_at.strftime('%d %b %Y %H:%M') }}, {{ f.plate }}: {{ f.amount | money(rider.market) }}{% if f.status == 'disputed' %} · disputed, not deducted while checked{% else %} · <a href="{{ url_for('rider.dispute', fine_id=f.id) }}">Not me</a>{% endif %}</li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Leave</h2>
+{% for l in leave %}<p>{{ l.start_date.strftime('%d %b') }} to {{ l.end_date.strftime('%d %b %Y') }}: {{ 'waiting for an answer' if l.status == 'requested' else l.status }}{% if l.status == 'approved' %} ({{ 'paid' if l.paid else 'unpaid' }}){% endif %}</p>{% else %}<p class="muted">No leave coming up.</p>{% endfor %}
+<p><a class="btn small secondary" href="{{ url_for('rider.leave') }}">Ask for leave</a> <a href="{{ url_for('rider.help') }}">Need help?</a></p>
 {% endblock %}

@@ -34,6 +34,15 @@ def test_login_page_remembers_email_after_logout(client):
     assert 'value="op@example.com"' in client.get("/login").get_data(as_text=True)
 
 
+
+def test_login_page_remembers_the_phone_a_rider_typed(client):
+    rider = make_rider()
+    rider.phone = "+971 50 111 2222"
+    make_user("r@example.com", rider=rider)
+    login(client, "+971 50 111 2222")
+    client.post("/logout")
+    assert 'value="+971 50 111 2222"' in client.get("/login").get_data(as_text=True)
+
 def test_wrong_password_and_unknown_email_look_the_same(client):
     make_user("op@example.com", role="operator")
     wrong = login(client, "op@example.com", "not the password").get_data(as_text=True)

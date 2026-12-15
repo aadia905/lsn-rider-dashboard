@@ -1,15 +1,17 @@
-"""Payout maths (salary minus a recovery split over 12 months), closing a month, and who sees which ledger."""
+"""The payout calculator against the build pack's sample biker card, effective dating, the operator's override,
+partner deductions, closing a month, and who sees which ledger. Every rate is the build pack's invented sample."""
 
-from datetime import date
+import io
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 import sqlalchemy as sa
 
-from app import payouts
-from app.models import Payout, PayoutPeriod, Rider, db, today
+from app import ledger, payouts
+from app.models import Client, DailyOrders, Payout, PayoutPeriod, RateCard, RateSlab, RiderDeduction, db, set_clients, today
 
-from .conftest import login, make_rider, make_user
+from .conftest import login, make_rider, make_user, sample_card
 
 
 @pytest.fixture(autouse=True)
@@ -17,116 +19,164 @@ def _app_context(app):
     yield
 
 
-def world(salary="4500.00", period="monthly", recovery="6120.00", start=date(2026, 10, 1)):
-    rider = make_rider()
-    rider.status, rider.salary, rider.salary_period = "active", Decimal(salary), period
-    rider.recovery_amount, rider.recovery_start = (Decimal(recovery), start) if recovery else (None, None)
-    make_user("rider@example.com", rider=rider)
+@pytest.mark.parametrize("orders, days, rate, fuel, mg, payable", [
+    (420, 26, "9.00", "189.00", False, "3969.00"),     # build pack: above the MG
+    (240, 26, "8.00", "0.00", True, "3200.00"),        # build pack: below, topped up, no fuel on top
+    (300, 26, "8.00", "0.00", True, "3200.00"),        # last order of the first band
+    (301, 26, "9.00", "0.00", True, "3200.00"),        # first order of the second: the whole month at 9.00, still under
+    (450, 26, "9.00", "202.50", False, "4252.50"),     # last order of the second band
+    (451, 26, "10.00", "202.95", False, "4712.95"),    # first of the third: all 451 at 10.00
+    (240, 23, "8.00", "108.00", False, "2028.00"),     # one day short: no MG
+    (342, 26, "9.00", "153.90", False, "3231.90"),     # base 3,078 is under the MG but base + fuel is over it
+])
+def test_calculator_on_the_sample_biker_card(orders, days, rate, fuel, mg, payable):
+    r = payouts.compute(sample_card(), orders, days)
+    assert (r.rate, r.fuel, r.mg_applied, r.payable) == (Decimal(rate), Decimal(fuel), mg, Decimal(payable))
+
+
+def card(*slabs, mg="0", days=24, min_orders=None, fuel=None):
+    return RateCard(minimum_guarantee=Decimal(mg), mg_min_days=days, mg_min_orders=min_orders, fuel_type=fuel and fuel[0],
+                    fuel_value=fuel and Decimal(fuel[1]), slabs=[RateSlab(min_orders=lo, max_orders=hi, rate=Decimal(r)) for lo, hi, r in slabs])
+
+
+def test_cards_with_one_band_or_none_and_other_shapes_load():
+    assert payouts.compute(card((0, None, "5.00")), 100, 30).payable == Decimal("500.00")
+    assert payouts.compute(card(mg="2000"), 50, 24).payable == Decimal("2000.00")  # no slabs: only the MG
+    assert payouts.compute(card(mg="2000"), 50, 10).payable == Decimal("0.00")
+    percent = card((0, None, "9.00"), fuel=("percent", "5"))
+    assert payouts.compute(percent, 420, 26).fuel == Decimal("189.00")  # 5% of 9.00 on 420 orders
+    needs_orders = card((0, None, "8.00"), mg="3200", min_orders=250)
+    assert payouts.compute(needs_orders, 240, 26).mg_applied is False  # enough days, too few orders
+
+
+def rider_on(card_, email="rider@example.com", name="Test Rider"):
+    rider = make_rider(name)
+    rider.status, rider.mode = "active", card_.mode
+    set_clients(rider, [card_.client])
+    make_user(email, rider=rider)
     db.session.commit()
     return rider
+
+
+def work(rider, month: date, orders_per_day: int, days: int):
+    db.session.add_all(DailyOrders(rider_id=rider.id, client_id=rider.client_links[0].client_id, order_date=month + timedelta(days=i),
+                                   orders=orders_per_day) for i in range(days))
+    db.session.commit()
 
 
 def payout_for(rider, month):
     return db.session.scalar(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id, PayoutPeriod.start_date == month))
 
 
-def calc(month):
-    period = payouts.period_for("UAE", month)
-    assert payouts.calculate(period) is None
-    return period
-
-
-def test_salary_minus_named_recovery_is_net():
-    rider = world()
-    calc(date(2026, 11, 1))
-    p = payout_for(rider, date(2026, 11, 1))
-    assert p.gross == Decimal("4500.00")
-    assert [(d.name, d.amount) for d in p.deductions] == [("Onboarding cost recovery (2 of 12)", Decimal("510.00"))]
-    assert p.net == Decimal("3990.00")
-
-
-def test_a_yearly_salary_is_paid_in_twelfths():
-    rider = world(salary="50000.00", period="yearly", recovery=None)
-    calc(date(2026, 11, 1))
-    assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("4166.67")
-
-
-def test_recovery_adds_up_exactly_and_stops_after_twelve():
-    rider = world(recovery="1000.00", start=date(2026, 1, 1))  # 1000 / 12 = 83.33..., the last takes the remainder
-    amounts = [payouts.instalment(rider, payouts.period_for("UAE", date(2026 + (m - 1) // 12, (m - 1) % 12 + 1, 1))) for m in range(1, 14)]
-    assert [a[1] for a in amounts[:11]] == [Decimal("83.33")] * 11
-    assert amounts[11] == ("Onboarding cost recovery (12 of 12)", Decimal("83.37"))
-    assert sum(a[1] for a in amounts[:12]) == Decimal("1000.00")
-    assert amounts[12] is None
-    assert payouts.instalment(rider, payouts.period_for("UAE", date(2025, 12, 1))) is None  # nothing before the start
-
-
-def test_only_active_riders_with_a_salary_are_paid():
-    world()
-    db.session.add_all([make_rider("No Salary"), make_rider("Gone Rider")])
-    gone = db.session.scalar(sa.select(Rider).where(Rider.full_name == "Gone Rider"))
-    gone.status, gone.salary = "inactive", Decimal("4000")
-    db.session.commit()
-    period = calc(date(2026, 11, 1))
-    assert db.session.scalar(sa.select(sa.func.count()).where(Payout.period_id == period.id)) == 1
-
-
-def test_a_raise_changes_open_months_but_never_a_closed_one():
-    rider = world()
-    november = calc(date(2026, 11, 1))
-    payouts.close(november)
-    rider.salary = Decimal("5000.00")
-    db.session.commit()
-    assert payouts.calculate(november) == "This period is closed. Its figures can't change."
-    calc(date(2026, 12, 1))
-    assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("4500.00")
-    assert payout_for(rider, date(2026, 12, 1)).gross == Decimal("5000.00")
-
-
-def test_operator_sets_pay_calculates_closes_and_only_then_the_rider_sees_it(client):
-    rider = make_rider()
-    make_user("rider@example.com", rider=rider)
-    other = make_rider("Other Rider")
-    other.status, other.salary = "active", Decimal("1234.00")
+def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
+    old = sample_card()
+    rider = rider_on(old)
+    work(rider, date(2026, 11, 1), 15, 28)   # 420 orders
+    work(rider, date(2026, 12, 1), 15, 28)
     make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    payouts.calculate(nov := payouts.period_for("UAE", date(2026, 11, 1)))
+    payouts.close(nov)
+
+    new = {"client": str(old.client_id), "mode": "biker", "minimum_guarantee": "3500", "mg_min_days": "24",
+           "slabs-0-up_to": "", "slabs-0-rate": "11.00"}
+    page = client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-11-15"}).get_data(as_text=True)
+    assert "already closed and paid" in page  # can't rewrite a paid month
+    assert client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-12-01"}).status_code == 302
+    db.session.refresh(old)
+    assert old.effective_to == date(2026, 11, 30)
+
+    payouts.calculate(payouts.period_for("UAE", date(2026, 12, 1)))
+    assert payout_for(rider, date(2026, 11, 1)).gross == Decimal("3969.00")      # old card, untouched
+    assert payout_for(rider, date(2026, 12, 1)).gross == Decimal("4620.00")      # 420 x 11.00, no fuel on the new card
+    client.post(f"/operator/rate-cards/{old.id}/delete")
+    assert db.session.get(RateCard, old.id) is not None  # a closed month used it
+
+
+def test_rate_card_form_rules(client):
+    db.session.add(Client(market="UAE", name="Client A (fake)"))
     db.session.commit()
+    client_id = str(db.session.scalar(sa.select(Client.id)))
+    make_user("op@example.com", role="operator")
     login(client, "op@example.com")
+    base = {"client": client_id, "mode": "cyclist", "effective_from": "2026-01-01", "minimum_guarantee": "0", "mg_min_days": "24"}
+    page = client.post("/operator/rate-cards/new", data=base | {"fuel_type": "flat", "fuel_value": "0.45"}).get_data(as_text=True)
+    assert "Only motorcyclists get a fuel surcharge." in page
+    page = client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "300", "slabs-0-rate": "6.50"}).get_data(as_text=True)
+    assert "Leave this empty on the last band" in page
+    page = client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "300", "slabs-0-rate": "6.5",
+                                                               "slabs-1-up_to": "200", "slabs-1-rate": "7", "slabs-2-rate": "8"})
+    assert "Each band must end above the one before." in page.get_data(as_text=True)
+    assert client.post("/operator/rate-cards/new", data=base | {"slabs-0-up_to": "350", "slabs-0-rate": "6.50",
+                                                                "slabs-1-rate": "7.25"}).status_code == 302
+    saved = db.session.scalar(sa.select(RateCard))
+    assert [(s.min_orders, s.max_orders, s.rate) for s in saved.slabs] == [(0, 350, Decimal("6.50")), (351, None, Decimal("7.25"))]
+    assert (saved.currency, saved.fuel_type) == ("AED", None)
+
+
+def test_orders_override_deductions_close_and_only_then_the_rider_sees_it(client):
+    card_ = sample_card()
+    rider = rider_on(card_)
+    other = rider_on(card_, "other@example.com", "Other Rider")
+    make_user("op@example.com", role="operator")
+    login(client, "op@example.com")
+    visa = next(h for h in ledger.heads("UAE") if h.name == "Visa recovery")
+    db.session.commit()
     client.post(f"/operator/riders/{rider.id}/edit", data={
-        "full_name": rider.full_name, "market": "UAE", "nationality": rider.nationality, "status": "active",
-        "salary": "54000", "salary_period": "yearly", "recovery_amount": "1200"})
+        "full_name": rider.full_name, "market": "UAE", "nationality": rider.nationality, "status": "active", "mode": "biker",
+        "clients": str(card_.client_id), "deductions-0-head": str(visa.id), "deductions-0-amount": "510"})
     db.session.refresh(rider)
-    assert (rider.salary, rider.salary_period, rider.recovery_start) == (Decimal("54000.00"), "yearly", today().replace(day=1))
-    page = client.get(f"/operator/riders/{rider.id}").get_data(as_text=True)
-    assert "AED 54,000.00 yearly (AED 4,500.00 a month)" in page and "AED 100.00 a month from" in page
-    assert 'value="54000.00"' in client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)  # a raise starts from here
-    client.post("/operator/pay")
-    period = payout_for(rider, today().replace(day=1)).period
+    assert [(d.name, d.amount, d.head_id) for d in rider.deductions] == [("Visa recovery", Decimal("510.00"), visa.id)]
 
-    client.post("/logout")
-    login(client, "rider@example.com")
-    assert "No pay to show yet" in client.get("/me/").get_data(as_text=True)  # open month: not shown
+    month = today().replace(day=1)
+    lines = ["rider_email,date,orders"] + [f"rider@example.com,{month + timedelta(days=i)},10" for i in range(24)]
+    lines += [f"rider@example.com,{month + timedelta(days=24)},0", f"other@example.com,{month},999", "nobody@example.com,2026-01-01,5"]
+    page = client.post("/operator/pay", data={"file": (io.BytesIO("\n".join(lines).encode()), "orders.csv")},
+                       content_type="multipart/form-data").get_data(as_text=True)
+    assert "25 rows in" in page and "looks wrong" in page and "no rider in your markets" in page
+    mine = payout_for(rider, month)
+    assert (mine.orders, mine.attendance_days, mine.mg_applied, mine.gross, mine.net) == (240, 25, True, Decimal("3200.00"), Decimal("2690.00"))
 
-    client.post("/logout")
-    login(client, "op@example.com")
-    assert "This can't be undone." in client.get(f"/operator/pay/{period.id}/close").get_data(as_text=True)
-    client.post(f"/operator/pay/{period.id}/close")
+    assert "Say why" in client.post(f"/operator/payouts/{mine.id}/override", data={"amount": "3300"}).get_data(as_text=True)
+    client.post(f"/operator/payouts/{mine.id}/override", data={"amount": "3300", "reason": "Missed orders from a client outage"})
+    client.post(f"/operator/pay/{mine.period_id}/recalculate")
+    mine = payout_for(rider, month)
+    assert (mine.gross, mine.calculated, mine.net, mine.override_reason) == (Decimal("3300.00"), Decimal("3200.00"), Decimal("2790.00"),
+                                                                             "Missed orders from a client outage")
+    assert "By hand" in client.get(f"/operator/pay/{mine.period_id}").get_data(as_text=True)
 
     client.post("/logout")
     login(client, "rider@example.com")
     home = client.get("/me/").get_data(as_text=True)
-    assert "AED 4,500.00" in home and "Onboarding cost recovery (1 of 12)" in home and "AED 4,400.00" in home
-    assert "1,234.00" not in home  # the other rider's salary
+    assert "No payslips yet" in home and "Estimate" in home  # open month: a live estimate, no payslip
+    assert client.get(f"/me/payslips/{mine.id}").status_code == 404
 
-
-def test_clearing_the_recovery_clears_its_start(client):
-    rider = world()
-    make_user("op@example.com", role="operator")
+    client.post("/logout")
     login(client, "op@example.com")
-    client.post(f"/operator/riders/{rider.id}/edit", data={
-        "full_name": rider.full_name, "market": "UAE", "nationality": rider.nationality, "status": "active",
-        "salary": "4500", "salary_period": "monthly", "recovery_amount": ""})
-    db.session.refresh(rider)
-    assert (rider.recovery_amount, rider.recovery_start) == (None, None)
+    client.post(f"/operator/pay/{mine.period_id}/close")
+    assert client.post(f"/operator/payouts/{mine.id}/override", data={"amount": "1", "reason": "x"}).status_code == 302
+    db.session.add(RiderDeduction(rider_id=rider.id, name="Late change", amount=Decimal("99")))
+    db.session.commit()
+    payouts.calculate(payout_for(rider, month).period)  # refused: closed
+    assert payout_for(rider, month).net == Decimal("2790.00")
+
+    client.post("/logout")
+    login(client, "rider@example.com")
+    home = client.get("/me/").get_data(as_text=True)
+    assert "AED 3,300.00" in home and "AED 2,790.00" in home
+    slip = client.get(f"/me/payslips/{mine.id}").get_data(as_text=True)
+    assert "Visa recovery" in slip and "AED 2,790.00" in slip and "Audit trail" not in slip
+    assert "Missed orders" not in home  # the reason is for operators
+    assert other.full_name not in home
+    assert client.get(f"/me/payslips/{payout_for(other, month).id}").status_code == 404  # someone else's
+
+
+def test_riders_without_a_card_are_named_not_guessed():
+    rider = make_rider()
+    rider.status = "active"
+    db.session.commit()
+    note = payouts.calculate(payouts.period_for("UAE", date(2026, 11, 1)))
+    assert "1 rider has no rate card" in note and payout_for(rider, date(2026, 11, 1)) is None
 
 
 def test_pay_pages_are_scoped_to_the_operators_markets(client):
@@ -138,3 +188,6 @@ def test_pay_pages_are_scoped_to_the_operators_markets(client):
     assert client.get(f"/operator/pay/{ksa_period.id}").status_code == 404
     assert client.post(f"/operator/pay/{ksa_period.id}/close").status_code == 404
     assert "November 2026" not in client.get("/operator/pay").get_data(as_text=True)
+    ksa_card = sample_card(market="KSA", client_name="Client C (fake)")
+    assert "Client C" not in client.get("/operator/rate-cards").get_data(as_text=True)
+    assert client.post(f"/operator/rate-cards/{ksa_card.id}/delete").status_code == 404

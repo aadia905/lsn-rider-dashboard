@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}More{% endblock %}
+{% block content %}
+<h1>More</h1>
+<div class="two-col">
+  <div class="panel"><div class="panel-head"><span>People</span></div><div class="panel-body"><ul>
+    <li><a href="{{ url_for('operator.attendance') }}">Attendance</a>: roster against logins and idle time</li>
+    <li><a href="{{ url_for('operator.leave') }}">Leave</a></li>
+    <li><a href="{{ url_for('operator.performance') }}">Performance</a>: flags, conversations, blocking</li>
+    <li><a href="{{ url_for('operator.absconding') }}">Absconding</a></li>
+    <li><a href="{{ url_for('operator.grievances') }}">Rider issues</a></li>
+    <li><a href="{{ url_for('operator.cards') }}">Emirates ID cards</a></li>
+  </ul></div></div>
+  <div class="panel"><div class="panel-head"><span>Vehicles</span></div><div class="panel-body"><ul>
+    <li><a href="{{ url_for('operator.fines') }}">Traffic fines</a> and <a href="{{ url_for('operator.lookup') }}">who had a plate</a></li>
+    <li><a href="{{ url_for('operator.damage') }}">Damage and repairs</a></li>
+    <li><a href="{{ url_for('operator.incidents') }}">Accidents</a> and <a href="{{ url_for('operator.claims') }}">insurance claims</a></li>
+  </ul></div></div>
+  <div class="panel"><div class="panel-head"><span>Money</span></div><div class="panel-body"><ul>
+    <li><a href="{{ url_for('operator.rate_cards') }}">Rate cards</a> and <a href="{{ url_for('operator.clients') }}">clients</a></li>
+    <li><a href="{{ url_for('operator.deduction_heads') }}">Deduction heads</a>: priority and caps</li>
+    <li><a href="{{ url_for('operator.liabilities') }}">Liability book</a>: recoveries and write-offs</li>
+    <li><a href="{{ url_for('operator.margin') }}">Client cost and margin</a></li>
+  </ul></div></div>
+  <div class="panel"><div class="panel-head"><span>Data</span></div><div class="panel-body"><ul>
+    <li><a href="{{ url_for('operator.imports_page') }}">Imports</a>: bulk onboarding, migration, daily files</li>
+    <li><a href="{{ url_for('operator.integrations') }}">API keys</a> for client systems</li>
+    <li><a href="{{ url_for('operator.market_settings') }}">Settings</a>: net-pay floor, advances, absconding, gating, blocking</li>
+  </ul></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import market_chips %}
+{% block title %}Traffic fines{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Traffic fines</h1>
+    <p>Import the day's fines on <a href="{{ url_for('operator.imports_page') }}">Imports</a>. Each is matched to whoever had the plate at that moment (from the vehicle log) and charged through deductions. Riders can dispute a fine from their app.</p>
+  </div>
+  <div class="actions"><a class="btn small secondary" href="{{ url_for('operator.lookup') }}">Who had a plate?</a></div>
+</div>
+{{ market_chips('operator.fines', market, {}) }}
+<nav class="chips" aria-label="Status">
+  <a href="{{ url_for('operator.fines', market=market) }}"{% if not status %} aria-current="true"{% endif %}>All</a>
+  {% for k, v in statuses.items() %}<a href="{{ url_for('operator.fines', market=market, status=k) }}"{% if status == k %} aria-current="true"{% endif %}>{{ v }}</a>{% endfor %}
+</nav>
+<div class="scroll" role="region" aria-label="Fines" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">Fine</th><th scope="col">When</th><th scope="col">Plate</th><th scope="col">Rider</th><th scope="col" class="num">Amount</th><th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for f in rows %}
+    <tr>
+      <td><a href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.fine_number }}</a>{% if f.description %} <span class="muted">{{ f.description }}</span>{% endif %}</td>
+      <td>{{ f.offence_at.strftime('%d %b %Y %H:%M') }}</td>
+      <td class="plate">{% if f.asset %}<a href="{{ url_for('operator.asset', asset_id=f.asset_id) }}">{{ f.plate }}</a>{% else %}{{ f.plate }}{% endif %}</td>
+      <td>{% if f.rider %}<a href="{{ url_for('operator.rider', rider_id=f.rider_id) }}">{{ f.rider.full_name }}</a>{% else %}—{% endif %}</td>
+      <td class="num">{{ f.amount | money(f.market) }}</td>
+      <td>{% if f.status in ('unmatched', 'disputed') %}<span class="status is-30">{{ statuses[f.status] }}</span>{% else %}{{ statuses[f.status] }}{% endif %}</td>
+    </tr>
+  {% else %}<tr><td colspan="6" class="empty">No fines.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

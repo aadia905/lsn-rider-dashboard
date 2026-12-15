@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Accident · {{ row.rider.full_name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.incidents') }}">← Accidents</a></p>
+<div class="narrow panel">
+  <div class="panel-head"><span>{{ row.occurred_on.strftime('%d %b %Y') }}</span><span class="label">{{ row.status | capitalize }}</span></div>
+  <div class="panel-body">
+    <h1>Accident: <a href="{{ url_for('operator.rider', rider_id=row.rider_id) }}">{{ row.rider.full_name }}</a></h1>
+    <dl class="facts">
+      <div><dt class="label">Vehicle</dt><dd>{% if row.asset %}<a href="{{ url_for('operator.asset', asset_id=row.asset_id) }}">{{ row.asset.identifier }}</a> ({{ row.asset.status | replace('_', ' ') }}){% else %}None{% endif %}</dd></div>
+      <div><dt class="label">What happened</dt><dd>{{ row.description }}</dd></div>
+      <div><dt class="label">Evidence</dt><dd>{% if row.evidence_type %}<a href="{{ url_for('operator.incident_evidence', incident_id=row.id) }}">Download</a>{% else %}None{% endif %}</dd></div>
+    </dl>
+    <h2>Return to work</h2>
+    <form method="post" novalidate>
+      {{ form.hidden_tag() }}
+      <fieldset class="checks"{% if row.status != 'open' %} disabled{% endif %}><legend class="visually-hidden">Checklist</legend>{{ form.checks() }}</fieldset>
+      {% if row.status == 'open' %}
+      <div class="actions">
+        <button type="submit" class="btn secondary">Save checklist</button>
+        <button type="submit" name="close" value="1" class="btn">Back to work</button>
+      </div>
+      {% endif %}
+    </form>
+    <h2>Insurance claims</h2>
+    <ul>{% for c in claims %}<li><a href="{{ url_for('operator.claim', claim_id=c.id) }}">{{ c.insurer }} {{ c.claim_number }}</a>: {{ c.status }}</li>{% else %}<li class="muted">None</li>{% endfor %}</ul>
+    <p><a href="{{ url_for('operator.claim', incident=row.id) }}">File a claim</a></p>
+  </div>
+</div>
+{% endblock %}
