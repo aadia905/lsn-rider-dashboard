@@ -41,7 +41,8 @@ def test_seed_runs_and_every_card_has_rules(app):
     kinds = {r.kind for c in cards for r in c.rules}
     assert {"tiers", "fixed", "per_order", "fuel_stipend", "per_km", "fuel_per_order", "incentive"} <= kinds
     assert db.session.scalar(sa.select(DailyOrders).where(DailyOrders.figures.is_not(None)).limit(1))
-    assert db.session.scalar(sa.select(sa.func.count()).select_from(Payout)) >= 0
+    lines = db.session.scalars(sa.select(PayoutLine)).all()  # the seed calculates last and this month
+    assert lines and all(l.rule_detail for l in lines)
 
 
 def test_a_line_from_before_the_rule_model_renders_without_a_breakdown(client):
