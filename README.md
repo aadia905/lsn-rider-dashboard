@@ -97,3 +97,7 @@ Everything is configured by environment variables, so moving is a config change:
 | `SESSION_IDLE_MINUTES` | 30 | as needed |
 
 Then: run `flask db upgrade` as a one-off job before each rollout (not on every container start), put the app behind the platform's HTTPS load balancer, move the rate limiter to Redis, and turn on storage encryption for the managed database.
+
+## Behind a proxy: PROXY_HOPS and HSTS
+
+With `PROXY_HOPS=0` (the default) every visitor looks like one address, so the per-address login ceiling (30 failed attempts a minute) is shared by everyone; set `PROXY_HOPS=1` behind one proxy (tailscale serve, Cloudflare Tunnel) when the proxy is the only way in, so limits are per visitor. Never set it while the app is reachable directly: the forwarded header could then be forged. Failed logins are limited per account and address (5 a minute); successful logins never count. Set `HSTS=true` once the site is only reached over https, to send the Strict-Transport-Security header.

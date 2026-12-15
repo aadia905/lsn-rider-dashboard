@@ -184,8 +184,9 @@ class Document(db.Model):
     document_number_index: Mapped[str] = mapped_column(sa.String(64), index=True)
     issue_date: Mapped[date | None]  # not every document has one
     expiry_date: Mapped[date] = mapped_column(index=True)
-    # Expiry status is derived from expiry_date; state only records a manual change.
-    state: Mapped[str] = mapped_column(choice("state", "current", "superseded", "revoked"), default="current")
+    # Expiry status is derived from expiry_date; state only records a manual change. "pending": a rider's upload held
+    # beside a verified current document until an operator approves it (the verified one keeps driving alerts).
+    state: Mapped[str] = mapped_column(choice("state", "current", "superseded", "revoked", "pending"), default="current")
     card_ready_at: Mapped[datetime | None]  # operator holds the physical card for the rider to collect
     # The uploaded scan, encrypted. Type comes from the file's own bytes, never the client.
     file_data: Mapped[bytes | None] = mapped_column(EncryptedBytes, deferred=True)
@@ -527,7 +528,7 @@ class TrafficFine(db.Model):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     market: Mapped[str] = mapped_column(sa.String(8), index=True)
-    fine_number: Mapped[str] = mapped_column(sa.String(40), unique=True)
+    fine_number: Mapped[str] = mapped_column(sa.String(40))
     plate: Mapped[str] = mapped_column(sa.String(40), index=True)
     offence_at: Mapped[datetime]
     amount: Mapped[Decimal] = mapped_column(Money)
@@ -543,7 +544,7 @@ class TrafficFine(db.Model):
     rider: Mapped[Rider | None] = relationship()
     asset: Mapped[Asset | None] = relationship()
 
-    __table_args__ = (sa.CheckConstraint("amount > 0", name="amount_positive"),)
+    __table_args__ = (sa.CheckConstraint("amount > 0", name="amount_positive"), sa.UniqueConstraint("market", "fine_number"))
 
 
 class DamageCharge(db.Model):
@@ -756,6 +757,7 @@ class ApiKey(db.Model):
     market: Mapped[str] = mapped_column(sa.String(8))
     token_hash: Mapped[str] = mapped_column(sa.String(64), unique=True)
     prefix: Mapped[str] = mapped_column(sa.String(12))
+    kinds: Mapped[str] = mapped_column(sa.String(120), default="orders,attendance,fines,roster,locations", server_default="orders,attendance,fines,roster,locations")  # comma list; the form passes "" for none
     created_by: Mapped[uuid.UUID] = mapped_column(sa.Uuid)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     last_used_at: Mapped[datetime | None]

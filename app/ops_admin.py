@@ -112,7 +112,8 @@ def integrations():
     form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
     if form.validate_on_submit():
         token = "lsn_" + secrets.token_urlsafe(32)
-        key = ApiKey(name=form.name.data, market=form.market.data, token_hash=hash_token(token), prefix=token[:12], created_by=g.user.id)
+        key = ApiKey(name=form.name.data, market=form.market.data, token_hash=hash_token(token), prefix=token[:12], created_by=g.user.id,
+                     kinds=",".join(form.kinds.data))
         db.session.add(key)
         db.session.commit()
         audit("api_key_created", g.user.id, f"key={key.id}")

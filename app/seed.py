@@ -188,7 +188,7 @@ def seed_command(reset: bool) -> None:
         now = today(market)
         db.session.add(Setting(key="payout_period", market=market, value="calendar_month"))  # placeholder: open question 1
         types = {name: DocumentType(market=market, name=name, for_mode=documents.FOR_MODE.get(name),
-                                    rider_uploads=name == documents.LICENCE) for name in documents.tracked(market)}
+                                    rider_uploads=name in documents.RIDER_UPLOADS, required=name not in documents.NOT_REQUIRED) for name in documents.tracked(market)}
         clients = [Client(market=market, name=name, frequency=freq, billing_rate=rate and Decimal(rate)) for name, freq, rate in CLIENTS[market]]
         db.session.add_all([*types.values(), *clients])
         db.session.flush()
@@ -238,7 +238,7 @@ def seed_command(reset: bool) -> None:
             db.session.add(rider)
             iqama_number = iqama(rng)
             for doc_name, doc_type in types.items():
-                if (market, n, doc_name) in MISSING or (doc_type.for_mode and doc_type.for_mode != rider.mode):
+                if doc_name in documents.NOT_REQUIRED or (market, n, doc_name) in MISSING or (doc_type.for_mode and doc_type.for_mode != rider.mode):
                     continue
                 cycle = VALID_DAYS[doc_name]
                 offset = rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0]

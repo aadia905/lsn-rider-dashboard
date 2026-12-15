@@ -44,14 +44,19 @@ def read_upload(upload: FileStorage, pdf_only: bool) -> tuple[bytes, str] | str:
 
 def store(rider: Rider, doc_type: DocumentType, number: str, issued: date | None, expires: date,
           data: bytes | None, mime: str | None, filename: str | None, uploaded_by: uuid.UUID, details: dict | None = None,
-          commit: bool = True) -> Document:
-    """A new upload is a renewal: it becomes the current document and the old one is kept as history."""
-    for old in db.session.scalars(sa.select(Document).where(
-        Document.rider_id == rider.id, Document.document_type_id == doc_type.id, Document.state == "current"
-    )):
-        old.state = "superseded"
+          commit: bool = True, by_rider: bool = False) -> Document:
+    """A new upload is a renewal: it becomes the current document and the old one is kept as history.
+    A rider's upload never displaces a document an operator has verified: it waits as "pending" until an operator approves it,
+    and the verified one stays current (and keeps driving expiry alerts)."""
+    rows = db.session.scalars(sa.select(Document).where(
+        Document.rider_id == rider.id, Document.document_type_id == doc_type.id, Document.state.in_(("current", "pending")))).all()
+    hold = by_rider and any(d.state == "current" and d.verified_at for d in rows)
+    for old in rows:
+        if old.state == "pending" or not hold:
+            old.state = "superseded"
     db.session.flush()  # the one-current index must see the old row superseded first
-    doc = Document(rider=rider, document_type=doc_type, document_number=number, issue_date=issued, expiry_date=expires)
+    doc = Document(rider=rider, document_type=doc_type, document_number=number, issue_date=issued, expiry_date=expires,
+                   state="pending" if hold else "current")
     doc.details = details or {}
     if data is not None:
         stem = re.sub(r"\.[A-Za-z0-9]+$", "", secure_filename(filename or ""))[:80] or "document"
@@ -108,7 +113,8 @@ def fake_pdf(text: str) -> bytes:
     return out.getvalue()
 
 
-def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: uuid.UUID, details: dict | None = None) -> Document | None:
+def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: uuid.UUID, details: dict | None = None,
+                  by_rider: bool = False) -> Document | None:
     """Store a validated UploadForm; on a problem, put the message on the form and return None."""
     doc_type = next((t for t in allowed if str(t.id) == form.document_type.data), None)
     if doc_type is None:
@@ -122,4 +128,4 @@ def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: 
             return None
         (data, mime), filename = result, form.file.data.filename
     return store(rider, doc_type, form.document_number.data, form.issue_date.data, form.expiry_date.data,
-                 data, mime, filename, uploaded_by, details)
+                 data, mime, filename, uploaded_by, details, by_rider=by_rider)

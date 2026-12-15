@@ -18,7 +18,7 @@ from .models import Document, DocumentType, db
 from .nationalities import NATIONALITIES
 
 EMIRATES_ID, IQAMA, LICENCE, INSURANCE = "Emirates ID", "Iqama", "Driving licence", "Insurance card"
-VISA, LABOUR = "Visa", "Labour contract"
+VISA, LABOUR, MEDICAL = "Visa", "Labour contract", "Medical test"
 EMIRATES = ["Abu Dhabi", "Dubai", "Sharjah", "Ajman", "Umm Al Quwain", "Ras Al Khaimah", "Fujairah"]
 MOTORCYCLE = "Motorcycle"
 LICENCE_CLASSES = [MOTORCYCLE, "Light vehicle", "Heavy vehicle"]
@@ -83,8 +83,12 @@ SPECS: dict[tuple[str, str], Spec] = {
         Extra("blood_type", "Blood type", choices=BLOOD_TYPES),
     ]),
     ("KSA", INSURANCE): INSURANCE_SPEC,
+    ("UAE", MEDICAL): Spec("Certificate number"),
+    ("KSA", MEDICAL): Spec("Certificate number"),
 }
 FOR_MODE = {LICENCE: "biker"}  # cyclists need no licence
+RIDER_UPLOADS = {LICENCE, MEDICAL}  # riders upload these themselves
+NOT_REQUIRED = {MEDICAL}  # tracked and uploadable, but never listed as "missing"
 PASSWORD_PROTECTED = {LABOUR}  # the rider's download is a PDF locked with their birthday
 
 
@@ -98,7 +102,7 @@ def ensure_types(market: str) -> list[DocumentType]:
     types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
     missing = [name for name in tracked(market) if name not in {t.name for t in types}]
     if missing:  # shortcut: two first-time requests at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, for_mode=FOR_MODE.get(n), rider_uploads=n == LICENCE,
+        db.session.add_all(DocumentType(market=market, name=n, for_mode=FOR_MODE.get(n), rider_uploads=n in RIDER_UPLOADS, required=n not in NOT_REQUIRED,
                                         password_protected=n in PASSWORD_PROTECTED) for n in missing)
         db.session.commit()
         types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
