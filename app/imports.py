@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 import sqlalchemy as sa
 
 from . import documents, payouts
+from .formulas import figure_name
 from .models import (MODES, STATUSES, Asset, Attendance, Client, DailyOrders, DocumentType, Loan, PayoutPeriod, Rider, RiderClient,
                      RiderLocation, RosterShift, TrafficFine, User, VehicleAssignment, db, set_clients, today, utcnow)
 from .nationalities import NATIONALITIES
@@ -46,7 +47,8 @@ KINDS = {
                   {"rider": "UAE-00001", "document": "Visa", "number": "201/2026/1234567", "issue_date": "2026-01-10",
                    "expiry_date": "2028-01-09"}),
     "orders": ("Orders (client timesheets)", ["rider", "date", "orders"], ["client", "hours"],
-               {"rider": "UAE-00001", "date": "2026-12-01", "client": "Client A (fake)", "orders": "14", "hours": "9.5"}),
+               {"rider": "UAE-00001", "date": "2026-12-01", "client": "Client A (fake)", "orders": "14", "hours": "9.5",
+                "km": "42.5"}),
     "attendance": ("Attendance (logins, logouts, idle time)", ["rider", "date", "login"], ["logout", "idle_minutes"],
                    {"rider": "UAE-00001", "date": "2026-12-01", "login": "08:02", "logout": "17:30", "idle_minutes": "25"}),
     "fines": ("Traffic fines", ["fine_number", "plate", "offence_at", "amount"], ["description"],
@@ -71,7 +73,7 @@ class RowError(ValueError):
 def template(kind: str, rows: list[dict] | None = None) -> str:
     _, required, optional, example = KINDS[kind]
     out = io.StringIO()
-    writer = csv.DictWriter(out, fieldnames=required + optional, extrasaction="ignore")
+    writer = csv.DictWriter(out, fieldnames=required + optional + [k for k in example if k not in required + optional], extrasaction="ignore")
     writer.writeheader()
     for row in rows or [example]:
         writer.writerow(row)
@@ -90,12 +92,23 @@ def _read(data: bytes, kind: str):
     header = [ALIASES.get(h.strip().lower(), h.strip().lower()) for h in (reader.fieldnames or [])]
     missing = [c for c in required if c not in header]
     unknown = [c for c in header if c not in required + optional]
+    figures = {}  # orders only: any other number column (km, tips...) is a figure for rate card formulas
+    if kind == "orders":
+        figures, unknown = {c: figure_name(c) for c in unknown}, []
+        # KM and km both land on one column key, so count the headers as written
+        names = [figure_name(h) for h in (reader.fieldnames or [])]
+        bad = [c for c, n in figures.items() if n is None or n in ("orders", "days", "hours", "share") or names.count(n) > 1]
+        if bad:
+            raise RowError(f"These columns can't be used as figures (reserved, starts with a digit, or the same name twice): {', '.join(bad)}.")
     if missing or unknown:
         raise RowError(f"The first line must name these columns: {', '.join(required)}"
                        + (f" (and optionally {', '.join(optional)})" if optional else "")
                        + (f". Not known: {', '.join(unknown)}." if unknown else "."))
     for line, raw in enumerate(reader, start=2):
-        yield line, {ALIASES.get(k.strip().lower(), k.strip().lower()): (v or "").strip() for k, v in raw.items() if k}
+        row = {ALIASES.get(k.strip().lower(), k.strip().lower()): (v or "").strip() for k, v in raw.items() if k}
+        if figures:
+            row["figures"] = {figures[k]: row.pop(k) for k in figures if k in row}
+        yield line, row
 
 
 def _date(value: str, label: str) -> date:
@@ -314,6 +327,16 @@ def _orders(row: dict, ctx: Context) -> None:
             raise RowError("hours: use a number like 9.5.") from None
         if not 0 <= hours <= 24:
             raise RowError("hours: 0 to 24.")
+    figures = {}
+    for name, value in row.get("figures", {}).items():
+        if value:
+            try:
+                number = Decimal(value)
+            except InvalidOperation:
+                number = None
+            if number is None or not number.is_finite() or not 0 <= number <= 100000:
+                raise RowError(f"{name}: use a number from 0 to 100000.")
+            figures[name] = str(number)
     period = payouts.period_for(rider.market, day, client.frequency)
     if period.closed_at:
         raise RowError(f"{period.label} is closed, so it can't change.")
@@ -323,7 +346,7 @@ def _orders(row: dict, ctx: Context) -> None:
     if existing is None:
         existing = DailyOrders(rider_id=rider.id, order_date=day, client_id=client.id)
         db.session.add(existing)
-    existing.orders, existing.hours = orders, hours
+    existing.orders, existing.hours, existing.figures = orders, hours, figures or None
     ctx.touched.add(period.id)
 
 

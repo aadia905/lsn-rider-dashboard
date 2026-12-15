@@ -9,6 +9,7 @@ from flask_wtf import FlaskForm
 from wtforms.fields import SelectChoice
 
 from . import ledger, payouts, settings, workflows
+from .formulas import FormulaError
 from .forms import (BlockForm, ChecksForm, ExitForm, InterventionForm, LeaveDecisionForm, OperatorLeaveForm, OwnerForm, ReplyForm,
                     TaskDoneForm, TaskMarketForm)
 from .models import (EXIT_CHECKS, GRIEVANCE_CATEGORIES, Asset, Attendance, Grievance, Intervention, Leave, Loan, OperatorMarket, Rider,
@@ -331,7 +332,12 @@ def settle_rider(rider_id: uuid.UUID):
     if rider.exit_date is None or set(EXIT_CHECKS) - rider.checks:
         flash("Set the last working day and finish the checklist first.")
         return redirect(url_for("operator.exit_rider", rider_id=rider.id))
-    slips = payouts.final_settlement(rider)
+    try:
+        slips = payouts.final_settlement(rider)
+    except FormulaError as error:  # a rule failed: nothing is locked and the rider stays on the books
+        db.session.rollback()
+        flash(str(error))
+        return redirect(url_for("operator.exit_rider", rider_id=rider.id))
     rider.status = "exited"
     db.session.commit()
     audit("final_settlement", g.user.id, f"rider={rider.id} payouts={len(slips)}")
