@@ -3,13 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>{% block title %}{% endblock %} · Rider Compliance</title>
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}{% endblock %} · Rider Compliance · LoadShare</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body>
   <header class="bar">
-    <span class="brand">Rider Compliance <span class="tag">Prototype · fake data</span></span>
+    <span class="brand">
+      <span class="logo"><img src="{{ url_for('static', filename='loadshare-mark.svg') }}" alt="" width="28" height="28"><span class="wordmark"><b>Load</b>share</span></span>
+      <span class="product">Rider Compliance</span>
+      <span class="tag">Prototype · fake data</span>
+    </span>
     {% if g.user and not g.user.must_change_password %}
     <nav aria-label="Main">
       {% if g.user.role == 'operator' %}
