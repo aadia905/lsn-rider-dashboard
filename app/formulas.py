@@ -36,7 +36,7 @@ def _parse(formula: str) -> ast.Expression:
     if len(formula) > MAX_LENGTH:
         raise FormulaError(f"A formula can be at most {MAX_LENGTH} characters.")
     try:
-        tree = ast.parse(re.sub(r"\bif\s*\(", "if_(", formula.strip()), mode="eval")
+        tree = ast.parse(re.sub(r"\bif\s*\(", "if_(", formula.replace("\n", " ").replace("\r", " ").strip()), mode="eval")
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         if formula.count("(") != formula.count(")"):
             raise FormulaError("The brackets in this formula do not match.") from None

@@ -70,6 +70,14 @@ def test_parse_tiers():
     assert parse_tiers("300 5\n6") == [(D(300), D(5)), (None, D(6))]
 
 
+def test_too_big_a_value_is_not_blamed_on_length():
+    with pytest.raises(FormulaError) as e:
+        build("per_order", {"rate": "1e13"})
+    assert "too long" not in str(e.value)
+    with pytest.raises(FormulaError, match="too long"):
+        build("tiers", {"figure": "orders", "tiers": "\n".join(f"{i} 1" for i in range(1, 200)) + "\n1", "mode": "whole"})
+
+
 @pytest.mark.parametrize("kind,params", [
     ("per_order", {"rate": "abc"}), ("per_order", {"rate": "-1"}), ("per_order", {"rate": "NaN"}),
     ("per_order", {}), ("tiers", {"figure": "Hours", "tiers": "5", "mode": "slab"}),

@@ -9,6 +9,11 @@ def ev(f, **figs):
     return evaluate(f, {k: D(str(v)) for k, v in figs.items()})
 
 
+def test_a_formula_over_several_lines_works():
+    assert ev("orders *\n  2\n+ 1", orders=3) == D(7)
+    assert check("x" * 501 + "\n") is not None
+
+
 def test_arithmetic_and_functions():
     assert ev("orders * 5 + 2 - 1", orders=10) == 51
     assert ev("-orders + +3", orders=1) == 2

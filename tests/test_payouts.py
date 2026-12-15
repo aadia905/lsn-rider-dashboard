@@ -69,6 +69,15 @@ def test_after_mg_penalty_cannot_go_below_mg():
     assert (r.payable, r.mg_applied) == (Decimal("3000.00"), True)
 
 
+def test_mg_applied_when_the_floor_catches_an_after_mg_penalty():
+    r = payouts.compute(card(rule("fixed", "Fixed", amount="2000"), rule("formula", "Late", formula="-800", after_mg="y"), mg="1500"),
+                        figs(0, 26))
+    assert (r.payable, r.mg_applied) == (Decimal("1500.00"), True)  # raised from 1200
+    r = payouts.compute(card(rule("fixed", "Fixed", amount="2000"), rule("formula", "Late", formula="-300", after_mg="y"), mg="1500"),
+                        figs(0, 26))
+    assert (r.payable, r.mg_applied) == (Decimal("1700.00"), False)  # earned more, not needed
+
+
 def test_incentive_on_top_of_mg():
     r = payouts.compute(card(rule("fixed", "Fixed", amount="2000"), rule("incentive", "Bonus", amount="200", min_days="26"), mg="3000"),
                         figs(0, 26))
@@ -262,7 +271,7 @@ def test_formula_error_reports_and_writes_nothing():
     card_.rules[-1].position = 1
     db.session.commit()
     note = payouts.calculate(payouts.period_for("UAE", NOV))  # no hours were reported: hours is 0
-    assert note == "Test Rider: Client B (fake), Orders per hour: This formula tried to divide by zero."
+    assert note == "Test Rider: Client B (fake), Motorcyclist card from 01 Jan 2026, Orders per hour: This formula tried to divide by zero."
     assert payout_for(rider, NOV).gross == Decimal("300.00")  # the earlier run survives
 
 
@@ -286,6 +295,6 @@ def test_formula_error_stops_the_settlement_and_locks_nothing():
     card_.rules.append(rule("formula", "Orders per hour", formula="orders / hours"))
     card_.rules[-1].position = 1
     db.session.commit()
-    with pytest.raises(FormulaError, match="Test Rider: Client B \\(fake\\), Orders per hour: This formula tried to divide by zero."):
+    with pytest.raises(FormulaError, match="Test Rider: Client B \\(fake\\), Motorcyclist card from 01 Jan 2026, Orders per hour: This formula tried to divide by zero."):
         payouts.final_settlement(rider)
     assert payout_for(rider, NOV).locked_at is None  # the stale figures are not taken as the settlement

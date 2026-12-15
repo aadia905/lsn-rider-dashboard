@@ -92,7 +92,7 @@ def build(kind: str, params: dict[str, str]) -> tuple[str, bool]:
     else:
         raise FormulaError("Unknown kind of rule.")
     if err := check(f):
-        raise FormulaError(err if kind == "formula" else f"That rule is too long (at most {MAX_LENGTH} characters). Use fewer bands.")
+        raise FormulaError(f"That rule is too long (at most {MAX_LENGTH} characters). Use fewer bands." if len(f) > MAX_LENGTH and kind != "formula" else err)
     return f, after_mg
 
 

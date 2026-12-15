@@ -18,7 +18,7 @@ import sqlalchemy as sa
 
 from . import ledger
 from .formulas import FormulaError, evaluate
-from .models import (PAID_STATUSES, DailyOrders, Leave, Payout, PayoutLine, PayoutPeriod, RateCard, Rider, RiderClient, db,
+from .models import (MODES, PAID_STATUSES, DailyOrders, Leave, Payout, PayoutLine, PayoutPeriod, RateCard, Rider, RiderClient, db,
                      utcnow)
 
 CENT = Decimal("0.01")
@@ -59,7 +59,7 @@ def compute(card: RateCard, figures: Mapping[str, Decimal]) -> Result:
     qualifies = days >= card.mg_min_days and (card.mg_min_orders is None or orders >= card.mg_min_orders)
     mg = money(card.minimum_guarantee) if qualifies else Decimal(0)
     payable = max(max(earned, mg) + on_top, mg, Decimal(0))  # penalties never take a line below the MG, or below zero
-    return Result(parts, earned, mg, mg > max(earned, 0), payable)  # no "MG applied" when there is no MG to apply
+    return Result(parts, earned, mg, mg > 0 and payable > max(earned + on_top, 0), payable)  # no "MG applied" when there is no MG to apply
 
 
 def card_for(rider: Rider, link: RiderClient, period: PayoutPeriod) -> RateCard | None:
@@ -141,7 +141,7 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
         try:
             r = compute(card, f)
         except RuleError as e:
-            raise FormulaError(f"{rider.full_name}: {link.client.name}, {e}") from None
+            raise FormulaError(f"{rider.full_name}: {link.client.name}, {MODES[card.mode]} card from {card.effective_from:%d %b %Y}, {e}") from None
         lines.append(PayoutLine(client_id=link.client_id, rate_card_id=card.id, orders=int(f["orders"]), days=days,
                                 mg_applied=r.mg_applied, amount=r.payable,
                                 rule_detail=[{"label": label, "amount": str(amount)} for label, amount in r.parts]))
