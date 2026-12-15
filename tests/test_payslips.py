@@ -6,7 +6,7 @@ from decimal import Decimal
 import sqlalchemy as sa
 
 from app import payouts
-from app.models import Client, DailyOrders, Payout, PayoutLine, RateCard, db
+from app.models import Client, DailyOrders, PayoutLine, RateCard, db
 from .conftest import login, make_user
 from .test_amnet import NOV, active, flat_card, payout, work
 
@@ -66,3 +66,16 @@ def test_a_line_from_before_the_rule_model_renders_without_a_breakdown(client):
     login(client, "rider@example.com")
     for url in ("/me/", f"/me/payslips/{slip.id}"):
         assert client.get(url).status_code == 200
+
+
+def test_rider_home_shows_rule_lines_for_an_open_cycle(client):
+    a = Client(market="UAE", name="Client Live")
+    flat_card(a, "10.00", fixed="900", mg="5000", days=2, incentives=[("Perfect month", None, 2, "40.00")])
+    rider = active(a)
+    work(rider, a, NOV, 3, 10)
+    payouts.calculate(payouts.period_for("UAE", NOV))  # not closed: the home page shows the running estimate
+    make_user("rider@example.com", rider=rider)
+    login(client, "rider@example.com")
+    page = client.get("/me/").get_data(as_text=True)
+    assert "Orders: AED 300.00" in page and "Fixed salary: AED 900.00" in page
+    assert "Perfect month: AED 40.00" in page and "Minimum guarantee applied" in page
