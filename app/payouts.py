@@ -1,14 +1,15 @@
 """Payouts: what LSN owes a rider for a cycle, one line per client, then the deductions engine.
 
-Per client (the build pack's order of work): find the card in force on the cycle's first day for the market, client,
-mode and store -> count that client's orders -> find the slab that volume lands in -> orders x that rate (the whole
-cycle at the band reached) -> add fuel for a motorcyclist -> add the card's fixed salary (less unpaid leave) -> if the
-rider met the MG rule and earned less, pay the MG instead, with no fuel on top -> add any incentive the cycle earned.
-The lines add up to the calculated figure; an operator may replace it with a typed figure and a reason. Then
+Per client: find the card in force on the cycle's first day for the market, client, mode and store -> sum that
+client's figures (orders, hours, km and any extra column) -> run each of the card's rules on them -> the rules counting
+towards the MG are what the rider earned; if the rider met the MG rule and earned less, the MG instead -> add the
+rules paid on top of the MG (incentives), never going below the MG or zero. The lines add up to the calculated figure;
+an operator may replace it with a typed figure and a reason. Then
 `ledger.apply` takes the deductions. Clients are paid weekly or monthly; each cycle covers that frequency's clients.
 """
 
 import calendar
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -16,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 import sqlalchemy as sa
 
 from . import ledger
+from .formulas import FormulaError, evaluate
 from .models import (PAID_STATUSES, DailyOrders, Leave, Payout, PayoutLine, PayoutPeriod, RateCard, Rider, RiderClient, db,
                      utcnow)
 
@@ -28,32 +30,36 @@ def money(value) -> Decimal:
 
 @dataclass
 class Result:
-    rate: Decimal
-    base: Decimal
-    fuel: Decimal
+    parts: list[tuple[str, Decimal]]  # (rule label, amount), in the card's order
+    earned: Decimal
+    mg: Decimal  # the guarantee the rider qualified for, else 0
     mg_applied: bool
     payable: Decimal
-    fixed: Decimal = Decimal(0)
-    incentives: Decimal = Decimal(0)
 
 
-def compute(card: RateCard, orders: int, days: int, fixed_share: Decimal = Decimal(1)) -> Result:
-    """One client's cycle on one card. fixed_share: the part of the fixed salary earned (unpaid leave takes the rest)."""
-    slab = next((s for s in card.slabs if s.min_orders <= orders and (s.max_orders is None or orders <= s.max_orders)), None)
-    rate = slab.rate if slab else Decimal(0)  # a card with no slabs pays only its fixed salary or MG
-    base = money(orders * rate)
-    fuel = Decimal(0)
-    if card.fuel_type == "flat":
-        fuel = money(orders * card.fuel_value)
-    elif card.fuel_type == "percent":
-        fuel = money(orders * rate * card.fuel_value / 100)
-    fixed = money((card.fixed_salary or 0) * fixed_share)
-    incentives = sum((i.amount for i in card.incentives
-                      if orders >= (i.min_orders or 0) and days >= (i.min_days or 0)), Decimal(0))
+class RuleError(FormulaError):
+    def __init__(self, label: str, error: FormulaError):
+        super().__init__(f"{label}: {error}")
+
+
+def compute(card: RateCard, figures: Mapping[str, Decimal]) -> Result:
+    """One client's cycle on one card: each rule's formula on the figures, then the minimum guarantee as a floor."""
+    parts, earned, on_top = [], Decimal(0), Decimal(0)
+    for rule in card.rules:
+        try:
+            amount = money(evaluate(rule.formula, figures))
+        except FormulaError as e:
+            raise RuleError(rule.label, e) from None
+        parts.append((rule.label, amount))
+        if rule.after_mg:
+            on_top += amount
+        else:
+            earned += amount
+    orders, days = figures.get("orders", 0), figures.get("days", 0)
     qualifies = days >= card.mg_min_days and (card.mg_min_orders is None or orders >= card.mg_min_orders)
-    if qualifies and fixed + base + fuel < card.minimum_guarantee:  # topped up to the floor: no fuel on top of the MG
-        return Result(rate, base, Decimal(0), True, money(card.minimum_guarantee) + incentives, fixed, incentives)
-    return Result(rate, base, fuel, False, fixed + base + fuel + incentives, fixed, incentives)
+    mg = money(card.minimum_guarantee) if qualifies else Decimal(0)
+    payable = max(max(earned, mg) + on_top, mg, Decimal(0))  # penalties never take a line below the MG, or below zero
+    return Result(parts, earned, mg, mg > max(earned, 0), payable)  # no "MG applied" when there is no MG to apply
 
 
 def card_for(rider: Rider, link: RiderClient, period: PayoutPeriod) -> RateCard | None:
@@ -96,19 +102,32 @@ def leave_days(rider_id, start: date, end: date) -> tuple[int, int]:
     return paid, unpaid
 
 
+def figures(rider: Rider, client_id, start: date, end: date, days: int, share: Decimal) -> dict[str, Decimal]:
+    """What the rules read for one rider and client over start..end: summed orders, hours and extra columns, plus days
+    present and the share of a fixed amount earned."""
+    out, orders, hours = {}, Decimal(0), Decimal(0)
+    for row in db.session.scalars(sa.select(DailyOrders).where(DailyOrders.rider_id == rider.id, DailyOrders.client_id == client_id,
+                                                               DailyOrders.order_date.between(start, end))):
+        orders += row.orders
+        hours += row.hours or 0
+        for name, value in (row.figures or {}).items():
+            out[name] = out.get(name, Decimal(0)) + Decimal(value)
+    return out | {"orders": orders, "hours": hours, "days": Decimal(days), "share": share}
+
+
 def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
     """A fresh payout for one rider, or None when no client of this frequency has a card in force."""
     end = min(period.end_date, rider.exit_date) if final and rider.exit_date else period.end_date
     cycle_days = (period.end_date - period.start_date).days + 1
     paid_leave, unpaid_leave = leave_days(rider.id, period.start_date, end)
-    worked = {client_id: (int(orders), present) for client_id, orders, present in db.session.execute(
-        sa.select(DailyOrders.client_id, sa.func.sum(DailyOrders.orders), sa.func.count(sa.distinct(DailyOrders.order_date)))
+    present_days = dict(db.session.execute(
+        sa.select(DailyOrders.client_id, sa.func.count(sa.distinct(DailyOrders.order_date)))
         .where(DailyOrders.rider_id == rider.id, DailyOrders.order_date.between(period.start_date, end))
         .group_by(DailyOrders.client_id)
-    )}
+    ).all())
     all_days = db.session.scalar(sa.select(sa.func.count(sa.distinct(DailyOrders.order_date))).where(
         DailyOrders.rider_id == rider.id, DailyOrders.order_date.between(period.start_date, end))) or 0
-    worked_share = Decimal((end - period.start_date).days + 1) / cycle_days  # a final settlement pays fixed salary to the exit date
+    worked_share = Decimal((end - period.start_date).days + 1) / cycle_days  # a final settlement pays fixed amounts to the exit date
     fixed_share = max(worked_share - Decimal(unpaid_leave) / cycle_days, Decimal(0))
     lines = []
     for link in rider.client_links:
@@ -117,11 +136,15 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
         card = card_for(rider, link, period)
         if card is None:
             continue
-        orders, present = worked.get(link.client_id, (0, 0))
-        days = min(present + paid_leave, cycle_days)  # paid leave counts as days present for the MG
-        r = compute(card, orders, days, fixed_share)
-        lines.append(PayoutLine(client_id=link.client_id, rate_card_id=card.id, orders=orders, days=days, rate=r.rate, base=r.base,
-                                fuel=r.fuel, fixed=r.fixed, incentives=r.incentives, mg_applied=r.mg_applied, amount=r.payable))
+        days = min(present_days.get(link.client_id, 0) + paid_leave, cycle_days)  # paid leave counts as days present for the MG
+        f = figures(rider, link.client_id, period.start_date, end, days, fixed_share)
+        try:
+            r = compute(card, f)
+        except RuleError as e:
+            raise FormulaError(f"{rider.full_name}: {link.client.name}, {e}") from None
+        lines.append(PayoutLine(client_id=link.client_id, rate_card_id=card.id, orders=int(f["orders"]), days=days,
+                                mg_applied=r.mg_applied, amount=r.payable,
+                                rule_detail=[{"label": label, "amount": str(amount)} for label, amount in r.parts]))
     if not lines:
         return None
     total = sum((line.amount for line in lines), Decimal(0))
@@ -132,7 +155,8 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> Payout | None:
 
 def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str | None:
     """Rebuild the payouts of an open cycle (all paid riders, or just `rider_ids`). Overrides survive; locked final
-    settlements are left alone. Returns a note for the operator, or None."""
+    settlements are left alone. Returns a note for the operator, or None. A rule that can't be worked out (a divide by
+    zero) stops the whole run and names the rider, client and rule."""
     if period.closed_at:
         return "This period is closed. Its figures can't change."
     riders = sa.select(Rider).where(Rider.market == period.market)
@@ -151,7 +175,11 @@ def calculate(period: PayoutPeriod, rider_ids=None, final: bool = False) -> str 
     for rider in riders:
         if rider.id in locked:
             continue
-        payout = _build(period, rider, final)
+        try:
+            payout = _build(period, rider, final)
+        except FormulaError as e:  # nothing is written: the earlier payouts of this cycle stay as they were
+            db.session.rollback()
+            return str(e)
         if payout is None:
             if period.frequency == "monthly" and not any(link.client.frequency == "weekly" for link in rider.client_links):
                 no_card += 1
@@ -197,7 +225,8 @@ def final_settlement(rider: Rider) -> list[Payout]:
         if period.closed_at:
             continue
         calculate(period, [rider.id], final=True)
-        payout = db.session.scalar(sa.select(Payout).where(Payout.period_id == period.id, Payout.rider_id == rider.id))
+        payout = db.session.scalar(sa.select(Payout).where(Payout.period_id == period.id, Payout.rider_id == rider.id,
+                                                            Payout.final.is_(True)))  # not an open payout a failed run left
         if payout:
             payout.locked_at = utcnow()
             out.append(payout)

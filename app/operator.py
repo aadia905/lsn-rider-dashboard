@@ -18,7 +18,7 @@ from .forms import (AssetForm, ClientForm, DocumentForm, IssueLoginForm, NewAsse
                     ReviewForm, RiderForm, ServiceForm)
 from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
                      Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
-                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, RateIncentive, RateSlab, Rider, RiderDeduction,
+                     OperatorMarket, Payout, PayoutLine, PayoutPeriod, Penalty, RateCard, Rider, RiderDeduction,
                      RosterShift, RiderLocation, Task, TrafficFine, User, VehicleAssignment, assign_vehicle, db, set_clients, today, utcnow)
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 

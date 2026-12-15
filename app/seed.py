@@ -34,8 +34,6 @@ from .models import (
     MaintenanceEvent,
     OperatorMarket,
     RateCard,
-    RateIncentive,
-    RateSlab,
     Rider,
     RiderDeduction,
     RiderLocation,

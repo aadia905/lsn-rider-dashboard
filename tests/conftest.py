@@ -52,18 +52,31 @@ def login(client, email, password=PASSWORD, **kwargs):
     return client.post("/login", data={"email": email, "password": password}, **kwargs)
 
 
+def rule(kind, label, **params):
+    """A card rule built by the presets; the card helpers number the positions."""
+    from app.models import RateRule
+    from app.ratecards import build
+    formula, after_mg = build(kind, params)
+    return RateRule(position=0, kind=kind, label=label, params=params, formula=formula, after_mg=after_mg)
+
+
+def numbered(rules):
+    for i, r in enumerate(rules):
+        r.position = i
+    return list(rules)
+
+
 def sample_card(market="UAE", mode="biker", client_name="Client A (fake)", effective_from=date(2026, 1, 1)):
     """The build pack's invented sample card for the mode, on a new client. Every figure is made up."""
     from decimal import Decimal
-    from app.models import CURRENCY, Client, RateCard, RateSlab
-    slabs = {"biker": [(0, 300, "8.00"), (301, 450, "9.00"), (451, None, "10.00")],
-             "cyclist": [(0, 350, "6.50"), (351, 500, "7.25"), (501, None, "8.00")]}[mode]
+    from app.models import CURRENCY, Client, RateCard
+    tiers = {"biker": "300 8\n450 9\n10", "cyclist": "350 6.50\n500 7.25\n8"}[mode]
+    rules = [rule("tiers", "Orders", figure="orders", tiers=tiers, mode="whole")]
+    if mode == "biker":
+        rules.append(rule("fuel_per_order", "Fuel per order", amount="0.45"))
     client = Client(market=market, name=client_name)
     card = RateCard(market=market, client=client, mode=mode, effective_from=effective_from, currency=CURRENCY[market],
-                    minimum_guarantee=Decimal("3200" if mode == "biker" else "2400"), mg_min_days=24,
-                    fuel_type="flat" if mode == "biker" else None, fuel_value=Decimal("0.45") if mode == "biker" else None,
-                    fuel_review_floor=Decimal("3.00") if mode == "biker" else None, fuel_review_ceiling=Decimal("4.50") if mode == "biker" else None,
-                    slabs=[RateSlab(min_orders=lo, max_orders=hi, rate=Decimal(r)) for lo, hi, r in slabs])
+                    minimum_guarantee=Decimal("3200" if mode == "biker" else "2400"), mg_min_days=24, rules=numbered(rules))
     db.session.add(card)
     db.session.commit()
     return card

@@ -9,6 +9,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, validates
 
 from .crypto import EncryptedBytes, EncryptedString, blind_index
+from .ratecards import KINDS
 
 
 class Base(DeclarativeBase):
@@ -382,13 +383,9 @@ class PayoutLine(db.Model):
     rate_card_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rate_card.id"))
     orders: Mapped[int] = mapped_column(default=0)
     days: Mapped[int] = mapped_column(default=0)
-    rate: Mapped[Decimal] = mapped_column(Money, default=0)
-    base: Mapped[Decimal] = mapped_column(Money, default=0)
-    fuel: Mapped[Decimal] = mapped_column(Money, default=0)
-    fixed: Mapped[Decimal] = mapped_column(Money, default=0)
-    incentives: Mapped[Decimal] = mapped_column(Money, default=0)
     mg_applied: Mapped[bool] = mapped_column(default=False)
     amount: Mapped[Decimal] = mapped_column(Money)
+    rule_detail: Mapped[list] = mapped_column(sa.JSON, default=list, server_default="[]")  # [{"label", "amount"}] per card rule
 
     client: Mapped["Client | None"] = relationship()
     rate_card: Mapped["RateCard | None"] = relationship()
@@ -420,50 +417,30 @@ class RateCard(db.Model):
     # The MG qualifying rule: what a rider must do to be eligible for the MG.
     mg_min_days: Mapped[int]
     mg_min_orders: Mapped[int | None]
-    # Fuel surcharge (motorcyclists only): flat amount per order, or a percentage of the per-order rate,
-    # reviewed when the pump price leaves the band.
-    fuel_type: Mapped[str | None] = mapped_column(choice("fuel_type", "flat", "percent"))
-    fuel_value: Mapped[Decimal | None] = mapped_column(Money)
-    fuel_review_floor: Mapped[Decimal | None] = mapped_column(Money)
-    fuel_review_ceiling: Mapped[Decimal | None] = mapped_column(Money)
-    fixed_salary: Mapped[Decimal] = mapped_column(Money, default=0, server_default="0")  # paid per cycle on top of orders
     store: Mapped[str | None] = mapped_column(sa.String(80))  # None: every store of the client
 
     client: Mapped[Client] = relationship()
-    slabs: Mapped[list["RateSlab"]] = relationship(cascade="all, delete-orphan", order_by="RateSlab.min_orders")
-    incentives: Mapped[list["RateIncentive"]] = relationship(cascade="all, delete-orphan", order_by="RateIncentive.id")
+    rules: Mapped[list["RateRule"]] = relationship(cascade="all, delete-orphan", order_by="RateRule.position")
 
     __table_args__ = (
         sa.CheckConstraint("effective_to IS NULL OR effective_to >= effective_from", name="to_after_from"),
         sa.CheckConstraint("minimum_guarantee >= 0", name="mg_not_negative"),
         sa.CheckConstraint("mg_min_days >= 0", name="days_not_negative"),
-        sa.CheckConstraint("fuel_type IS NULL OR fuel_value >= 0", name="fuel_value_set"),
     )
 
 
-class RateSlab(db.Model):
-    """A band of monthly orders and its per-order rate. max_orders None: and above."""
+class RateRule(db.Model):
+    """One part of a card's pay: a formula on the cycle's figures (app.formulas), built from a preset kind (app.ratecards).
+    after_mg: added on top of the minimum guarantee instead of counting towards it."""
 
     id: Mapped[int] = mapped_column(primary_key=True)
     card_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rate_card.id"), index=True)
-    min_orders: Mapped[int]
-    max_orders: Mapped[int | None]
-    rate: Mapped[Decimal] = mapped_column(Money)
-
-    __table_args__ = (sa.CheckConstraint("rate >= 0", name="rate_not_negative"),)
-
-
-class RateIncentive(db.Model):
-    """A conditional bonus on a card: paid when the cycle's orders and days reach the thresholds."""
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    card_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rate_card.id"), index=True)
-    name: Mapped[str] = mapped_column(sa.String(80))
-    min_orders: Mapped[int | None]
-    min_days: Mapped[int | None]
-    amount: Mapped[Decimal] = mapped_column(Money)
-
-    __table_args__ = (sa.CheckConstraint("amount > 0", name="amount_positive"),)
+    position: Mapped[int]
+    kind: Mapped[str] = mapped_column(choice("rule_kind", *KINDS))
+    label: Mapped[str] = mapped_column(sa.String(80))
+    params: Mapped[dict] = mapped_column(sa.JSON)  # the preset's inputs, as typed
+    formula: Mapped[str] = mapped_column(sa.String(500))
+    after_mg: Mapped[bool] = mapped_column(default=False)
 
 
 class DailyOrders(db.Model):
@@ -475,6 +452,7 @@ class DailyOrders(db.Model):
     order_date: Mapped[date]
     orders: Mapped[int]
     hours: Mapped[Decimal | None] = mapped_column(sa.Numeric(5, 2))  # client-reported hours, for reconciliation
+    figures: Mapped[dict | None] = mapped_column(sa.JSON)  # extra import columns: name -> decimal string, e.g. km
 
     rider: Mapped[Rider] = relationship()
     client: Mapped["Client | None"] = relationship()

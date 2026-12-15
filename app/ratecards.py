@@ -2,7 +2,6 @@
 from decimal import Decimal, InvalidOperation
 
 from .formulas import MAX_LENGTH, FormulaError, check, figure_name
-from .payouts import money
 
 KINDS = ("per_order", "tiers", "per_km", "fixed", "fuel_per_order", "fuel_stipend", "incentive", "formula")
 
@@ -98,6 +97,7 @@ def build(kind: str, params: dict[str, str]) -> tuple[str, bool]:
 
 
 def _amt(value, currency) -> str:
+    from .payouts import money  # here, not at the top: payouts imports models, which imports KINDS from this module
     return f"{currency} {money(_num(value)):,.2f}"
 
 
