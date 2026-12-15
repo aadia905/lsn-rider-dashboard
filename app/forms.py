@@ -233,18 +233,18 @@ RULE_PARAMS = {"per_order": ("rate",), "tiers": ("figure", "tiers", "mode"), "pe
 
 class RuleForm(FlaskForm):
     kind = RadioField("Kind of rule", choices=[SelectChoice(k, v) for k, v in RULE_KINDS.items()], validators=[InputRequired(message="Choose the kind of rule.")])
-    label = StringField("Name on the payslip (optional: empty uses the description)", filters=[strip], validators=[Optional(), Length(max=80)])
+    label = StringField("Name on the payslip (optional)", filters=[strip], validators=[Optional(), Length(max=80)])
     rate = StringField("Rate", filters=[strip], render_kw={"inputmode": "decimal"})
-    after = StringField("Per km only: paid after this many km (optional)", filters=[strip], render_kw={"inputmode": "decimal"})
-    figure = StringField("Figure the bands count", default="orders", filters=[strip])
-    tiers = TextAreaField("Bands: one 'UP_TO RATE' per line, like '300 5', then a last line with just the rate", filters=[strip])
+    after = StringField("Pay only for km beyond this distance (optional)", filters=[strip], render_kw={"inputmode": "decimal"})
+    figure = StringField("What the bands count", default="orders", filters=[strip])
+    tiers = TextAreaField("Bands, one per line", filters=[strip])
     mode = RadioField("How the bands pay", validate_choice=False, default="slab",
                       choices=[SelectChoice("slab", "Each band at its own rate"), SelectChoice("whole", "The band reached sets the rate for every one")])
     amount = StringField("Amount", filters=[strip], render_kw={"inputmode": "decimal"})
-    per = RadioField("Fuel stipend paid", validate_choice=False, default="cycle",
+    per = RadioField("How often the fuel stipend is paid", validate_choice=False, default="cycle",
                      choices=[SelectChoice("cycle", "A cycle, less unpaid leave"), SelectChoice("day", "A day worked")])
-    min_orders = StringField("Incentive only: if orders reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
-    min_days = StringField("Incentive only: and days reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
+    min_orders = StringField("Pay only if orders reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
+    min_days = StringField("and days present reach (optional)", filters=[strip], render_kw={"inputmode": "numeric"})
     formula = TextAreaField("Formula", filters=[strip], validators=[Length(max=500)])
     after_mg = BooleanField("Pay it on top of the guarantee")
 

@@ -10,18 +10,19 @@
     <p class="muted">{{ rider.staff_id }} · {{ period.start_date.strftime('%d %b %Y') }} to {{ (rider.exit_date if payout.final and rider.exit_date and rider.exit_date < period.end_date else period.end_date).strftime('%d %b %Y') }}{% if not payout.fixed %} · <strong>not final yet</strong>{% endif %}</p>
     <h2>Earnings by client</h2>
     <div class="scroll" role="region" aria-label="Earnings by client" tabindex="0">
-    <table class="board list compact">
+    <table class="board list compact stack">
+      <caption class="visually-hidden">Earnings by client</caption>
       <thead><tr><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Days</th><th scope="col">How</th><th scope="col" class="num">Amount</th></tr></thead>
       <tbody>
       {% for l in payout.lines %}
         <tr>
           <td>{{ l.client.name if l.client else '—' }}{% if l.rate_card and l.rate_card.store %} <span class="muted">{{ l.rate_card.store }}</span>{% endif %}</td>
-          <td class="num">{{ l.orders }}</td>
-          <td class="num">{{ l.days }}</td>
-          <td>{% for d in l.rule_detail %}{{ d.label }}: {{ d.amount | float | money(m) }}{% if not loop.last or l.mg_applied %}<br>{% endif %}{% endfor %}{% if l.mg_applied %}Minimum guarantee applied{% endif %}</td>
-          <td class="num">{{ l.amount | money(m) }}</td>
+          <td class="num" data-label="Orders">{{ l.orders }}</td>
+          <td class="num" data-label="Days">{{ l.days }}</td>
+          <td data-label="How">{% for d in l.rule_detail %}{{ d.label }}: {{ d.amount | float | money(m) }}{% if not loop.last or l.mg_applied %}<br>{% endif %}{% endfor %}{% if l.mg_applied %}Minimum guarantee applied{% endif %}</td>
+          <td class="num" data-label="Amount">{{ l.amount | money(m) }}</td>
         </tr>
-      {% else %}<tr><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
+      {% else %}<tr class="empty-row"><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
       </tbody>
       <tfoot>
         {% if payout.override_reason %}<tr><td colspan="4">Set by hand: {{ payout.override_reason }}</td><td class="num">{{ payout.gross | money(m) }}</td></tr>{% endif %}
@@ -30,11 +31,12 @@
     </table>
     </div>
     <h2>Deductions</h2>
-    <div class="table-scroll"><table class="board list compact">
+    <div class="table-scroll"><table class="board list compact stack">
+      <caption class="visually-hidden">Deductions</caption>
       <thead><tr><th scope="col">For</th><th scope="col" class="num">Due</th><th scope="col" class="num">Taken</th></tr></thead>
       <tbody>
-      {% for d in payout.deductions %}<tr><td>{{ d.name }}{% if d.reference and d.reference != d.name %} <span class="muted">{{ d.reference }}</span>{% endif %}</td><td class="num">{{ d.owed | money(m) if d.owed is not none else '—' }}</td><td class="num">{{ d.amount | money(m) }}</td></tr>
-      {% else %}<tr><td colspan="3" class="empty">None.</td></tr>{% endfor %}
+      {% for d in payout.deductions %}<tr><td>{{ d.name }}{% if d.reference and d.reference != d.name %} <span class="muted">{{ d.reference }}</span>{% endif %}</td><td class="num" data-label="Due">{{ d.owed | money(m) if d.owed is not none else '—' }}</td><td class="num" data-label="Taken">{{ d.amount | money(m) }}</td></tr>
+      {% else %}<tr class="empty-row"><td colspan="3" class="empty">None.</td></tr>{% endfor %}
       </tbody>
       <tfoot><tr><td colspan="2"><strong>Net pay</strong></td><td class="num"><strong>{{ payout.net | money(m) }}</strong></td></tr></tfoot>
     </table></div>

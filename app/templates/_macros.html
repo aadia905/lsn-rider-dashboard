@@ -1,11 +1,25 @@
-{% macro field(f, autocomplete=None) %}
+{% macro field(f, autocomplete=None, hint=None) %}
 <div class="field">
   {{ f.label }}
   {%- set extra = {} %}{% if autocomplete %}{% set _ = extra.update(autocomplete=autocomplete) %}{% endif %}
-  {%- if f.errors %}{% set _ = extra.update(aria_invalid='true', aria_describedby=f.id ~ '-error') %}{% endif %}
+  {%- set described = ([f.id ~ '-hint'] if hint else []) + ([f.id ~ '-error'] if f.errors else []) %}
+  {%- if f.errors %}{% set _ = extra.update(aria_invalid='true') %}{% endif %}
+  {%- if described %}{% set _ = extra.update(aria_describedby=described | join(' ')) %}{% endif %}
+  {% if hint %}<p class="hint" id="{{ f.id }}-hint">{{ hint }}</p>{% endif %}
   {{ f(**extra) }}
-  {% for e in f.errors %}<p class="error" id="{{ f.id }}-error">{{ e }}</p>{% endfor %}
+  {% if f.errors %}<div id="{{ f.id }}-error">{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endif %}
 </div>
+{% endmacro %}
+
+{# After a failed submit: one alert at the top of the form, each line linking to its field. app.js moves focus here. #}
+{% macro error_summary(form) %}
+{%- set bad = form | selectattr('errors') | rejectattr('type', 'in', ('CSRFTokenField', 'HiddenField')) | list %}
+{%- if bad %}
+<div class="error-summary" role="alert" tabindex="-1" data-error-summary>
+  <p><strong>{{ 'Fix this before saving:' if bad | length == 1 else 'Fix these before saving:' }}</strong></p>
+  <ul>{% for f in bad %}<li><a href="#{{ f.id }}">{{ f.label.text }}</a>: {{ f.errors[0] }}</li>{% endfor %}</ul>
+</div>
+{%- endif %}
 {% endmacro %}
 
 {% macro status(expiry_date, today) %}

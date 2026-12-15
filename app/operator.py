@@ -16,7 +16,7 @@ from . import documents, imports, ledger, payouts, ratecards, workflows
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
 from .formulas import FormulaError, figure_name
-from .forms import (AssetForm, ClientForm, DayOrdersForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm,
+from .forms import (AssetForm, ClientForm, DayOrdersForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm, OverrideForm, RateCardForm, RULE_PARAMS,
                     ReviewForm, RiderForm, RuleForm, ServiceForm, TryForm)
 from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
                      Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
@@ -190,7 +190,7 @@ def review(doc_id: uuid.UUID):
     doc = db.session.scalar(_to_check().where(Document.id == doc_id)) or abort(404)
     form = ReviewForm()
     if not form.validate_on_submit() or not (form.approve.data or form.reject.data):
-        flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.")
+        flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.", "error")
         return redirect(url_for("operator.uploads"))
     doc.verified_at, doc.verified_by = utcnow(), g.user.id
     if form.reject.data:
@@ -598,9 +598,12 @@ def _day_form(period: PayoutPeriod) -> DayOrdersForm:
     links = db.session.execute(
         sa.select(Rider, Client).join(RiderClient, RiderClient.rider_id == Rider.id).join(Client, Client.id == RiderClient.client_id)
         .where(Rider.market == period.market, Client.frequency == period.frequency).order_by(Rider.full_name, Client.name)).all()
-    day_form.rider.choices = list(dict.fromkeys((str(r.id), f"{r.full_name} ({r.staff_id})") for r, _ in links))
+    day_form.rider.choices = [("", "Choose a rider")] + list(dict.fromkeys((str(r.id), f"{r.full_name} ({r.staff_id})") for r, _ in links))
     day_form.client.choices = list(dict.fromkeys((str(c.id), c.name) for _, c in links))
     day_form.links = {(str(r.id), str(c.id)) for r, c in links}
+    day_form.date.render_kw = {"min": period.start_date.isoformat(), "max": period.end_date.isoformat()}
+    if request.method == "GET":
+        day_form.date.data = min(max(today(), period.start_date), period.end_date)
     return day_form
 
 
@@ -621,18 +624,23 @@ def day_orders(period_id: uuid.UUID):
     """Type or correct one rider's day for one client: the same checks as the orders import, then Recalculate."""
     period = _period_or_404(period_id)
     if period.closed_at:
-        flash("This period is closed. Its figures can't change.")
+        flash("This period is closed. Its figures can't change.", "error")
         return redirect(url_for("operator.period", period_id=period.id))
     form = _day_form(period)
     if not form.validate_on_submit():
         return _period_page(period, form)
+    if not period.start_date <= form.date.data <= period.end_date:
+        form.date.errors.append(f"Pick a day from {period.start_date:%d %b %Y} to {period.end_date:%d %b %Y}.")
+    if not form.rider.data:
+        form.rider.errors.append("Choose a rider.")
+    elif (form.rider.data, form.client.data) not in form.links:
+        form.client.errors.append("That rider doesn't work for that client.")
+    hours, figures = None, {}
     try:
-        if not period.start_date <= form.date.data <= period.end_date:
-            raise imports.RowError(f"Date: pick a day from {period.start_date} to {period.end_date}.")
-        if (form.rider.data, form.client.data) not in form.links:
-            raise imports.RowError("Rider: that rider doesn't work for that client.")
         hours = imports.hours_value(form.hours.data or "")
-        figures = {}
+    except imports.RowError as e:
+        form.hours.errors.append(str(e))
+    try:
         for item in filter(None, (part.strip() for part in (form.figures.data or "").split(","))):
             name, _, value = (x.strip() for x in item.partition("="))
             key = figure_name(name)
@@ -641,7 +649,8 @@ def day_orders(period_id: uuid.UUID):
             figures[key] = value
         figures = imports.figure_values(figures)
     except imports.RowError as e:
-        form.figures.errors = list(form.figures.errors) + [str(e)]
+        form.figures.errors.append(str(e))
+    if any(f.errors for f in (form.date, form.rider, form.client, form.hours, form.figures)):
         return _period_page(period, form)
     row = db.session.scalar(sa.select(DailyOrders).where(DailyOrders.rider_id == uuid.UUID(form.rider.data), DailyOrders.order_date == form.date.data,
                                                          DailyOrders.client_id == uuid.UUID(form.client.data)))
@@ -679,7 +688,7 @@ def override(payout_id: uuid.UUID):
     ) or abort(404)
     back = redirect(url_for("operator.period", period_id=payout.period_id))
     if payout.fixed:
-        flash("This payout is closed (or a settled exit). Its figures can't change.")
+        flash("This payout is closed (or a settled exit). Its figures can't change.", "error")
         return back
     if request.form.get("clear"):
         payouts.override(payout, None, None, g.user.id)
@@ -719,7 +728,8 @@ def _cards():
 @bp.get("/rate-cards")
 def rate_cards():
     cards = db.session.scalars(_cards().order_by(RateCard.market, Client.name, RateCard.mode, RateCard.effective_from.desc())).all()
-    return render_template("operator/rate_cards.html", cards=cards, modes=MODES, today=today())
+    locked = {c.id for c in cards if _card_used_by_closed_month(c)}
+    return render_template("operator/rate_cards.html", cards=cards, modes=MODES, today=today(), locked=locked)
 
 
 def _card_used_by_closed_month(card: RateCard) -> bool:
@@ -775,10 +785,10 @@ def _describe(rule: RateRule, currency: str) -> str:
         return f"Formula: {rule.formula}"
 
 
-def _card_page(card: RateCard, rule_form=None, mg_form=None, try_form=None, tried=None, try_error=None):
+def _card_page(card: RateCard, rule_form=None, mg_form=None, try_form=None, tried=None):
     return render_template("operator/rate_card.html", card=card, modes=MODES, today=today(), locked=_card_used_by_closed_month(card),
                            rules=[(r, _describe(r, card.currency)) for r in card.rules], rule_form=rule_form or RuleForm(),
-                           mg_form=mg_form or MgForm(obj=card), try_form=try_form or TryForm(), tried=tried, try_error=try_error)
+                           mg_form=mg_form or MgForm(obj=card), try_form=try_form or TryForm(), tried=tried)
 
 
 @bp.get("/rate-cards/<uuid:card_id>")
@@ -790,9 +800,25 @@ def _editable_card(card_id: uuid.UUID) -> RateCard | None:
     """The card, or None (with a flash) when a closed cycle was paid with it."""
     card = _card_or_404(card_id)
     if _card_used_by_closed_month(card):
-        flash("A closed cycle was paid with this card, so it can't change. Add a new card instead.")
+        flash("A closed cycle was paid with this card, so it can't change. Add a new card instead.", "error")
         return None
     return card
+
+
+def _rule_error_field(form: RuleForm, message: str):
+    """The field a build error is about, so it prints under it (the kind radios when it is not about one field)."""
+    kind, names = form.kind.data, RULE_PARAMS.get(form.kind.data, ())
+    if kind == "tiers":
+        name = "figure" if message.startswith("Pick a valid figure") else "mode" if message.startswith("Choose how") else "tiers"
+    elif kind == "per_km" and "distance" in message:
+        name = "after"
+    elif kind == "incentive" and "minimum" in message:
+        name = "min_orders"
+    elif kind == "fuel_stipend" and message.startswith("Choose whether"):
+        name = "per"
+    else:
+        name = names[0] if names and not message.startswith("Only motorcyclists") and not message.startswith("That rule is too long") else "kind"
+    return form[name]
 
 
 @bp.post("/rate-cards/<uuid:card_id>/rules")
@@ -807,7 +833,7 @@ def add_rule(card_id: uuid.UUID):
                 raise FormulaError("Only motorcyclists get a fuel stipend.")
             formula, after_mg = ratecards.build(form.kind.data, params)
         except FormulaError as e:
-            form.kind.errors.append(str(e))
+            _rule_error_field(form, str(e)).errors.append(str(e))
         else:
             label = form.label.data or ratecards.describe(form.kind.data, params, card.currency)[:80]
             card.rules.append(RateRule(position=max((r.position for r in card.rules), default=-1) + 1, kind=form.kind.data, label=label,
@@ -864,6 +890,12 @@ def card_mg(card_id: uuid.UUID):
     return redirect(url_for("operator.rate_card", card_id=card.id))
 
 
+# A refresh or Back after a failed submit asks for these URLs with GET: send it to the page the form is on
+for _path in ("rules", "mg", "try"):
+    bp.add_url_rule(f"/rate-cards/<uuid:card_id>/{_path}", f"{_path}_get", lambda card_id: redirect(url_for("operator.rate_card", card_id=card_id)))
+bp.add_url_rule("/pay/<uuid:period_id>/day", "day_orders_get", lambda period_id: redirect(url_for("operator.period", period_id=period_id)))
+
+
 def _parse_figures(text: str) -> dict[str, Decimal]:
     out = {}
     for item in filter(None, (part.strip() for part in text.split(","))):
@@ -883,13 +915,13 @@ def _parse_figures(text: str) -> dict[str, Decimal]:
 def try_card(card_id: uuid.UUID):
     """Work the card out on figures the operator types; nothing is saved."""
     card = _card_or_404(card_id)
-    form, tried, error = TryForm(), None, None
+    form, tried = TryForm(), None
     if form.validate_on_submit():
         try:
             tried = payouts.compute(card, _parse_figures(form.figures.data))
         except FormulaError as e:
-            error = str(e)
-    return _card_page(card, try_form=form, tried=tried, try_error=error)
+            form.figures.errors.append(str(e))
+    return _card_page(card, try_form=form, tried=tried)
 
 
 @bp.post("/rate-cards/<uuid:card_id>/delete")
@@ -897,7 +929,7 @@ def delete_rate_card(card_id: uuid.UUID):
     """Undo a mistake: only a card no closed month used. The card before it comes back into force."""
     card = db.session.scalar(_cards().where(RateCard.id == card_id)) or abort(404)
     if _card_used_by_closed_month(card):
-        flash("A closed month was paid with this card, so it stays. Add a new card instead.")
+        flash("A closed month was paid with this card, so it stays. Add a new card instead.", "error")
         return redirect(url_for("operator.rate_cards"))
     previous = db.session.scalar(sa.select(RateCard).where(
         RateCard.market == card.market, RateCard.client_id == card.client_id, RateCard.mode == card.mode,

@@ -134,6 +134,7 @@
   {% if events %}
   <div class="scroll" role="region" aria-label="Service history" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Vehicle</caption>
     <thead><tr><th scope="col">Date</th><th scope="col">Work</th><th scope="col" class="p2">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
     <tbody>
     {% for e in events %}
@@ -178,6 +179,7 @@
   {% if payouts %}
   <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Payslips</caption>
     <thead><tr><th scope="col">Cycle</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Payable by LSN</th><th scope="col" class="num">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
     <tbody>
     {% for p in payouts %}

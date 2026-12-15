@@ -268,7 +268,7 @@ form { margin: 0; }
 }
 .field input:hover, .field select:hover { border-color: var(--ink); }
 .field input:focus-visible, .field select:focus-visible { border-color: var(--primary); outline: 3px solid var(--focus); outline-offset: 0; }
-.field input[aria-invalid="true"] { border-color: var(--expired-text); border-width: 2px; }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"], .field select[aria-invalid="true"] { border-color: var(--expired-text); border-width: 2px; }
 .error { color: var(--expired-text); font-weight: 700; margin: var(--space-1) 0 0; }
 .error::before { content: "! "; }
 .alert-box {
@@ -281,7 +281,7 @@ form { margin: 0; }
   font-weight: 600;
 }
 
-/* Notices: a full yellow border, never a side bar */
+/* Notices: a full border, never a side bar. Yellow means act now (a refusal); a plain "done" is blue. */
 .notice {
   background: var(--alert-tint);
   border: 2px solid var(--alert);
@@ -291,6 +291,7 @@ form { margin: 0; }
   margin: 0 0 var(--space-5);
   max-width: none;
 }
+.notice.is-ok { background: var(--surface); border-color: var(--primary); }
 
 /* Pass: segmented boxes, like a boarding pass's GATE | BOARDING | SEAT */
 .segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); border-top: 1px solid var(--rule); margin: 0; }
@@ -451,9 +452,13 @@ form:has(select[name="document_type"] option[value="other"]:not(:checked)) .othe
   .board .p3 { display: none; }
 }
 @media (max-width: 720px) {
-  /* One swipeable row of section links instead of three wrapped rows */
-  .bar nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--space-3)); }
-  .bar nav::-webkit-scrollbar { display: none; }
+  /* Every section link visible at once, in rows: nothing to swipe to, the current one always on screen */
+  .bar nav { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(4rem, 1fr)); gap: var(--space-1); margin: 0; }
+  .bar nav a { display: flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 var(--space-1); font-size: 0.8125rem; text-align: center; white-space: normal; }
+  .product { display: none; }
+  .account { gap: var(--space-2); }
+  .account a { min-height: 36px; }
+  .tag { padding: 2px 8px; }
   .bar { padding: var(--space-3) var(--space-4); }
   .account span { display: none; }
   main { padding: var(--space-5) var(--space-4); }
@@ -524,3 +529,49 @@ form:has(select[name="document_type"] option[value="other"]:not(:checked)) .othe
 .map-credit { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px 6px; font-size: 0.75rem;
   color: var(--deep-navy); background: rgb(255 255 255 / 0.85); }
 .map-credit a { color: inherit; }
+
+/* Audit fixes: hidden attribute wins over component display rules, skip link, hints, error summary, inline confirms */
+[hidden] { display: none !important; }
+.skip-link { position: absolute; left: var(--space-3); top: -4rem; z-index: 10; padding: var(--space-3) var(--space-4); background: var(--surface); color: var(--ink);
+  border: 2px solid var(--primary); border-radius: var(--radius); font-weight: 700; }
+.skip-link:focus { top: var(--space-3); }
+main:focus { outline: none; }
+.hint { margin: 0 0 var(--space-1); color: var(--steel); font-size: 0.875rem; }
+.error-summary { background: var(--surface); border: 2px solid var(--expired-text); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); }
+.error-summary p { margin: 0 0 var(--space-1); color: var(--expired-text); }
+.error-summary ul { margin: 0; padding-left: var(--space-5); }
+.error-summary:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+.check { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+.confirm summary { cursor: pointer; list-style: none; }
+.confirm summary::-webkit-details-marker { display: none; }
+.confirm[open] { flex-basis: 100%; }
+.confirm form { margin-top: var(--space-2); }
+.panel-head h1 { margin: 0; font: inherit; }
+#try-result { margin-top: var(--space-4); }
+
+/* Bigger tap targets for the small links (44px for buttons and fields, 36px for text links) */
+.account a, .counts dt a, .export, .crumb a, .board .who a, .actions a:not(.btn), .panel-head h2 a, .doc-list a { display: inline-flex; align-items: center; min-height: 36px; }
+.about summary { display: flex; align-items: center; min-height: 36px; }
+main select { min-height: 44px; padding: 0 var(--space-3); font: 400 1rem var(--sans); color: var(--ink); background: var(--surface);
+  border: 1.5px solid #9fb0cc; border-radius: var(--radius); max-width: 100%; }
+
+/* Map: bigger tap area for pins; on touch screens the map only captures a finger once "Move the map" is on, so the page can still scroll */
+.map-pin::before { content: ""; position: absolute; inset: -10px -4px; }
+.map-touch { margin: 0 0 var(--space-2); }
+@media (pointer: coarse) { .map:not(.is-active) { touch-action: pan-y pinch-zoom; } }
+
+@media (max-width: 720px) {
+  /* Payslip tables become one card per line: the name, then each figure with its label */
+  .scroll > .board.stack, .board.compact.stack { min-width: 0; }
+  .board.compact.stack, .board.compact.stack tbody, .board.compact.stack tfoot { display: block; }
+  .board.compact.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .board.compact.stack tr { display: block; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--rule); }
+  .board.compact.stack td { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-1) 0; border: 0; text-align: right; }
+  .board.compact.stack td:first-child { display: block; padding-top: 0; font-weight: 700; text-align: left; }
+  .board.compact.stack td[data-label]::before { content: attr(data-label); flex: none; color: var(--steel); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; align-self: center; }
+  .board.compact.stack td[data-label="How"] { display: block; text-align: left; }
+  .board.compact.stack td[data-label="How"]::before { display: block; }
+  .board.compact.stack tfoot tr { display: flex; justify-content: space-between; gap: var(--space-4); }
+  .board.compact.stack tfoot td { display: block; padding: 0; }
+  .board.compact.stack tr.empty-row { display: block; }
+}

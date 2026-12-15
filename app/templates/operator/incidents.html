@@ -9,6 +9,7 @@
   <div class="actions"><a class="btn small secondary" href="{{ url_for('operator.claims') }}">Insurance claims</a></div>
 </div>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Accidents</caption>
   <thead><tr><th scope="col">Date</th><th scope="col">Rider</th><th scope="col">Vehicle</th><th scope="col">Checklist</th><th scope="col">Status</th></tr></thead>
   <tbody>
   {% for i in rows %}

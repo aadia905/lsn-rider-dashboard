@@ -231,8 +231,9 @@ def claim(claim_id: uuid.UUID | None = None):
     else:
         try:
             source = _incident_or_404(uuid.UUID(request.args.get("incident", "")))
-        except ValueError:
-            abort(404)
+        except ValueError:  # no ?incident=: claims start from an accident
+            flash("Open the accident first, then choose Add claim.", "error")
+            return redirect(url_for("operator.incidents"))
     form = ClaimForm(obj=row)
     if form.validate_on_submit():
         if row is None:

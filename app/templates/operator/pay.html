@@ -48,6 +48,7 @@
 <h2>Cycles</h2>
 <div class="scroll" role="region" aria-label="Cycles" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Cycles</caption>
   <thead><tr><th scope="col">Cycle</th><th scope="col">Status</th><th scope="col" class="num">Riders</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Payable by LSN</th><th scope="col" class="num">After deductions</th></tr></thead>
   <tbody>
   {% for period, riders, orders, gross, net in periods %}

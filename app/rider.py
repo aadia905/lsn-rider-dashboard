@@ -11,7 +11,7 @@ from . import documents, ledger, limiter, settings
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
 from .forms import PLATE_RE, AdvanceForm, GrievanceForm, LeaveForm, NoteForm, UnlockForm, UploadForm, VehicleForm
-from .models import (GRIEVANCE_CATEGORIES, Advance, Asset, Document, DocumentType, Grievance, Leave, Payout, PayoutPeriod, Rider, TrafficFine,
+from .models import (CURRENCY, GRIEVANCE_CATEGORIES, Advance, Asset, Document, DocumentType, Grievance, Leave, Payout, PayoutPeriod, Rider, TrafficFine,
                      assign_vehicle, db, today)
 from .payouts import money
 from .policy import audit, riders_query, role_required
@@ -146,16 +146,16 @@ def advance():
     form = AdvanceForm()
     if form.validate_on_submit():
         if form.amount.data > limit:
-            form.amount.errors.append(f"You can take up to {limit:,.2f} now.")
+            form.amount.errors.append(f"You can take up to {CURRENCY[rider.market]} {limit:,.2f} now.")
         else:
             row = Advance(rider_id=rider.id, taken_on=today(rider.market), amount=form.amount.data)
             db.session.add(row)
             db.session.commit()
             audit("advance_taken", g.user.id, f"advance={row.id}")
-            flash(f"Advance of {row.amount:,.2f} requested. It comes off your next payout.")
+            flash(f"Advance of {CURRENCY[rider.market]} {row.amount:,.2f} requested. It comes off your next payout.")
             return redirect(url_for("rider.home"))
     return render_template("rider/form.html", form=form, heading="Take an advance", submit="Request advance",
-                           intro=f"You can take up to {limit:,.2f} of what you've earned so far this cycle. It comes off your next payout.")
+                           intro=f"You can take up to {CURRENCY[rider.market]} {limit:,.2f} of what you've earned so far this cycle. It comes off your next payout.")
 
 
 @bp.route("/leave", methods=["GET", "POST"])

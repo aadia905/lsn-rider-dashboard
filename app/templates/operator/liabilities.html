@@ -13,6 +13,7 @@
 <h2>Write-offs waiting for approval</h2>
 <p>A second operator must approve each one.</p>
 <div class="table-scroll"><table class="board list compact">
+  <caption class="visually-hidden">Write-offs waiting for approval</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Amount</th><th scope="col">Why</th><th scope="col"><span class="visually-hidden">Decide</span></th></tr></thead>
   <tbody>
   {% for a in pending %}
@@ -31,6 +32,7 @@
 {% endif %}
 <div class="scroll" role="region" aria-label="Owed" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Liability book</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Status</th><th scope="col">Owed for</th><th scope="col" class="num">Recovered or written off</th><th scope="col" class="num">Outstanding</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
   <tbody>
   {% for r, owed, adjusted, total in rows %}

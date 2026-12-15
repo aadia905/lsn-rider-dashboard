@@ -110,7 +110,7 @@ def test_rules_move_and_delete(op):
         add(op, card, kind="per_order", rate=rate, label=f"R{rate}")
     ids = {r.label: r.id for r in card.rules}
     page = op.get(f"/operator/rate-cards/{card.id}").get_data(as_text=True)
-    assert page.count("Move up") == 2 and page.count("Move down") == 2  # not up from the first, nor down from the last
+    assert page.count(">Move up<") == 2 and page.count(">Move down<") == 2  # not up from the first, nor down from the last
 
     def order():
         db.session.expire_all()

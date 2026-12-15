@@ -16,6 +16,7 @@
 {{ market_chips('operator.attendance', market, {'date': day.isoformat()}) }}
 <div class="scroll" role="region" aria-label="Attendance" tabindex="0">
 <table class="board list compact">
+  <caption class="visually-hidden">Attendance for the day</caption>
   <thead><tr><th scope="col">Rider</th><th scope="col">Shift</th><th scope="col">Logged in</th><th scope="col">Logged out</th><th scope="col" class="num">Hours</th><th scope="col" class="num">Idle (min)</th><th scope="col">Adherence</th></tr></thead>
   <tbody>
   {% for r, s, a in rows %}
