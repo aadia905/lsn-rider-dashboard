@@ -1,7 +1,7 @@
 """staged files: operators upload many scans at once, then match each to a rider's document
 
 Revision ID: b6d2f8a1c4e9
-Revises: 939883499580
+Revises: b6d2e8f4a1c9
 Create Date: 2026-12-14 18:00:00
 
 """
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = 'b6d2f8a1c4e9'
-down_revision = '939883499580'
+down_revision = 'b6d2e8f4a1c9'
 branch_labels = None
 depends_on = None
 

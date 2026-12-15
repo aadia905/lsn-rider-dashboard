@@ -526,20 +526,24 @@ class Attendance(db.Model):
         return Decimal(minutes % (24 * 60)) / 60  # past midnight wraps
 
 
+SHIFT_HOURS = 10
+
+
 class RosterShift(db.Model):
-    """A rider's shift on a day, with its break. One per rider per day."""
+    """A rider's shift on a day. One per rider per day. Every shift is SHIFT_HOURS long; breaks aren't tracked (pay is by rate card)."""
 
     id: Mapped[int] = mapped_column(primary_key=True)
     rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
     shift_date: Mapped[date] = mapped_column(index=True)
     start_time: Mapped[time]
-    end_time: Mapped[time]
-    break_minutes: Mapped[int] = mapped_column(default=0)
 
     rider: Mapped[Rider] = relationship()
 
-    __table_args__ = (sa.UniqueConstraint("rider_id", "shift_date", name="uq_roster_shift_rider_day"),
-                      sa.CheckConstraint("break_minutes >= 0", name="break_not_negative"))
+    __table_args__ = (sa.UniqueConstraint("rider_id", "shift_date", name="uq_roster_shift_rider_day"),)
+
+    @property
+    def end_time(self) -> time:
+        return (datetime.combine(self.shift_date, self.start_time) + timedelta(hours=SHIFT_HOURS)).time()
 
 
 class Leave(db.Model):

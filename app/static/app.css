@@ -235,6 +235,7 @@ main { max-width: 1240px; margin: 0 auto; padding: var(--space-6); }
 
 /* Forms */
 .narrow { max-width: 440px; margin: var(--space-6) auto 0; }
+.narrow.wide { max-width: 640px; }  /* long forms: room for three fields a row */
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-lg); overflow: hidden; }
 .panel-head {
   background: var(--surface-2);
@@ -334,8 +335,12 @@ form { margin: 0; }
 main > .panel.add-operator { margin: var(--space-7) 0 0; }
 .checks { border: 0; padding: 0; margin: var(--space-4) 0; }
 .checks legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
+.checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
 .checks label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; margin-right: var(--space-4); }
-.checks input { width: 20px; height: 20px; accent-color: var(--primary); }
+.checks input:is([type="checkbox"], [type="radio"]) { width: 20px; height: 20px; accent-color: var(--primary); }
+.checks .field label { display: block; min-height: 0; margin-right: 0; }  /* text fields inside a group keep the normal field layout */
+.checks.group { margin-top: var(--space-6); }
+.checks.group > legend { font-size: 1.125rem; margin-bottom: 0; }
 
 /* Uploads */
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 var(--space-3); }

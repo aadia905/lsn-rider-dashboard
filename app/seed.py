@@ -268,7 +268,7 @@ def seed_command(reset: bool) -> None:
             if rider.status == "active":
                 for back in range(1, 8):  # the last week's roster and logins; every ninth rider runs late and idles
                     day = now - timedelta(days=back)
-                    db.session.add(RosterShift(rider=rider, shift_date=day, start_time=time(9), end_time=time(19), break_minutes=60))
+                    db.session.add(RosterShift(rider=rider, shift_date=day, start_time=time(9)))
                     late = n % 9 == 0
                     db.session.add(Attendance(rider=rider, work_date=day, login_at=time(9, 25 if late else rng.randint(0, 5)),
                                               logout_at=time(19, rng.randint(0, 10)), idle_minutes=rng.randint(70, 120) if late else rng.randint(5, 45)))

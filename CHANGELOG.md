@@ -147,9 +147,9 @@ Status words used below:
 ## To do
 
 ### Next up
-- [ ] Decide whether to merge the `polish-rider-form` branch (shift = start time only, rider form layout).
+- [x] Merge the `polish-rider-form` branch (shift = start time only, rider form layout) into `main` (15 Dec).
 - [ ] Review the Dependabot update to the Python 3.15.3 base image.
-- [ ] Merge this branch (`claude/epic-allen-upiv2q`: filters and batch upload) into `main`.
+- [x] Merge `claude/epic-allen-upiv2q` (filters, batch upload, changelog, midterm review) into `main` (15 Dec).
 - [ ] Build modular rate cards from the existing plan.
 - [ ] Split `app/operator.py` (about 1,100 lines, 36 routes) into smaller blueprints.
 
