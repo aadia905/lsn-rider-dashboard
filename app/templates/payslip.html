@@ -18,7 +18,7 @@
           <td>{{ l.client.name if l.client else '—' }}{% if l.rate_card and l.rate_card.store %} <span class="muted">{{ l.rate_card.store }}</span>{% endif %}</td>
           <td class="num">{{ l.orders }}</td>
           <td class="num">{{ l.days }}</td>
-          <td>{% if l.mg_applied %}Minimum guarantee{% else %}{{ l.orders }} × {{ l.rate | money(m) }}{% if l.fuel %} + fuel {{ l.fuel | money(m) }}{% endif %}{% endif %}{% if l.fixed %}<br>Fixed salary {{ l.fixed | money(m) }}{% endif %}{% if l.incentives %}<br>Incentives {{ l.incentives | money(m) }}{% endif %}</td>
+          <td>{% for d in l.rule_detail %}{{ d.label }}: {{ d.amount | float | money(m) }}{% if not loop.last or l.mg_applied %}<br>{% endif %}{% endfor %}{% if l.mg_applied %}Minimum guarantee applied{% endif %}</td>
           <td class="num">{{ l.amount | money(m) }}</td>
         </tr>
       {% else %}<tr><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
