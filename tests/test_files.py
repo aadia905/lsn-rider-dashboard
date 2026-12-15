@@ -194,3 +194,17 @@ def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
 
     client.post(url, data=form("other", other_name="work PERMIT", document_number="TEST-2"), content_type="multipart/form-data")
     assert db.session.scalar(sa.select(sa.func.count()).where(DocumentType.name.ilike("work permit"))) == 1  # reused
+
+
+def test_startup_gives_a_fresh_install_each_markets_tracked_documents(app):
+    from app import documents
+    app.test_cli_runner().invoke(args=["ensure-super-operator"])
+    for market in ("UAE", "KSA"):
+        names = set(db.session.scalars(sa.select(DocumentType.name).where(DocumentType.market == market)))
+        assert names == set(documents.tracked(market))
+
+
+def test_a_rider_on_a_fresh_install_can_upload_a_licence(client):
+    make_user("rider@example.com", rider=make_rider())
+    login(client, "rider@example.com")
+    assert "Driving licence" in client.get("/me/upload").get_data(as_text=True)

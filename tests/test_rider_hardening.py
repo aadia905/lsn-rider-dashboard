@@ -42,8 +42,8 @@ def test_iphone_heic_photo_gets_a_specific_message(client):
 
 
 def test_file_picker_tells_phones_the_allowed_types(client):
-    setup(client)
-    assert 'accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"' in client.get("/me/upload").get_data(as_text=True)
+    medical = setup(client)  # the licence is uploadable too, so the form opens for a picked type
+    assert 'accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"' in client.get(f"/me/upload?type={medical.id}").get_data(as_text=True)
 
 
 def test_impossible_or_expired_dates_are_refused(client):

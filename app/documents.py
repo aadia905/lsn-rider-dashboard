@@ -92,6 +92,19 @@ def tracked(market: str) -> list[str]:
     return [name for m, name in SPECS if m == market]
 
 
+def ensure_types(market: str) -> list[DocumentType]:
+    """The market's document types, creating its tracked set first if any are missing (a fresh install has none).
+    Runs on every start and on both upload pages."""
+    types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
+    missing = [name for name in tracked(market) if name not in {t.name for t in types}]
+    if missing:  # shortcut: two first-time requests at the same instant could clash on the unique name; a reload fixes it
+        db.session.add_all(DocumentType(market=market, name=n, for_mode=FOR_MODE.get(n), rider_uploads=n == LICENCE,
+                                        password_protected=n in PASSWORD_PROTECTED) for n in missing)
+        db.session.commit()
+        types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
+    return list(types)
+
+
 def spec_for(market: str, name: str) -> Spec:
     return SPECS.get((market, name), Spec())
 

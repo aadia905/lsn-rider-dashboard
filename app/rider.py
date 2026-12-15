@@ -252,9 +252,7 @@ def _my_file(rider: Rider, doc_id: uuid.UUID) -> Document:
 @bp.route("/upload", methods=["GET", "POST"])
 def upload():
     rider = _me()
-    allowed = db.session.scalars(
-        sa.select(DocumentType).where(DocumentType.market == rider.market, DocumentType.rider_uploads).order_by(DocumentType.name)
-    ).all()
+    allowed = [t for t in documents.ensure_types(rider.market) if t.rider_uploads]
     page = {"heading": "Upload a document", "back": url_for("rider.home"),
             "intro": "Got a new licence? Upload it here. Your operator checks it and you see the result on your page."}
     picked = request.form.get("document_type") or request.args.get("type")  # preselected from a to-do link
