@@ -47,7 +47,7 @@ KINDS = {
     "documents": ("Documents (details only, no scans)", ["rider", "document", "number", "expiry_date"], ["issue_date"],
                   {"rider": "UAE-00001", "document": "Visa", "number": "201/2026/1234567", "issue_date": "2026-01-10",
                    "expiry_date": "2028-01-09"}),
-    "orders": ("Orders (client timesheets)", ["rider", "date", "orders"], ["client", "hours"],
+    "orders": ("Orders (client timesheets; the client column is the rate card name)", ["rider", "date", "orders"], ["client", "hours"],
                {"rider": "UAE-00001", "date": "2026-12-01", "client": "Client A (fake)", "orders": "14", "hours": "9.5",
                 "km": "42.5"}),
     "attendance": ("Attendance (logins, logouts, idle time)", ["rider", "date", "login"], ["logout", "idle_minutes"],
@@ -205,11 +205,11 @@ def _client(rider: Rider, name: str) -> Client:
     links = rider.client_links
     if not name:
         if len(links) != 1:
-            raise RowError("name the client: this rider works for " + ("no client yet." if not links else "more than one."))
+            raise RowError("name the rate card: this rider is on " + ("no rate card yet." if not links else "more than one."))
         return links[0].client
     link = next((link for link in links if link.client.name.casefold() == name.casefold()), None)
     if link is None:
-        raise RowError(f"{rider.staff_id} doesn't work for {name}. Add the client on the rider first.")
+        raise RowError(f"{rider.staff_id} isn't on a rate card named {name}. Add it on the rider first.")
     return link.client
 
 
@@ -267,7 +267,7 @@ def _riders(row: dict, ctx: Context) -> None:
         wanted = [n.strip() for n in row["clients"].split(";") if n.strip()]
         found = db.session.scalars(sa.select(Client).where(Client.market == market, sa.func.lower(Client.name).in_([n.lower() for n in wanted]))).all()
         if len(found) != len(wanted):
-            raise RowError("clients: every client must already exist in the market (separate several with ;).")
+            raise RowError("clients: every rate card name must already have a card in the market (separate several with ;).")
         set_clients(rider, found)
 
 
@@ -504,7 +504,7 @@ def run(kind: str, data: bytes, markets: list[str], by) -> tuple[int, list[str]]
 
 
 def client_template(client: Client) -> str:
-    """The orders template for one client, one row per rider who works for them, dated today."""
+    """The orders template for one rate card name, one row per rider on it, dated today."""
     riders = db.session.scalars(sa.select(Rider).join(RiderClient).where(RiderClient.client_id == client.id,
                                                                          Rider.status.in_(("active", "on_hold"))).order_by(Rider.staff_id))
     day = today(client.market).isoformat()

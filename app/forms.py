@@ -1,4 +1,3 @@
-import re
 from datetime import date
 
 from flask_wtf import FlaskForm
@@ -7,7 +6,7 @@ from wtforms import (BooleanField, DateField, DateTimeLocalField, DecimalField, 
                      RadioField, SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField)
 from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
-from wtforms.validators import DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
+from wtforms.validators import AnyOf, DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
 from . import plates
 from .imports import API_KINDS, MAX_DAILY_ORDERS
@@ -175,7 +174,7 @@ class RiderForm(FlaskForm):
     status = SelectField("Status", choices=[SelectChoice(k, v) for k, v in STATUSES.items() if k in ("onboarding", "active", "inactive")])
     manpower_partner = StringField("Manpower partner (optional)", filters=[strip], validators=[Optional(), Length(max=120)])
     mode = SelectField("Rides as", default="biker", choices=[SelectChoice(k, v) for k, v in MODES.items()])
-    clients = SelectMultipleField("Clients (each client's rate card applies to its orders)", widget=ListWidget(prefix_label=False),
+    clients = SelectMultipleField("Rate cards (each rate card name applies to its orders)", widget=ListWidget(prefix_label=False),
                                   option_widget=CheckboxInput())  # choices: clients of the operator's markets, set in the view
     store = StringField("Store or hub (optional, picks a store's own rate card)", filters=[strip], validators=[Optional(), Length(max=80)])
     accommodation = StringField("Accommodation (optional)", filters=[strip], validators=[Optional(), Length(max=120)])
@@ -192,13 +191,13 @@ class RiderForm(FlaskForm):
 
 
 class OrdersForm(FlaskForm):
-    file = FileField("Orders CSV (rider,date,client,orders,hours; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
+    file = FileField("Orders CSV (rider,date,client = rate card name,orders,hours; up to 2 MB)", render_kw={"accept": ".csv,text/csv"},
                      validators=[FileRequired(message="Choose the CSV file.")])
 
 
 class DayOrdersForm(FlaskForm):
     rider = SelectField("Rider")  # choices and the date's range: set in the view
-    client = SelectField("Client")
+    client = SelectField("Rate card")
     date = DateField("Date", validators=[DataRequired(message="Enter the date.")])
     orders = IntegerField("Orders (0 with no hours or figures removes the day)", render_kw={"inputmode": "numeric"},
                           validators=[InputRequired(message="Enter the orders, or 0."), NumberRange(min=0, max=MAX_DAILY_ORDERS, message=f"Use 0 to {MAX_DAILY_ORDERS}.")])
@@ -211,12 +210,11 @@ class ImportForm(FlaskForm):
     file = FileField("CSV file (up to 2 MB)", render_kw={"accept": ".csv,text/csv"}, validators=[FileRequired(message="Choose the CSV file.")])
 
 
-class ClientForm(FlaskForm):
-    name = StringField("Client name", filters=[lambda v: v.strip() if v else v],
-                       validators=[DataRequired(message="Enter the client's name."), Length(max=80)])
-    market = SelectField("Market")
+class NameSettingsForm(FlaskForm):
+    """A rate card name's own settings: edited on the card page."""
+    name = StringField("Rate card name", filters=[strip], validators=[DataRequired(message="Enter the rate card name."), Length(max=80)])
     frequency = SelectField("Paid", choices=[SelectChoice(k, v) for k, v in FREQUENCIES.items()])
-    billing_rate = DecimalField("Billed to the client per order (optional, for the margin report)", places=2,
+    billing_rate = DecimalField("Billed per order (optional, for the margin report)", places=2,
                                 render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0, max=10_000)])
 
 
@@ -233,7 +231,13 @@ class MgForm(FlaskForm):
 
 
 class RateCardForm(MgForm):
-    client = SelectField("Client")  # choices: clients of the operator's markets; the card takes the client's market
+    name = StringField("Rate card name (usually the client company)", filters=[strip],
+                       render_kw={"list": "card-names"}, validators=[DataRequired(message="Enter the rate card name."), Length(max=80)])
+    market = SelectField("Market")
+    frequency = SelectField("Paid", choices=[SelectChoice("", "Keep (new: monthly)")] + [SelectChoice(k, v) for k, v in FREQUENCIES.items()],
+                            validate_choice=False, validators=[Optional(), AnyOf(list(FREQUENCIES), message="Choose weekly or monthly.")])
+    billing_rate = DecimalField("Billed per order (optional, for the margin report)", places=2,
+                                render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0, max=10_000)])
     mode = SelectField("Mode", choices=[SelectChoice(k, v) for k, v in MODES.items()])
     store = StringField("Store or hub (optional: empty means every store)", filters=[strip], validators=[Optional(), Length(max=80)])
     effective_from = DateField("In force from", validators=[DataRequired(message="Enter the date the card starts.")])

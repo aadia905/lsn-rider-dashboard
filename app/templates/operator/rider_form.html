@@ -21,8 +21,8 @@
       {{ field(form.manpower_partner, 'off') }}
       {{ field(form.mode) }}
       <fieldset class="checks group">
-        <legend>Clients</legend>
-        {% if form.clients.choices %}{{ form.clients() }}{% else %}<p class="muted">No clients yet: <a href="{{ url_for('operator.clients') }}">add one</a>.</p>{% endif %}
+        <legend>Rate cards</legend>
+        {% if form.clients.choices %}{{ form.clients() }}{% else %}<p class="muted">No rate cards yet: <a href="{{ url_for('operator.new_rate_card') }}">add one</a>.</p>{% endif %}
         {% for e in form.clients.errors %}<p class="error">{{ e }}</p>{% endfor %}
         {{ field(form.store, 'off') }}
       </fieldset>

@@ -16,9 +16,9 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 | Table | Purpose | Key rules |
 |---|---|---|
 | `rider` | One delivery rider | `staff_id` (`UAE-00001`, per market, set on insert). `status`: onboarding / active / on_hold / inactive / absconded / exited. `phone` encrypted, with `phone_index` (keyed hash) for phone login. `mode`: biker (motorcyclist) / cyclist. Profile: visa sponsor, accommodation, bank, `iban` (encrypted), emergency contact (phone encrypted). Block fields (`blocked_at`, reason, `blocked_by_rule`), `last_contact_on`, `exit_date` and exit checks. |
-| `rider_client` | The clients a rider works for | Key `(rider_id, client_id)`; optional `store`, which picks a store's card. |
+| `rider_client` | The rate card names a rider is on | Key `(rider_id, client_id)`; optional `store`, which picks a store's card. |
 | `rider_deduction` | A recurring per-rider deduction (accommodation, SIM, …) | Under a `deduction_head`; CHECK `amount > 0`; optional `ends_on`. |
-| `client` | A client riders deliver for | Unique per `(market, name)`. `frequency`: monthly / weekly. `billing_rate` per order, for the margin report. |
+| `client` | The group a rate card's name stands for; created from the card form | Unique per `(market, name)`. `frequency`: monthly / weekly. `billing_rate` per order, for the margin report. |
 | `rate_card` | How a market + client + mode (+ store) is paid from a date | `effective_from` / `effective_to`. `minimum_guarantee`, `mg_min_days`, optional `mg_min_orders`. Everything else it pays is a rule. |
 | `rate_rule` | One part of a card's pay | `position`, `kind` (per_order, tiers, per_km, fixed, fuel_per_order, fuel_stipend, incentive, formula), `label`, `params`, the built `formula` on the cycle's figures, `after_mg`. |
 | `daily_orders` | Orders a rider did on a day for a client | Unique `(rider_id, order_date, client_id)`. Optional `hours`. A row = a day present. |

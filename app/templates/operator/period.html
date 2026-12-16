@@ -7,7 +7,7 @@
 <div class="page-head">
   <div>
     <h1>{{ period.label }} · {{ m }}{% if period.frequency == 'weekly' %} <span class="label">Weekly</span>{% endif %}</h1>
-    <p>{% if period.closed_at %}Closed {{ period.closed_at.strftime('%d %b %Y') }}. Riders see these payslips, and they can't change.{% else %}Open: riders can't see it yet. Recalculate after importing orders or changing a rider, client, rate card or deduction.{% endif %}</p>
+    <p>{% if period.closed_at %}Closed {{ period.closed_at.strftime('%d %b %Y') }}. Riders see these payslips, and they can't change.{% else %}Open: riders can't see it yet. Recalculate after importing orders or changing a rider, rate card or deduction.{% endif %}</p>
   </div>
   <div class="actions">
     {% if not period.closed_at %}
@@ -20,7 +20,7 @@
     <a class="btn small secondary" href="{{ url_for('operator.bank', period_id=period.id) }}">Bank file</a>
   </div>
 </div>
-<details class="about"><summary>How this works</summary><p>Each client's rate card rules are worked out on the cycle's figures and listed on the line. If a rider was present enough days and earned less than the card's minimum guarantee, they get the guarantee instead; incentives and other on-top rules are added after. Deductions are taken in priority order, each up to its cap, and never below the minimum take-home pay; what is left over is taken from the next cycle.</p></details>
+<details class="about"><summary>How this works</summary><p>Each rate card's rules are worked out on the cycle's figures and listed on the line. If a rider was present enough days and earned less than the card's minimum guarantee, they get the guarantee instead; incentives and other on-top rules are added after. Deductions are taken in priority order, each up to its cap, and never below the minimum take-home pay; what is left over is taken from the next cycle.</p></details>
 {% if not period.closed_at %}
 <details class="panel" id="add-day"{% if day_form.errors %} open{% endif %}>
   <summary>Add or fix a day</summary>
@@ -37,7 +37,7 @@
 <div class="scroll" role="region" aria-label="Payouts" tabindex="0">
 <table class="board list compact">
   <caption class="visually-hidden">Pay for each rider this cycle</caption>
-  <thead><tr><th scope="col">Rider</th><th scope="col">By client</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
+  <thead><tr><th scope="col">Rider</th><th scope="col">By rate card</th><th scope="col" class="num">Gross</th><th scope="col">Deductions</th><th scope="col" class="num">Net</th></tr></thead>
   <tbody>
   {% for p in rows %}
     <tr>
@@ -52,7 +52,7 @@
       <td class="num">{{ p.net | money(m) }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="empty">Nobody calculated yet. Active riders need a client, and a rate card in force for that client and their mode.</td></tr>
+    <tr><td colspan="5" class="empty">Nobody calculated yet. Active riders need a rate card, and one in force for their mode.</td></tr>
   {% endfor %}
   </tbody>
 </table>

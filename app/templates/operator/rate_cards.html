@@ -4,11 +4,10 @@
 <div class="page-head">
   <div>
     <h1>Rate cards</h1>
-    <p>What LSN pays per client and mode. To change rates, add a new card from the date they start.</p>
-    <details class="about"><summary>How this works</summary><p>Each card covers a market, client (and optionally store) and mode: its rules (per order, bands, per km, fixed amounts, fuel, incentives or a formula) and a minimum guarantee. A new card starts with the rules of the card it takes over from. A cycle is paid with the card in force on its first day, so changing rates never rewrites a cycle already paid. A client's first card, starting mid-cycle, covers that whole cycle. A store's own card wins over the client's.</p></details>
+    <p>What LSN pays per rate card name and mode. To change rates, add a new card from the date they start.</p>
+    <details class="about"><summary>How this works</summary><p>Each card covers a market, a name (usually the client company, and optionally a store) and mode: its rules (per order, bands, per km, fixed amounts, fuel, incentives or a formula) and a minimum guarantee. A new card starts with the rules of the card it takes over from. A cycle is paid with the card in force on its first day, so changing rates never rewrites a cycle already paid. A name's first card, starting mid-cycle, covers that whole cycle. A store's own card wins over the name's.</p></details>
   </div>
   <div class="actions">
-    <a class="btn secondary small" href="{{ url_for('operator.clients') }}">Clients</a>
     <a class="btn small" href="{{ url_for('operator.new_rate_card') }}">Add a rate card</a>
   </div>
 </div>
@@ -39,6 +38,6 @@
   </div>
 </section>
 {% else %}
-<p class="empty">No rate cards yet. Add a client, then a card.</p>
+<p class="empty">No rate cards yet. Add a rate card to start.</p>
 {% endfor %}
 {% endblock %}

@@ -265,7 +265,7 @@ def margin():
                 count = sum(1 for row in rows if row[1] is payout)
                 cost = payout.gross * line.amount / payout.calculated if payout.calculated else payout.gross / count
             billed = (client.billing_rate or Decimal(0)) * line.orders if client else Decimal(0)
-            row = by_client.setdefault(client.name if client else "No client", [0, Decimal(0), Decimal(0), client and client.billing_rate is not None])
+            row = by_client.setdefault(client.name if client else "No rate card", [0, Decimal(0), Decimal(0), client and client.billing_rate is not None])
             row[0] += line.orders
             row[1] += billed
             row[2] += cost

@@ -85,6 +85,18 @@
   </div>
 </section>
 
+<section class="panel" id="name">
+  <div class="panel-head"><h2>Name settings</h2></div>
+  <form class="panel-body" method="post" action="{{ url_for('operator.card_name', card_id=card.id) }}#name" novalidate>
+    <p class="muted">These belong to the name, so every card named {{ card.client.name }} shares them. The name is the payslip line.</p>
+    {{ name_form.hidden_tag() }}
+    {{ error_summary(name_form) }}
+    {{ field(name_form.name, 'off') }}
+    <div class="pair">{{ field(name_form.frequency) }}{{ field(name_form.billing_rate, 'off') }}</div>
+    <div class="actions"><button type="submit" class="btn secondary">Save name settings</button></div>
+  </form>
+</section>
+
 {% if not locked %}
 <div class="two-col">
   <section class="panel" id="add-rule">

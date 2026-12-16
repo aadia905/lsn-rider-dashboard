@@ -514,7 +514,7 @@ def test_every_new_operator_page_renders(client):
              f"/operator/riders/{rider.id}", f"/operator/riders/{rider.id}/edit", f"/operator/riders/{rider.id}/exit",
              f"/operator/riders/{rider.id}/loans/new", f"/operator/riders/{rider.id}/leave", f"/operator/riders/{rider.id}/adjust",
              f"/operator/assets/{bike.id}", f"/operator/assets/{bike.id}/damage", "/operator/imports/fines.csv", "/operator/pay",
-             "/operator/rate-cards", "/operator/rate-cards/new", "/operator/clients", "/operator/fleet"]
+             "/operator/rate-cards", "/operator/rate-cards/new", "/operator/fleet"]
     for url in pages:
         assert client.get(url).status_code == 200, url
     incident = db.session.scalar(sa.select(Incident))

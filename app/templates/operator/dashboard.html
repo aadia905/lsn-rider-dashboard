@@ -34,14 +34,14 @@
     </div>
   </div>
 </div>
-<h2>Utilisation by client</h2>
+<h2>Utilisation by rate card</h2>
 <div class="table-scroll"><table class="board list compact">
-  <caption class="visually-hidden">Utilisation by client</caption>
-  <thead><tr><th scope="col">Client</th><th scope="col" class="num">Riders tagged</th><th scope="col" class="num">Riders working</th><th scope="col" class="num">Utilisation</th><th scope="col" class="num">Orders</th></tr></thead>
+  <caption class="visually-hidden">Utilisation by rate card</caption>
+  <thead><tr><th scope="col">Rate card</th><th scope="col" class="num">Riders tagged</th><th scope="col" class="num">Riders working</th><th scope="col" class="num">Utilisation</th><th scope="col" class="num">Orders</th></tr></thead>
   <tbody>
   {% for name, mkt, tagged, orders, working in by_client %}
     <tr><th scope="row">{{ name }} <span class="muted">{{ mkt }}</span></th><td class="num">{{ tagged }}</td><td class="num">{{ working }}</td><td class="num">{{ '%.0f%%' % (100 * working / tagged) if tagged else '—' }}</td><td class="num">{{ orders }}</td></tr>
-  {% else %}<tr><td colspan="5" class="empty">No clients.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="5" class="empty">No rate cards.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 <h2>Orders a day</h2>

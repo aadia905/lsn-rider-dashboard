@@ -180,7 +180,7 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | No
         return None, no_card
     total = sum((line.amount for line in lines), Decimal(0))
     if total > MAX_MONEY:
-        raise FormulaError(f"{rider.full_name}: the clients add up to more than the system can pay (99,999,999.99).")
+        raise FormulaError(f"{rider.full_name}: the rate cards add up to more than the system can pay (99,999,999.99).")
     return Payout(period_id=period.id, rider_id=rider.id, orders=sum(line.orders for line in lines),
                   attendance_days=min(len(all_days | paid_leave), cycle_days), calculated=total, gross=total, net=total, lines=lines,
                   final=final), no_card

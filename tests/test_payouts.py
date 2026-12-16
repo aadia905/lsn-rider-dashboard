@@ -118,7 +118,7 @@ def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
     payouts.calculate(nov := payouts.period_for("UAE", date(2026, 11, 1)))
     payouts.close(nov)
 
-    new = {"client": str(old.client_id), "mode": "biker", "minimum_guarantee": "3500", "mg_min_days": "24"}
+    new = {"name": old.client.name, "market": "UAE", "mode": "biker", "minimum_guarantee": "3500", "mg_min_days": "24"}
     page = client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-11-15"}).get_data(as_text=True)
     assert "already closed and paid" in page  # can't rewrite a paid month
     assert client.post("/operator/rate-cards/new", data=new | {"effective_from": "2026-12-01"}).status_code == 302
@@ -139,10 +139,9 @@ def test_a_month_is_paid_with_the_card_in_force_on_its_first_day(client):
 def test_rate_card_form_rules(client):
     db.session.add(Client(market="UAE", name="Client A (fake)"))
     db.session.commit()
-    client_id = str(db.session.scalar(sa.select(Client.id)))
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
-    base = {"client": client_id, "mode": "cyclist", "effective_from": "2026-01-01", "minimum_guarantee": "0", "mg_min_days": "24"}
+    base = {"name": "Client A (fake)", "market": "UAE", "mode": "cyclist", "effective_from": "2026-01-01", "minimum_guarantee": "0", "mg_min_days": "24"}
     page = client.post("/operator/rate-cards/new", data=base | {"minimum_guarantee": ""}).get_data(as_text=True)
     assert "Enter the MG, or 0." in page
     page = client.post("/operator/rate-cards/new", data=base | {"mg_min_days": ""}).get_data(as_text=True)

@@ -17,7 +17,7 @@ from . import bulk, documents, imports, ledger, payouts, ratecards, workflows
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
 from .formulas import FormulaError, figure_name
-from .forms import (AssetForm, BulkUploadForm, ClientForm, DayOrdersForm, DocumentForm, IssueLoginForm, MgForm, NewAssetForm, OperatorForm, OrdersForm,
+from .forms import (AssetForm, BulkUploadForm, DayOrdersForm, DocumentForm, IssueLoginForm, MgForm, NameSettingsForm, NewAssetForm, OperatorForm, OrdersForm,
                     OverrideForm, RateCardForm, RULE_PARAMS, ReviewForm, RiderForm, RuleForm, ServiceForm, TryForm)
 from .models import (CURRENCY, EXIT_CHECKS, FREQUENCIES, MARKET_TZ, MODES, STATUSES, Advance, Asset, Attendance, Client, DailyOrders, DamageCharge,
                      Document, DocumentType, Grievance, Incident, InsuranceClaim, Intervention, Leave, LiabilityAdjustment, Loan, MaintenanceEvent,
@@ -893,7 +893,7 @@ def day_orders(period_id: uuid.UUID):
     if not form.rider.data:
         form.rider.errors.append("Choose a rider.")
     elif (form.rider.data, form.client.data) not in form.links:
-        form.client.errors.append("That rider doesn't work for that client.")
+        form.client.errors.append("That rider isn't on that rate card.")
     hours, figures = None, {}
     try:
         hours = imports.hours_value(form.hours.data or "")
@@ -965,23 +965,7 @@ def override(payout_id: uuid.UUID):
     return render_template("operator/override.html", payout=payout, form=form)
 
 
-# --- Clients and rate cards: configured by operators, never in code ----------------------
-
-@bp.route("/clients", methods=["GET", "POST"])
-def clients():
-    form = ClientForm()
-    form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
-    if form.validate_on_submit():
-        if db.session.scalar(sa.select(Client.id).where(Client.market == form.market.data, sa.func.lower(Client.name) == form.name.data.lower())):
-            form.name.errors.append("That client already exists in this market.")
-        else:
-            db.session.add(Client(market=form.market.data, name=form.name.data, frequency=form.frequency.data,
-                                  billing_rate=form.billing_rate.data))
-            db.session.commit()
-            audit("client_created", g.user.id)
-            return redirect(url_for("operator.clients"))
-    return render_template("operator/clients.html", form=form, clients=_clients(g.user.markets))
-
+# --- Rate cards (their names are the groups): configured by operators, never in code ----------------------
 
 def _cards():
     return sa.select(RateCard).join(Client).where(RateCard.market.in_(g.user.markets))
@@ -999,13 +983,34 @@ def _card_used_by_closed_month(card: RateCard) -> bool:
         PayoutLine.rate_card_id == card.id, sa.or_(PayoutPeriod.closed_at.is_not(None), Payout.locked_at.is_not(None))).limit(1)))
 
 
+_FREQUENCY_LOCKED = "{name} has already been paid, and cycles follow how often it is paid, so Paid can't change now."
+
+
+def _frequency_ok(client: Client, frequency: str) -> bool:
+    return frequency == client.frequency or not db.session.scalar(sa.select(PayoutLine.id).where(PayoutLine.client_id == client.id).limit(1))
+
+
 @bp.route("/rate-cards/new", methods=["GET", "POST"])
 def new_rate_card():
-    """A new card for a market, client and mode. The card it follows ends the day before; nothing paid can change."""
+    """A new card for a market, rate card name and mode. The name's group is created on first use; the card it follows ends the day before."""
     form = RateCardForm()
-    form.client.choices = _client_choices()
+    form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
+    if request.method == "GET":
+        form.market.data = g.user.markets[0]
     if form.validate_on_submit():
-        client = db.session.get(Client, uuid.UUID(form.client.data))
+        client = db.session.scalar(sa.select(Client).where(Client.market == form.market.data, sa.func.lower(Client.name) == form.name.data.lower()))
+        if client and form.frequency.data and not _frequency_ok(client, form.frequency.data):
+            form.frequency.errors.append(_FREQUENCY_LOCKED.format(name=client.name))
+            client = None
+        elif not client:
+            client = Client(market=form.market.data, name=form.name.data, frequency=form.frequency.data or "monthly")
+            db.session.add(client)
+            db.session.flush()
+        if client and form.billing_rate.data is not None:
+            client.billing_rate = form.billing_rate.data
+    else:
+        client = None
+    if client:
         start = form.effective_from.data
         store = form.store.data or None
         same = sa.select(RateCard).where(RateCard.market == client.market, RateCard.client_id == client.id, RateCard.mode == form.mode.data,
@@ -1014,7 +1019,7 @@ def new_rate_card():
         closed = db.session.scalar(sa.select(PayoutPeriod.id).where(PayoutPeriod.market == client.market, PayoutPeriod.closed_at.is_not(None),
                                                                     PayoutPeriod.end_date >= start).limit(1))
         if later:
-            form.effective_from.errors.append(f"A card for this client and mode already starts on {later.effective_from:%d %b %Y}. "
+            form.effective_from.errors.append(f"A card named {client.name} for this mode already starts on {later.effective_from:%d %b %Y}. "
                                               "Start the new one after it.")
         elif closed:
             form.effective_from.errors.append("A month from this date on is already closed and paid. Start the card after the last closed month.")
@@ -1032,7 +1037,7 @@ def new_rate_card():
             audit("rate_card_created", g.user.id, f"card={card.id}")
             flash("Rate card saved" + (" with the rules of the card before it" if card.rules else "") + ". Recalculate any open cycle it covers.")
             return redirect(url_for("operator.rate_card", card_id=card.id))
-    return render_template("operator/rate_card_new.html", form=form)
+    return render_template("operator/rate_card_new.html", form=form, names=sorted({c.name for c in _clients(g.user.markets)}, key=str.lower))
 
 
 def _card_or_404(card_id: uuid.UUID) -> RateCard:
@@ -1047,10 +1052,11 @@ def _describe(rule: RateRule, currency: str) -> str:
         return f"Formula: {rule.formula}"
 
 
-def _card_page(card: RateCard, rule_form=None, mg_form=None, try_form=None, tried=None):
+def _card_page(card: RateCard, rule_form=None, mg_form=None, try_form=None, tried=None, name_form=None):
     return render_template("operator/rate_card.html", card=card, modes=MODES, today=today(), locked=_card_used_by_closed_month(card),
                            rules=[(r, _describe(r, card.currency)) for r in card.rules], rule_form=rule_form or RuleForm(),
-                           mg_form=mg_form or MgForm(obj=card), try_form=try_form or TryForm(), tried=tried)
+                           mg_form=mg_form or MgForm(obj=card), try_form=try_form or TryForm(), tried=tried,
+                           name_form=name_form or NameSettingsForm(name=card.client.name, frequency=card.client.frequency, billing_rate=card.client.billing_rate))
 
 
 @bp.get("/rate-cards/<uuid:card_id>")
@@ -1152,8 +1158,29 @@ def card_mg(card_id: uuid.UUID):
     return redirect(url_for("operator.rate_card", card_id=card.id))
 
 
+@bp.post("/rate-cards/<uuid:card_id>/name")
+def card_name(card_id: uuid.UUID):
+    """Edit the card's name settings: the name, how often it is paid, what it is billed per order. Applies to every card of the name."""
+    card = _card_or_404(card_id)
+    client, form = card.client, NameSettingsForm()
+    if not form.validate_on_submit():
+        return _card_page(card, name_form=form)
+    if db.session.scalar(sa.select(Client.id).where(Client.market == client.market, Client.id != client.id,
+                                                    sa.func.lower(Client.name) == form.name.data.lower())):
+        form.name.errors.append(f"This market already has a rate card named {form.name.data}.")
+    elif not _frequency_ok(client, form.frequency.data):
+        form.frequency.errors.append(_FREQUENCY_LOCKED.format(name=client.name))
+    else:
+        client.name, client.frequency, client.billing_rate = form.name.data, form.frequency.data, form.billing_rate.data
+        db.session.commit()
+        audit("rate_card_name_changed", g.user.id, f"card={card.id} client={client.id}")
+        flash("Name settings saved. Recalculate any open cycle it covers.")
+        return redirect(url_for("operator.rate_card", card_id=card.id))
+    return _card_page(card, name_form=form)
+
+
 # A refresh or Back after a failed submit asks for these URLs with GET: send it to the page the form is on
-for _path in ("rules", "mg", "try"):
+for _path in ("rules", "mg", "try", "name"):
     bp.add_url_rule(f"/rate-cards/<uuid:card_id>/{_path}", f"{_path}_get", lambda card_id: redirect(url_for("operator.rate_card", card_id=card_id)))
 bp.add_url_rule("/pay/<uuid:period_id>/day", "day_orders_get", lambda period_id: redirect(url_for("operator.period", period_id=period_id)))
 

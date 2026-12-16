@@ -6,14 +6,15 @@
   <div class="panel-head"><span>Add a rate card</span></div>
   <div class="panel-body">
     <h1>New rate card</h1>
-    {% if not form.client.choices %}
-    <p>Add a client first: every card belongs to one. <a href="{{ url_for('operator.clients') }}">Clients</a></p>
-    {% else %}
-    <p>The card for the same client, store and mode that is in force now ends the day before this one starts. Leave the store empty for a card covering every store of the client.</p>
+    <p>Name the card, usually after the client company. Riders are added to a card by its name, orders are imported against it, and each name gets its own line on the payslip. Typing a name that exists adds to it. The card with the same name, store and mode that is in force now ends the day before this one starts. Leave the store empty for a card covering every store.</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
-      <div class="pair">{{ field(form.client) }}{{ field(form.mode) }}</div>
-      <div class="pair">{{ field(form.store, 'off') }}{{ field(form.effective_from) }}</div>
+      {{ field(form.name, 'off') }}
+      <datalist id="card-names">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>
+      {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
+      <div class="pair">{{ field(form.frequency) }}{{ field(form.billing_rate, 'off') }}</div>
+      <div class="pair">{{ field(form.mode) }}{{ field(form.store, 'off') }}</div>
+      {{ field(form.effective_from) }}
       <fieldset class="checks">
         <legend>Minimum guarantee</legend>
         {{ field(form.minimum_guarantee, 'off') }}
@@ -25,7 +26,6 @@
         <a href="{{ url_for('operator.rate_cards') }}">Cancel</a>
       </div>
     </form>
-    {% endif %}
   </div>
 </div>
 {% endblock %}

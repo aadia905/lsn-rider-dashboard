@@ -39,7 +39,7 @@ Built around the rider lifecycle after landing in the UAE (documents → renewal
 - **Fake data only.** No real names, IDs, salaries or document scans. File uploads (document scans, contract PDFs, accident evidence) exist but must only ever hold fake files, stored encrypted. No live system access.
 - Undecided (designed as config or open questions): payout period and when a ledger is final; documents needed before onboarding vs first delivery; renewal cycles; what happens when a document lapses; asset ownership and maintenance triggers; real rate cards (loaded by operators, never in code).
 - Live outside systems (GPS, Amazon/LSN stack, WPS, an AI agent) are not connected; imports and the API stand in for them.
-- Terminology: rider, staff ID, operator, market, document type, asset (bike/cycle), vehicle log, service interval, next service due, cycle (payout period), client, store, mode (motorcyclist / cyclist), rate card, rule (per order, bands, per km, fixed, fuel, incentive, formula), minimum guarantee (MG), payable by LSN, deduction head, loan, moratorium, carry-forward, net-pay floor, final settlement, net.
+- Terminology: rider, staff ID, operator, market, document type, asset (bike/cycle), vehicle log, service interval, next service due, cycle (payout period), client, store, mode (motorcyclist / cyclist), rate card (its name, often a client company, is the group riders and orders attach to; there is no separate client setup), rule (per order, bands, per km, fixed, fuel, incentive, formula), minimum guarantee (MG), payable by LSN, deduction head, loan, moratorium, carry-forward, net-pay floor, final settlement, net.
 
 ## Brand Commitments
 

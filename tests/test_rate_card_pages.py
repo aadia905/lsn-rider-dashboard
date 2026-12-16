@@ -27,7 +27,7 @@ def new_card(op, mode="biker", **more):
         db.session.add(Client(market="UAE", name="Client A (fake)"))
         db.session.commit()
     client_id = db.session.scalar(sa.select(Client.id).where(Client.name == "Client A (fake)"))
-    data = {"client": str(client_id), "mode": mode, "effective_from": "2026-01-01", "minimum_guarantee": "3500", "mg_min_days": "24"}
+    data = {"name": "Client A (fake)", "market": "UAE", "mode": mode, "effective_from": "2026-01-01", "minimum_guarantee": "3500", "mg_min_days": "24"}
     r = op.post("/operator/rate-cards/new", data=data | more)
     assert r.status_code == 302, r.get_data(as_text=True)
     card = db.session.scalar(sa.select(RateCard).order_by(RateCard.effective_from.desc()).limit(1))
@@ -134,7 +134,7 @@ def test_successor_copies_rules_and_closed_cycle_is_unchanged(op):
     paid = payout_for(rider, NOV)
     before = (paid.gross, [dict(d) for d in paid.lines[0].rule_detail])
 
-    r = op.post("/operator/rate-cards/new", data={"client": str(a.client_id), "mode": "biker", "effective_from": "2026-12-01",
+    r = op.post("/operator/rate-cards/new", data={"name": a.client.name, "market": "UAE", "mode": "biker", "effective_from": "2026-12-01",
                                                   "minimum_guarantee": "3200", "mg_min_days": "24"})
     assert r.status_code == 302
     b = db.session.scalar(sa.select(RateCard).where(RateCard.effective_from == date(2026, 12, 1)))

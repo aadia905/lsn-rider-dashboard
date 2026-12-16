@@ -37,7 +37,7 @@
     <div><dt class="label">Deployed</dt><dd>{{ rider.deployment_date.strftime('%d %b %Y') if rider.deployment_date else 'Not yet' }}</dd></div>
     <div><dt class="label">Status</dt><dd>{{ statuses[rider.status] }}{% if rider.exit_date %} (last day {{ rider.exit_date.strftime('%d %b %Y') }}){% endif %}</dd></div>
     <div><dt class="label">Rides as</dt><dd>{{ modes[rider.mode] }}</dd></div>
-    <div><dt class="label">Clients</dt><dd>{% for l in rider.client_links %}{{ l.client.name }}{% if l.store %} ({{ l.store }}){% endif %}{% if not loop.last %}, {% endif %}{% else %}None yet{% endfor %}</dd></div>
+    <div><dt class="label">Rate cards</dt><dd>{% for l in rider.client_links %}{{ l.client.name }}{% if l.store %} ({{ l.store }}){% endif %}{% if not loop.last %}, {% endif %}{% else %}None yet{% endfor %}</dd></div>
     <div><dt class="label">Accommodation</dt><dd>{{ rider.accommodation or '—' }}</dd></div>
     <div><dt class="label">Visa sponsor</dt><dd>{{ rider.visa_sponsor or '—' }}</dd></div>
     <div><dt class="label">Emergency contact</dt><dd>{{ rider.emergency_contact_name or '—' }}{% if rider.emergency_contact_phone %}, {{ rider.emergency_contact_phone }}{% endif %}</dd></div>
@@ -195,7 +195,7 @@
   </table>
 </div>
   {% else %}
-  <div class="panel-body"><p class="muted">No payslips yet. Give the rider a client, import their orders and run payroll on the Pay page.</p></div>
+  <div class="panel-body"><p class="muted">No payslips yet. Give the rider a rate card, import their orders and run payroll on the Pay page.</p></div>
   {% endif %}
 </section>
 {% endblock %}
