@@ -1,8 +1,8 @@
 # To do — pick up here
 
-State on 16 Dec 2026: `main` at `fd37f65` (pushed), **354 tests pass** (`.venv/Scripts/python -m pytest -q`).
+State on 16 Dec 2026: `main` pushed, **370 tests pass** (`.venv/Scripts/python -m pytest -q`).
 
-Done and merged: modular rate cards (rule presets incl. fuel stipend, formulas, MG floor, Try it, add/fix a day — spec `docs/superpowers/specs/2026-12-15-modular-rate-cards-design.md`), and every round-1 audit finding (money, security, UX, backend, workflows). Migration head: `e1a9c4d7b302` (merge of staged files + rate rules).
+Done and merged: modular rate cards (rule presets incl. fuel stipend, formulas, MG floor, Try it, add/fix a day — spec `docs/superpowers/specs/2026-12-15-modular-rate-cards-design.md`), and every round-1 audit finding (money, security, UX, backend, workflows). Also done since: shifts default to 10 hours with an optional operator-set end (roster page and import); rate cards are **named** and the name is the group (no Clients page; Paid and billing rate on the card form, Name settings on the card page; a name paid in a closed cycle can't be renamed); market number-plate formats. Migration head: `f4b2d8e6a1c7` (shift end).
 
 ## 1. Fix round-2 audit findings (verified, none Critical)
 Full detail with file:line and repro steps in `docs/audit/`. Fix with a failing test first each time.
