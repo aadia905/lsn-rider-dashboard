@@ -159,7 +159,7 @@
       {% endfor %}
       <div><dt class="label">Outstanding</dt><dd><strong>{{ outstanding | money(rider.market) }}</strong> after recoveries and write-offs</dd></div>
     </dl>{% else %}<p>Nothing owed: no loans, fines or other balances.</p>{% endif %}
-    <p><strong>Recurring:</strong> {% for d in rider.deductions %}{{ d.name }} {{ d.amount | money(rider.market) }} a cycle{% if d.ends_on %} until {{ d.ends_on.strftime('%d %b %Y') }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %} · <a href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></p>
+    <p><strong>Recurring:</strong> {% for d in rider.deductions %}{{ d.name }} {{ d.amount | money(rider.market) }} a month{% if d.ends_on %} until {{ d.ends_on.strftime('%d %b %Y') }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %} · <a href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit</a></p>
     {% if fines %}<p><strong>Fines:</strong> {% for f in fines %}<a href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.fine_number }}</a> {{ f.amount | money(rider.market) }} ({{ f.status }}){% if not loop.last %}; {% endif %}{% endfor %}</p>{% endif %}
   </div>
 </section>

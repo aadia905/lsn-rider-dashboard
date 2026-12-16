@@ -22,6 +22,11 @@
   <div class="actions"><button type="submit" class="btn">Download bank file ({{ ready | length }} rows) and mark sent</button></div>
 </form>
 {% endif %}
+{% if tracked | selectattr('transfer_status', 'equalto', 'sent') | list %}
+<form method="post" action="{{ url_for('operator.bank_file', period_id=period.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="again" value="1">
+  <p>Lost the file? <button type="submit" class="btn small secondary">Download the sent rows again</button> <span class="muted">Nothing is marked again. Check with the bank before sending it twice.</span></p>
+</form>
+{% endif %}
 {% if no_iban %}<p class="alert-box">No IBAN, so left out: {% for p in no_iban %}<a href="{{ url_for('operator.edit_rider', rider_id=p.rider_id) }}">{{ p.rider.full_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 <h2>Sent and tracked</h2>
 <div class="table-scroll"><table class="board list compact">

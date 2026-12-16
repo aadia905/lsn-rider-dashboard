@@ -34,7 +34,7 @@
         <div class="pair">{{ field(form.bank_name, 'off') }}{{ field(form.iban, 'off') }}</div>
       </fieldset>
       <fieldset class="checks group">
-        <legend>Recurring deductions each pay cycle (optional)</legend>
+        <legend>Recurring deductions each month (optional)</legend>
         <p class="muted">E.g. accommodation or a SIM. Each goes under a <a href="{{ url_for('operator.deduction_heads') }}">deduction head</a>, which sets its priority and cap. Leave rows empty if there are none.</p>
         {% for row in form.deductions %}
         <div class="pair">{{ field(row.form.head) }}{{ field(row.form.amount, 'off') }}{{ field(row.form.ends_on) }}</div>
