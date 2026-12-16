@@ -82,6 +82,11 @@ SAMPLE_CARDS = {
 }
 
 
+def _fake_plate(market: str, n: int) -> str:
+    """A plate in the market's real format, with a T code so it still reads as test data."""
+    return f"T{90000 + n}" if market == "UAE" else f"TST{n:04d}"
+
+
 def rule(kind: str, label: str, position: int, **params: str) -> RateRule:
     formula, after_mg = ratecards.build(kind, params)
     return RateRule(position=position, kind=kind, label=label, params=params, formula=formula, after_mg=after_mg)
@@ -259,7 +264,7 @@ def seed_command(reset: bool) -> None:
                 interval = rng.choice([30, 60, 90])
                 last = now - timedelta(days=rng.randint(0, interval + 20))
                 km = rng.randint(4_000, 30_000) if kind == "bike" else None
-                asset = Asset(market=market, type=kind, identifier=f"TEST-{market[0]}{'BK' if kind == 'bike' else 'CY'}-{n:03d}",
+                asset = Asset(market=market, type=kind, identifier=_fake_plate(market, n) if kind == "bike" else f"TEST-{market[0]}CY-{n:03d}",
                               owner="unknown", service_interval_days=interval, last_service_date=last,
                               odometer_km=km, service_interval_km=3000 if km else None, last_service_km=km and km - rng.randint(500, 3400),
                               registration_expiry=now + timedelta(days=rng.choice([20, 120, 300])) if kind == "bike" else None,
@@ -287,7 +292,7 @@ def seed_command(reset: bool) -> None:
                 db.session.add(RiderLocation(rider_id=rider.id, recorded_at=utcnow() - timedelta(minutes=minutes),
                                              latitude=Decimal(f"{lat + rng.uniform(-0.05, 0.05):.6f}"),
                                              longitude=Decimal(f"{lng + rng.uniform(-0.05, 0.05):.6f}"), accuracy_m=rng.randint(5, 30)))
-        db.session.add(Asset(market=market, type="bike", identifier=f"TEST-{market[0]}BK-P01", service_interval_days=60,
+        db.session.add(Asset(market=market, type="bike", identifier=_fake_plate(market, 999), service_interval_days=60,
                              last_service_date=now, odometer_km=1200, service_interval_km=3000, last_service_km=1200))  # a spare bike in the pool
         db.session.flush()
         _workflow_examples(rng, market, now)

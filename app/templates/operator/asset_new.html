@@ -13,6 +13,7 @@
       {{ field(form.type) }}
       <fieldset class="plate">
         <legend>Number plate <span class="muted">(not needed for a cycle)</span></legend>
+        {% for h in form.plate_hints %}<p class="hint">{{ h }}</p>{% endfor %}
         {{ field(form.plate_code) }}
         {{ field(form.plate_number, 'off') }}
       </fieldset>

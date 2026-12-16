@@ -1330,6 +1330,7 @@ def record_service(asset_id: uuid.UUID):
 def new_asset():
     form = NewAssetForm()
     form.market.choices = [SelectChoice(m, m) for m in g.user.markets]
+    form.plate_markets = list(g.user.markets)
     if len(g.user.markets) == 1:
         form.market.data = g.user.markets[0]  # nothing to choose
     if form.validate_on_submit():

@@ -9,6 +9,7 @@ from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, InputRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
 
+from . import plates
 from .imports import API_KINDS, MAX_DAILY_ORDERS
 from .models import FREQUENCIES, GRIEVANCE_CATEGORIES, MODES, STATUSES, today
 from .nationalities import NATIONALITIES
@@ -57,38 +58,50 @@ class OperatorForm(FlaskForm):
 
 
 
-# UAE plates: a 1-2 letter code (A-Z, or a doubled letter AA-ZZ) then up to five digits, e.g. B87444.
-PLATE_CODES = [chr(c) for c in range(ord("A"), ord("Z") + 1)] + [chr(c) * 2 for c in range(ord("A"), ord("Z") + 1)]
-PLATE_RE = re.compile(r"^([A-Z]{1,2})(\d{1,5})$")
-
-
 class VehicleForm(FlaskForm):
     type = SelectField("Type", choices=[SelectChoice("bike", "Motorbike"), SelectChoice("cycle", "Cycle")])
-    plate_code = SelectField(
-        "Plate letters", choices=[SelectChoice("", "Choose")] + [SelectChoice(c, c) for c in PLATE_CODES], default=""
+    plate_code = StringField(
+        "Plate code",
+        filters=[lambda v: v.replace(" ", "").upper() if v else v],
+        render_kw={"maxlength": 3, "autocapitalize": "characters"},
     )
     plate_number = StringField(
         "Plate number",
         filters=[lambda v: v.strip() if v else v],
         render_kw={"inputmode": "numeric", "maxlength": 5},  # number keypad on phones
-        validators=[Optional(), Regexp(r"^\d{1,5}$", message="Use 1 to 5 digits.")],
     )
+    plate_markets = ["UAE"]  # the view sets the markets this vehicle can be in; NewAssetForm uses its market field
+
+    def _plate_market(self) -> str:
+        return self.plate_markets[0]
+
+    @property
+    def plate_hints(self) -> list[str]:
+        if len(self.plate_markets) == 1:
+            m = self.plate_markets[0]
+            return [f"{plates.CODE_HINT[m]} {plates.NUMBER_HINT[m]}"]
+        return [f"{m}: {plates.CODE_HINT[m]} {plates.NUMBER_HINT[m]}" for m in self.plate_markets]
 
     def validate(self, extra_validators=None):
         if not super().validate(extra_validators):
             return False
-        has_code, has_number = bool(self.plate_code.data), bool(self.plate_number.data)
-        if self.type.data == "cycle" and not has_code and not has_number:
+        code, number = self.plate_code.data or "", self.plate_number.data or ""
+        if self.type.data == "cycle" and not code and not number:
             return True  # cycles carry no plate
-        if not has_code:
-            self.plate_code.errors.append("Choose the plate letters.")
-        if not has_number:
+        market = self._plate_market()
+        if not code:
+            self.plate_code.errors.append("Enter the plate code.")
+        elif not plates.code_ok(market, code):
+            self.plate_code.errors.append(f"Not a {market} plate code. {plates.CODE_HINT[market]}")
+        if not number:
             self.plate_number.errors.append("Enter the plate number.")
-        return has_code and has_number
+        elif not plates.number_ok(market, number):
+            self.plate_number.errors.append(plates.NUMBER_HINT[market])
+        return not (self.plate_code.errors or self.plate_number.errors)
 
     @property
     def plate(self) -> str | None:
-        return f"{self.plate_code.data}{self.plate_number.data}" if self.plate_code.data else None
+        return plates.join(self._plate_market(), self.plate_code.data, self.plate_number.data) if self.plate_code.data else None
 
 
 class DocumentDetailsForm(FlaskForm):
@@ -299,6 +312,9 @@ class AssetForm(FlaskForm):
 
 class NewAssetForm(VehicleForm):
     market = SelectField("Market")  # choices: the operator's markets, set in the view
+
+    def _plate_market(self) -> str:
+        return self.market.data if self.market.data in plates.RULES else self.plate_markets[0]
     owner = SelectField("Owner", choices=OWNERS)
     service_interval_days = IntegerField("Service every (days, optional)", **SERVICE_INTERVAL)
     last_service_date = DateField("Last serviced (optional)", validators=[Optional(), _not_future])
@@ -509,7 +525,7 @@ class TransferForm(FlaskForm):
 class LookupForm(FlaskForm):
     class Meta:
         csrf = False  # a GET search
-    plate = StringField("Plate", filters=[lambda v: v.replace(" ", "").upper() if v else v], validators=[DataRequired(), Length(max=40)])
+    plate = StringField("Plate", filters=[lambda v: v.strip().upper() if v else v], validators=[DataRequired(), Length(max=40)])
     at = DateTimeLocalField("Date and time", format="%Y-%m-%dT%H:%M", validators=[DataRequired()])
 
 

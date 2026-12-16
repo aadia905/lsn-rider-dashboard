@@ -7,6 +7,7 @@ import sqlalchemy as sa
 from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
 from wtforms.fields import SelectChoice
 
+from . import plates
 from .files import read_upload, send
 from .forms import ChecksForm, ClaimForm, DamageForm, DecisionForm, FineDecisionForm, IncidentForm, LookupForm
 from .models import (INCIDENT_CHECKS, MARKET_CENTRE, Asset, DamageCharge, Incident, InsuranceClaim, Rider, RiderLocation, Task,
@@ -78,8 +79,9 @@ def lookup():
     result = searched = None
     if request.args and form.validate():
         searched = True
+        plate = next(filter(None, (plates.parse(m, form.plate.data) for m in g.user.markets)), form.plate.data.replace(" ", ""))
         result = db.session.scalar(sa.select(VehicleAssignment).join(Asset).where(
-            Asset.identifier == form.plate.data, Asset.market.in_(g.user.markets), VehicleAssignment.start_at <= form.at.data,
+            Asset.identifier == plate, Asset.market.in_(g.user.markets), VehicleAssignment.start_at <= form.at.data,
             sa.or_(VehicleAssignment.end_at.is_(None), VehicleAssignment.end_at >= form.at.data)).limit(1))
         audit("plate_lookup", g.user.id)
     return render_template("operator/lookup.html", form=form, result=result, searched=searched)

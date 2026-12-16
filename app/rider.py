@@ -10,7 +10,8 @@ from wtforms.fields import SelectChoice
 from . import documents, ledger, limiter, settings
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
-from .forms import PLATE_RE, AdvanceForm, GrievanceForm, LeaveForm, NoteForm, UnlockForm, UploadForm, VehicleForm
+from . import plates
+from .forms import AdvanceForm, GrievanceForm, LeaveForm, NoteForm, UnlockForm, UploadForm, VehicleForm
 from .models import (CURRENCY, GRIEVANCE_CATEGORIES, Advance, Asset, Document, DocumentType, Grievance, Leave, Payout, PayoutPeriod, Rider, TrafficFine,
                      assign_vehicle, db, today)
 from .payouts import money
@@ -223,10 +224,11 @@ def vehicle():
         flash("This vehicle belongs to the company. Ask your operator if its details are wrong.")
         return redirect(url_for("rider.home"))
     form = VehicleForm()
+    form.plate_markets = [rider.market]
     if not form.is_submitted() and asset:
         form.type.data = asset.type
-        if match := PLATE_RE.match(asset.identifier):
-            form.plate_code.data, form.plate_number.data = match.groups()
+        if parts := plates.split(asset.identifier):
+            form.plate_code.data, form.plate_number.data = parts
     if form.validate_on_submit():
         # A cycle without a plate still needs a unique fleet id: derive one from the rider.
         identifier = form.plate or f"CYCLE-{rider.id.hex[:8].upper()}"

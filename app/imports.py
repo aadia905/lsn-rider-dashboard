@@ -13,7 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 import sqlalchemy as sa
 
-from . import documents, payouts
+from . import documents, payouts, plates
 from .formulas import figure_name
 from .models import (MODES, STATUSES, Asset, Attendance, Client, DailyOrders, DocumentType, Loan, PayoutPeriod, Rider, RiderClient,
                      RiderLocation, RosterShift, TrafficFine, User, VehicleAssignment, db, phone_key, set_clients, today, utcnow)
@@ -24,7 +24,7 @@ MAX_CSV_BYTES = 2 * 1024 * 1024
 MAX_DAILY_ORDERS = 200  # a sanity bound per rider per day; anything above is a typo
 IBAN_RE = re.compile(r"^(AE\d{21}|SA\d{22})$")  # format only, like the ID numbers: the check digits aren't verified
 PHONE_RE = re.compile(r"^\+?[0-9 ]{7,20}$")
-PLATE_RE = re.compile(r"^[A-Z0-9-]{1,40}$")
+CYCLE_ID_RE = re.compile(r"^[A-Z0-9-]{1,40}$")  # a cycle has no plate: any fleet id
 
 # kind -> (label, required columns, optional columns, example row). The example is fake and shows the format.
 KINDS = {
@@ -194,7 +194,8 @@ class Context:
         return value
 
     def asset(self, plate: str) -> Asset:
-        asset = db.session.scalar(sa.select(Asset).where(Asset.identifier == plate.upper(), Asset.market.in_(self.markets)))
+        wanted = {p for m in self.markets if (p := plates.parse(m, plate))} | {plate.replace(" ", "").upper()}
+        asset = db.session.scalar(sa.select(Asset).where(Asset.identifier.in_(wanted), Asset.market.in_(self.markets)).limit(1))
         if asset is None:
             raise RowError("no vehicle in your markets has that plate.")
         return asset
@@ -271,17 +272,20 @@ def _riders(row: dict, ctx: Context) -> None:
 
 
 def _vehicles(row: dict, ctx: Context) -> None:
-    plate = row["plate"].replace(" ", "").upper()
-    if not PLATE_RE.match(plate):
-        raise RowError("plate: letters, digits and dashes only.")
     market = ctx.market(row["market"])
+    kind = _choice(row["type"], "type", ["bike", "cycle"])
+    plate = plates.parse(market, row["plate"])
+    if plate is None and kind == "cycle" and CYCLE_ID_RE.match(row["plate"].replace(" ", "").upper()):
+        plate = row["plate"].replace(" ", "").upper()
+    if plate is None:
+        raise RowError(f"plate: not a {market} plate. {plates.CODE_HINT[market]} Then {plates.NUMBER_HINT[market].lower()}")
     asset = db.session.scalar(sa.select(Asset).where(Asset.identifier == plate))
     if asset is not None and asset.market not in ctx.markets:
         raise RowError("that plate belongs to another market.")
     if asset is None:
         asset = Asset(identifier=plate, market=market)
         db.session.add(asset)
-    asset.type = _choice(row["type"], "type", ["bike", "cycle"])
+    asset.type = kind
     if row.get("owner"):
         asset.owner = _choice(row["owner"], "owner", ["lsn", "partner", "rider", "unknown"])
     if row.get("status"):

@@ -330,6 +330,7 @@ form { margin: 0; }
 .plate { border: 0; padding: 0; margin: var(--space-2) 0 var(--space-4); display: grid; grid-template-columns: 7rem 1fr; gap: 0 var(--space-3); }
 .plate legend { font-weight: 600; margin-bottom: var(--space-2); padding: 0; }
 .plate .field { margin-bottom: 0; }
+.plate > .hint { grid-column: 1 / -1; margin: 0 0 var(--space-2); }
 
 /* Team page */
 .row-actions { display: inline-flex; gap: var(--space-4); }

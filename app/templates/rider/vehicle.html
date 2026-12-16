@@ -3,7 +3,7 @@
 {% block title %}My vehicle{% endblock %}
 {% block content %}
 <div class="narrow panel">
-  <div class="panel-head"><span>{{ 'Add vehicle' if is_new else 'Change vehicle' }}</span><span class="label">UAE</span></div>
+  <div class="panel-head"><span>{{ 'Add vehicle' if is_new else 'Change vehicle' }}</span><span class="label">{{ form.plate_markets[0] }}</span></div>
   <div class="panel-body">
     <h1>My vehicle</h1>
     <form method="post" novalidate>
@@ -11,6 +11,7 @@
       {{ field(form.type) }}
       <fieldset class="plate">
         <legend>Number plate <span class="muted">(not needed for a cycle)</span></legend>
+        {% for h in form.plate_hints %}<p class="hint">{{ h }}</p>{% endfor %}
         {{ field(form.plate_code) }}
         {{ field(form.plate_number, 'off') }}
       </fieldset>
