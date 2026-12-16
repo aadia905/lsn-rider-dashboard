@@ -156,7 +156,7 @@ def _build(period: PayoutPeriod, rider: Rider, final: bool) -> tuple[Payout | No
     leave_client = max((link for link in links if link.client.frequency == period.frequency),
                        key=lambda link: len(worked.get(link.client_id, ())), default=None)
     lines = []
-    no_card = [] if links or period.frequency == "weekly" else ["no client linked"]
+    no_card = [] if links or period.frequency == "weekly" else ["no rate card name linked"]
     for link in links:
         if link.client.frequency != period.frequency:
             continue
@@ -248,7 +248,7 @@ def _recalculate(period: PayoutPeriod, rider_ids, final: bool) -> str | None:
     if missing:
         shown = ", ".join(missing[:5]) + (f" and {len(missing) - 5} more" if len(missing) > 5 else "")
         return (f"No rate card in force for {period.label} for {shown}: those orders weren't paid "
-                f"(check the clients and mode, or add a card).")
+                f"(check the rate card names and mode, or add a card).")
     return None
 
 

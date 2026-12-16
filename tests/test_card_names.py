@@ -95,3 +95,47 @@ def test_the_rider_form_lists_rate_cards_by_name(op):
     page = op.get("/operator/riders/new").get_data(as_text=True)
     assert "Client A (fake)" in page and "Rate cards" in page
     assert "add one" not in page
+
+
+def _paid_then_closed(card):
+    work(rider_on(card), date(2026, 11, 1), 15, 5)
+    payouts.calculate(period := payouts.period_for("UAE", date(2026, 11, 1)))
+    payouts.close(period)
+
+
+def test_a_name_paid_in_a_closed_cycle_cannot_be_renamed_but_billing_still_edits(op):
+    card = sample_card()
+    _paid_then_closed(card)
+    for new in ("Renamed Co", card.client.name.upper()):  # a case-only change counts
+        page = op.post(f"/operator/rate-cards/{card.id}/name", data={"name": new, "frequency": "monthly"}).get_data(as_text=True)
+        assert "be renamed" in page
+    assert db.session.get(Client, card.client_id).name == "Client A (fake)"
+    assert op.post(f"/operator/rate-cards/{card.id}/name", data={"name": "Client A (fake)", "frequency": "monthly", "billing_rate": "9"}).status_code == 302
+    assert str(db.session.get(Client, card.client_id).billing_rate) == "9.00"
+
+
+def test_a_name_clash_at_the_database_is_a_message_not_a_500(op, monkeypatch):
+    card = sample_card()
+    db.session.add(Client(market="UAE", name="Other Co"))
+    db.session.commit()
+    from app import operator as o
+    # hide the clash from the up-front check so only the unique constraint can catch it
+    monkeypatch.setattr(o, "_name_taken", lambda *a, **k: False)
+    page = op.post(f"/operator/rate-cards/{card.id}/name", data={"name": "Other Co", "frequency": "monthly"}).get_data(as_text=True)
+    assert "already exists" in page and db.session.get(Client, card.client_id).name == "Client A (fake)"
+
+
+def test_a_race_on_a_new_name_reuses_the_group(op, monkeypatch):
+    from app import operator as o
+    db.session.add(Client(market="UAE", name="Fake Foods"))
+    db.session.commit()
+    calls = iter([None])  # the first look-up misses, as if the other request had not committed yet
+    real = o._find_client
+    monkeypatch.setattr(o, "_find_client", lambda m, n: next(calls, None) or real(m, n))
+    assert op.post("/operator/rate-cards/new", data=BASE | {"name": "Fake Foods"}).status_code == 302
+    assert db.session.scalar(sa.select(sa.func.count(Client.id))) == 1 and db.session.scalar(sa.select(RateCard)) is not None
+
+
+def test_names_collapse_inner_whitespace(op):
+    op.post("/operator/rate-cards/new", data=BASE | {"name": "Fake   Foods \t Ltd"})
+    assert db.session.scalar(sa.select(Client)).name == "Fake Foods Ltd"

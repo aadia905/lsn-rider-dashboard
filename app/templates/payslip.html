@@ -8,11 +8,11 @@
   <div class="panel-body">
     <h1>{{ rider.full_name }}</h1>
     <p class="muted">{{ rider.staff_id }} · {{ period.start_date.strftime('%d %b %Y') }} to {{ (rider.exit_date if payout.final and rider.exit_date and period.start_date <= rider.exit_date < period.end_date else period.end_date).strftime('%d %b %Y') }}{% if not payout.fixed %} · <strong>not final yet</strong>{% endif %}</p>
-    <h2>Earnings by client</h2>
-    <div class="scroll" role="region" aria-label="Earnings by client" tabindex="0">
+    <h2>{{ 'Earnings by rate card' if operator else 'Earnings' }}</h2>
+    <div class="scroll" role="region" aria-label="{{ 'Earnings by rate card' if operator else 'Earnings' }}" tabindex="0">
     <table class="board list compact stack">
-      <caption class="visually-hidden">Earnings by client</caption>
-      <thead><tr><th scope="col">Client</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Days</th><th scope="col">How</th><th scope="col" class="num">Amount</th></tr></thead>
+      <caption class="visually-hidden">{{ 'Earnings by rate card' if operator else 'Earnings' }}</caption>
+      <thead><tr><th scope="col">{{ 'Rate card' if operator else 'For' }}</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Days</th><th scope="col">How</th><th scope="col" class="num">Amount</th></tr></thead>
       <tbody>
       {% for l in payout.lines %}
         <tr>
@@ -22,7 +22,7 @@
           <td data-label="How">{% for d in l.rule_detail %}{{ d.label }}: {{ d.amount | float | money(m) }}{% if not loop.last or l.mg_applied %}<br>{% endif %}{% endfor %}{% if l.mg_applied %}Minimum guarantee applied{% endif %}</td>
           <td class="num" data-label="Amount">{{ l.amount | money(m) }}</td>
         </tr>
-      {% else %}<tr class="empty-row"><td colspan="5" class="empty">No client earnings.</td></tr>{% endfor %}
+      {% else %}<tr class="empty-row"><td colspan="5" class="empty">No earnings.</td></tr>{% endfor %}
       </tbody>
       <tfoot>
         {% if payout.override_reason %}<tr><td colspan="4">Set by hand{% if operator %}: {{ payout.override_reason }}{% endif %}</td><td class="num">{{ payout.gross | money(m) }}</td></tr>{% endif %}

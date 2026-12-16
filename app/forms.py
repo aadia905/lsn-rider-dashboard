@@ -18,6 +18,10 @@ PASSWORD_MIN = 12
 
 def strip(value):
     return value.strip() if value else value
+
+
+def squash(value):
+    return " ".join(value.split()) if value else value
 UPLOAD_ACCEPT = ".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"  # phones offer the right pickers
 
 
@@ -212,9 +216,9 @@ class ImportForm(FlaskForm):
 
 class NameSettingsForm(FlaskForm):
     """A rate card name's own settings: edited on the card page."""
-    name = StringField("Rate card name", filters=[strip], validators=[DataRequired(message="Enter the rate card name."), Length(max=80)])
+    name = StringField("Rate card name", filters=[squash], validators=[DataRequired(message="Enter the rate card name."), Length(max=80)])
     frequency = SelectField("Paid", choices=[SelectChoice(k, v) for k, v in FREQUENCIES.items()])
-    billing_rate = DecimalField("Billed per order (optional, for the margin report)", places=2,
+    billing_rate = DecimalField("Billed per order (empty means none; for the margin report)", places=2,
                                 render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0, max=10_000)])
 
 
@@ -231,12 +235,12 @@ class MgForm(FlaskForm):
 
 
 class RateCardForm(MgForm):
-    name = StringField("Rate card name (usually the client company)", filters=[strip],
+    name = StringField("Rate card name (usually the client company)", filters=[squash],
                        render_kw={"list": "card-names"}, validators=[DataRequired(message="Enter the rate card name."), Length(max=80)])
     market = SelectField("Market")
     frequency = SelectField("Paid", choices=[SelectChoice("", "Keep (new: monthly)")] + [SelectChoice(k, v) for k, v in FREQUENCIES.items()],
                             validate_choice=False, validators=[Optional(), AnyOf(list(FREQUENCIES), message="Choose weekly or monthly.")])
-    billing_rate = DecimalField("Billed per order (optional, for the margin report)", places=2,
+    billing_rate = DecimalField("Billed per order (empty keeps the current value; for the margin report)", places=2,
                                 render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0, max=10_000)])
     mode = SelectField("Mode", choices=[SelectChoice(k, v) for k, v in MODES.items()])
     store = StringField("Store or hub (optional: empty means every store)", filters=[strip], validators=[Optional(), Length(max=80)])

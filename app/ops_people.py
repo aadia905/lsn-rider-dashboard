@@ -348,7 +348,7 @@ def settle_rider(rider_id: uuid.UUID):
     db.session.commit()
     audit("final_settlement", g.user.id, f"rider={rider.id} payouts={len(slips)}")
     if not slips:
-        flash("No settlement payout: no client of the rider has a rate card in force for the settlement cycle. "
+        flash("No settlement payout: no rate card of the rider is in force for the settlement cycle. "
               "What they still owe stays on the liability book.")
         return redirect(url_for("operator.rider", rider_id=rider.id))
     flash("Final settlement done. It goes in the next bank file." if any(s.net > 0 for s in slips)

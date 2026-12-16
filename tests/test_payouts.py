@@ -219,7 +219,7 @@ def test_riders_without_a_card_are_named_not_guessed():
     rider.status = "active"
     db.session.commit()
     note = payouts.calculate(payouts.period_for("UAE", date(2026, 11, 1)))
-    assert "No rate card in force" in note and "Test Rider (no client linked)" in note and payout_for(rider, date(2026, 11, 1)) is None
+    assert "No rate card in force" in note and "Test Rider (no rate card name linked)" in note and payout_for(rider, date(2026, 11, 1)) is None
 
 
 def test_pay_pages_are_scoped_to_the_operators_markets(client):

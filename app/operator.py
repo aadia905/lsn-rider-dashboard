@@ -986,6 +986,20 @@ def _card_used_by_closed_month(card: RateCard) -> bool:
 _FREQUENCY_LOCKED = "{name} has already been paid, and cycles follow how often it is paid, so Paid can't change now."
 
 
+def _name_paid_closed(client: Client) -> bool:
+    """Payslips read the name live, so a name a closed cycle or locked payout was paid under keeps it."""
+    return bool(db.session.scalar(sa.select(PayoutLine.id).join(Payout).join(PayoutPeriod).where(
+        PayoutLine.client_id == client.id, sa.or_(PayoutPeriod.closed_at.is_not(None), Payout.locked_at.is_not(None))).limit(1)))
+
+
+def _find_client(market: str, name: str) -> Client | None:
+    return db.session.scalar(sa.select(Client).where(Client.market == market, sa.func.lower(Client.name) == name.lower()))
+
+
+def _name_taken(client: Client, name: str) -> bool:
+    return bool(db.session.scalar(sa.select(Client.id).where(Client.market == client.market, Client.id != client.id, sa.func.lower(Client.name) == name.lower())))
+
+
 def _frequency_ok(client: Client, frequency: str) -> bool:
     return frequency == client.frequency or not db.session.scalar(sa.select(PayoutLine.id).where(PayoutLine.client_id == client.id).limit(1))
 
@@ -998,14 +1012,17 @@ def new_rate_card():
     if request.method == "GET":
         form.market.data = g.user.markets[0]
     if form.validate_on_submit():
-        client = db.session.scalar(sa.select(Client).where(Client.market == form.market.data, sa.func.lower(Client.name) == form.name.data.lower()))
+        client = _find_client(form.market.data, form.name.data)
         if client and form.frequency.data and not _frequency_ok(client, form.frequency.data):
             form.frequency.errors.append(_FREQUENCY_LOCKED.format(name=client.name))
             client = None
         elif not client:
-            client = Client(market=form.market.data, name=form.name.data, frequency=form.frequency.data or "monthly")
-            db.session.add(client)
-            db.session.flush()
+            try:
+                with db.session.begin_nested():  # a request that created the name a moment ago wins: use its group
+                    client = Client(market=form.market.data, name=form.name.data, frequency=form.frequency.data or "monthly")
+                    db.session.add(client)
+            except sa.exc.IntegrityError:
+                client = _find_client(form.market.data, form.name.data)
         if client and form.billing_rate.data is not None:
             client.billing_rate = form.billing_rate.data
     else:
@@ -1165,14 +1182,20 @@ def card_name(card_id: uuid.UUID):
     client, form = card.client, NameSettingsForm()
     if not form.validate_on_submit():
         return _card_page(card, name_form=form)
-    if db.session.scalar(sa.select(Client.id).where(Client.market == client.market, Client.id != client.id,
-                                                    sa.func.lower(Client.name) == form.name.data.lower())):
+    if form.name.data != client.name and _name_paid_closed(client):
+        form.name.errors.append("A closed cycle was paid under this name, so it can't be renamed. Add a new rate card name instead.")
+    elif _name_taken(client, form.name.data):
         form.name.errors.append(f"This market already has a rate card named {form.name.data}.")
     elif not _frequency_ok(client, form.frequency.data):
         form.frequency.errors.append(_FREQUENCY_LOCKED.format(name=client.name))
     else:
         client.name, client.frequency, client.billing_rate = form.name.data, form.frequency.data, form.billing_rate.data
-        db.session.commit()
+        try:
+            db.session.commit()
+        except sa.exc.IntegrityError:  # another request took the name between the check and the save
+            db.session.rollback()
+            form.name.errors.append(f"A rate card named {form.name.data} already exists.")
+            return _card_page(db.session.get(RateCard, card_id), name_form=form)
         audit("rate_card_name_changed", g.user.id, f"card={card.id} client={client.id}")
         flash("Name settings saved. Recalculate any open cycle it covers.")
         return redirect(url_for("operator.rate_card", card_id=card.id))
