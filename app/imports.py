@@ -55,7 +55,7 @@ KINDS = {
     "fines": ("Traffic fines", ["fine_number", "plate", "offence_at", "amount"], ["description"],
               {"fine_number": "TEST-F-0001", "plate": "B12345", "offence_at": "2026-12-01 14:20", "amount": "300",
                "description": "Speeding (fake)"}),
-    # end and break_minutes are still accepted, and ignored, so older files and client pushes keep working
+    # end is optional (empty = 10 hours after the start); break_minutes is still accepted, and ignored, for older files
     "roster": ("Roster shifts", ["rider", "date", "start"], ["end", "break_minutes"],
                {"rider": "UAE-00001", "date": "2026-12-02", "start": "08:00"}),
     "locations": ("Rider locations (from the riders' app)", ["rider", "at", "latitude", "longitude"], ["accuracy_m"],
@@ -426,13 +426,16 @@ def _roster(row: dict, ctx: Context) -> None:
     rider = ctx.rider(row["rider"])
     day = _near(row["date"], "date")
     start = _time(row["start"], "start")
+    end = _time(row["end"], "end") if row.get("end") else None
+    if end == start:
+        raise RowError("end can't be the start time; leave it empty for a 10-hour shift.")
     if reason := rosterable(rider, day):
         raise RowError(f"{rider.staff_id} can't be rostered on {day}: {reason}.")
     shift = db.session.scalar(sa.select(RosterShift).where(RosterShift.rider_id == rider.id, RosterShift.shift_date == day))
     if shift is None:
         shift = RosterShift(rider_id=rider.id, shift_date=day)
         db.session.add(shift)
-    shift.start_time = start
+    shift.start_time, shift.end_set = start, end
 
 
 def _coordinate(value: str, label: str, limit: int) -> Decimal:

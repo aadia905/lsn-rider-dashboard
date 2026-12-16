@@ -112,7 +112,7 @@ def _hhmm(value: str) -> time | None:
 
 @bp.route("/roster", methods=["GET", "POST"])
 def roster():
-    """One day's shift start times (every shift is 10 hours), edited directly. Riders who can't work that day say why (gating)."""
+    """One day's shifts, edited directly: a start time, and an end only when it isn't 10 hours later. Riders who can't work that day say why (gating)."""
     day = _day()
     riders = db.session.scalars(riders_query(g.user).where(Rider.market.in_(_markets()), Rider.status.in_(("active", "on_hold")))
                                 .order_by(Rider.full_name)).all()
@@ -125,21 +125,24 @@ def roster():
     if request.method == "POST" and FlaskForm().validate_on_submit():
         for rider in riders:
             start = request.form.get(f"start-{rider.id}", "")
+            end = request.form.get(f"end-{rider.id}", "")
             shift = shifts.get(rider.id)
             if not start:
                 if shift:
                     db.session.delete(shift)
                 continue
-            s = _hhmm(start)
-            if s is None:
+            s, e = _hhmm(start), _hhmm(end) if end else None
+            if s is None or (end and e is None):
                 errors[rider.id] = "Use a time like 08:00."
+            elif e == s:
+                errors[rider.id] = "The end can't be the start time. Leave the end empty for a 10-hour shift."
             elif reasons[rider.id]:
                 errors[rider.id] = f"Can't be rostered: {reasons[rider.id]}."
             else:
                 if shift is None:
                     shift = RosterShift(rider_id=rider.id, shift_date=day)
                     db.session.add(shift)
-                shift.start_time = s
+                shift.start_time, shift.end_set = s, e
         if errors:
             db.session.rollback()
         else:

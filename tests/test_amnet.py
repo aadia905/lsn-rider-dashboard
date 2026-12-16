@@ -297,20 +297,33 @@ def test_roster_gating_visa_licence_leave_and_service():
     assert "licence" in workflows.rosterable(rider, day + timedelta(days=1))
 
 
-def test_a_shift_is_a_start_time_and_lasts_ten_hours(client):
+def test_a_shift_lasts_ten_hours_unless_the_operator_sets_an_end(client):
     rider = active(Client(market="UAE", name="A"))
     rider.mode = "cyclist"  # no licence needed to be rostered
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")
     day = today()
-    client.post(f"/operator/roster?date={day}", data={f"start-{rider.id}": "16:30"})
+    url = f"/operator/roster?date={day}"
+    client.post(url, data={f"start-{rider.id}": "16:30"})
     shift = db.session.scalar(sa.select(RosterShift))
-    assert (shift.start_time, shift.end_time) == (time(16, 30), time(2, 30))  # past midnight wraps
-    old_format = f"rider,date,start,end,break_minutes\n{rider.staff_id},{day + timedelta(days=1)},08:00,17:00,60\n".encode()
-    assert imports.run("roster", old_format, ["UAE"], None) == (1, [])  # end and break are ignored
-    assert db.session.scalar(sa.select(RosterShift).where(RosterShift.shift_date > day)).end_time == time(18)
-    client.post(f"/operator/roster?date={day}", data={f"start-{rider.id}": ""})
-    assert db.session.scalar(sa.select(RosterShift).where(RosterShift.shift_date == day)) is None  # empty = day off
+    assert (shift.start_time, shift.end_time, shift.end_set) == (time(16, 30), time(2, 30), None)  # default 10 h, past midnight wraps
+    client.post(url, data={f"start-{rider.id}": "09:00", f"end-{rider.id}": "15:00"})
+    db.session.refresh(shift)
+    assert (shift.start_time, shift.end_time) == (time(9), time(15))  # a set end wins
+    client.post(url, data={f"start-{rider.id}": "09:00", f"end-{rider.id}": ""})
+    db.session.refresh(shift)
+    assert shift.end_time == time(19)  # cleared: back to 10 hours
+    page = client.post(url, data={f"start-{rider.id}": "09:00", f"end-{rider.id}": "09:00"}).get_data(as_text=True)
+    assert "can&#39;t be the start time" in page or "can't be the start time" in page
+    db.session.refresh(shift)
+    assert shift.end_time == time(19)  # nothing saved
+    client.post(url, data={f"start-{rider.id}": "", f"end-{rider.id}": "15:00"})
+    assert db.session.scalar(sa.select(RosterShift).where(RosterShift.shift_date == day)) is None  # no start = day off
+    csv = (f"rider,date,start,end,break_minutes\n{rider.staff_id},{day + timedelta(days=1)},08:00,17:00,60\n"
+           f"{rider.staff_id},{day + timedelta(days=2)},08:00,,\n").encode()
+    assert imports.run("roster", csv, ["UAE"], None) == (2, [])  # break_minutes still accepted and ignored
+    ends = [s.end_time for s in db.session.scalars(sa.select(RosterShift).order_by(RosterShift.shift_date))]
+    assert ends == [time(17), time(18)]  # imported end kept; blank end = 10 hours
 
 
 def test_renewal_tasks_open_at_t_minus_60_and_close_on_renewal(client):

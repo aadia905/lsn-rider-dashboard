@@ -509,12 +509,14 @@ SHIFT_HOURS = 10
 
 
 class RosterShift(db.Model):
-    """A rider's shift on a day. One per rider per day. Every shift is SHIFT_HOURS long; breaks aren't tracked (pay is by rate card)."""
+    """A rider's shift on a day. One per rider per day. A shift lasts SHIFT_HOURS unless the operator sets an end; breaks aren't
+    tracked (pay is by rate card). An end earlier than the start is the next morning."""
 
     id: Mapped[int] = mapped_column(primary_key=True)
     rider_id: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("rider.id"), index=True)
     shift_date: Mapped[date] = mapped_column(index=True)
     start_time: Mapped[time]
+    end_set: Mapped[time | None]  # None = SHIFT_HOURS after the start
 
     rider: Mapped[Rider] = relationship()
 
@@ -522,6 +524,8 @@ class RosterShift(db.Model):
 
     @property
     def end_time(self) -> time:
+        if self.end_set is not None:
+            return self.end_set
         return (datetime.combine(self.shift_date, self.start_time) + timedelta(hours=SHIFT_HOURS)).time()
 
 

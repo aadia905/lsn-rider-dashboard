@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Roster · {{ day.strftime('%A %d %b %Y') }}</h1>
-    <p>Type each rider's start time; every shift is 10 hours. Leave it empty for a day off.</p>
+    <p>Type each rider's start time; a shift lasts 10 hours. Type an end only if it's different. Leave the start empty for a day off.</p>
   </div>
   <nav class="actions" aria-label="Day">
     <a class="btn small secondary" href="{{ url_for('operator.roster', date=(day - timedelta(days=1)).isoformat(), market=market) }}">← Previous day</a>
@@ -19,13 +19,13 @@
   <div class="scroll" role="region" aria-label="Shifts" tabindex="0">
   <table class="board list compact">
   <caption class="visually-hidden">Roster for the day</caption>
-    <thead><tr><th scope="col">Rider</th><th scope="col">Start</th><th scope="col">Ends</th><th scope="col">Note</th></tr></thead>
+    <thead><tr><th scope="col">Rider</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Note</th></tr></thead>
     <tbody>
     {% for r in riders %}{% set s = shifts.get(r.id) %}{% set why = reasons[r.id] %}
       <tr>
         <th scope="row"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a> <span class="muted">{{ r.staff_id }}</span></th>
         <td><label class="visually-hidden" for="start-{{ r.id }}">Start, {{ r.full_name }}</label><input type="time" id="start-{{ r.id }}" name="start-{{ r.id }}" value="{{ request.form.get('start-' ~ r.id, s.start_time.strftime('%H:%M') if s else '') }}"{% if why and not s %} disabled{% endif %}></td>
-        <td class="muted">{{ s.end_time.strftime('%H:%M') if s else '' }}</td>
+        <td><label class="visually-hidden" for="end-{{ r.id }}">End, {{ r.full_name }} (empty for 10 hours)</label><input type="time" id="end-{{ r.id }}" name="end-{{ r.id }}" value="{{ request.form.get('end-' ~ r.id, s.end_set.strftime('%H:%M') if s and s.end_set else '') }}"{% if why and not s %} disabled{% endif %}>{% if s and not s.end_set %} <span class="muted">10 h, ends {{ s.end_time.strftime('%H:%M') }}</span>{% endif %}</td>
         <td>{% if errors.get(r.id) %}<p class="error">{{ errors[r.id] }}</p>{% elif why %}<span class="status is-60">Can't work</span> {{ why }}{% elif r.id in back_today %}<span class="status is-30">Back from leave</span>{% endif %}</td>
       </tr>
     {% else %}<tr><td colspan="4" class="empty">No active riders.</td></tr>{% endfor %}
