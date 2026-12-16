@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Upload many scans{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.home') }}">← All riders</a></p>
+<div class="page-head">
+  <div>
+    <h1>Upload many scans</h1>
+    <p>Drop up to {{ max_batch }} scans at once, then say whose each one is and which document. Name files like
+      <span class="mono">arjun-testwala-visa.pdf</span> or after the document number and the app fills the rows in for you.</p>
+  </div>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>1 · Add scans</h2><span class="label">Encrypted</span></div>
+  <div class="panel-body">
+    <form method="post" action="{{ url_for('operator.bulk_stage') }}" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="field drop">
+        {{ form.files.label }}
+        {{ form.files(id='files') }}
+        <p class="small-print muted">Choose several files, or drag them onto the box. PDF, PNG or JPG, up to 5 MB each. iPhone photos (HEIC): take a screenshot first.</p>
+      </div>
+      <div class="field">
+        {{ form.rider.label }}
+        {{ form.rider() }}
+      </div>
+      <div class="actions"><button type="submit" class="btn">Upload</button></div>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>2 · Match and file</h2><span class="label">{{ rows | length }} waiting · max {{ max_staged }}</span></div>
+  {% if rows %}
+  <form method="post" action="{{ url_for('operator.bulk_file') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {# First in the form, so Enter in any box files the scans instead of pressing a row's Discard #}
+    <button type="submit" class="visually-hidden" tabindex="-1" aria-hidden="true">File matched scans</button>
+    <div class="panel-body">
+      <p>For each scan choose the rider and the document. If the rider already has that document on file without a scan, leave the number and dates empty and the scan is added to it. Otherwise enter them: it becomes the current document and the old one is kept as history. Scans left without a rider keep waiting here for {{ staged_days }} days.</p>
+    </div>
+    <ol class="bulk-list">
+    {% for row in rows %}
+      {% set key = row.staged.id | string %}
+      <li class="bulk-row{% if row.errors %} has-error{% endif %}">
+        <div class="bulk-file">
+          <span class="doc-name">{{ row.staged.file_name }}</span>
+          <span class="muted small-print">{{ row.staged.file_type.split('/')[1] | upper }} · {{ size_text(row.staged.file_size) }}{% if row.guessed %} · Filled in from the file name: {{ row.guessed | join(', ') }}{% endif %}</span>
+          <a href="{{ url_for('operator.staged_download', staged_id=row.staged.id) }}">Open</a>
+          <button type="submit" name="discard" value="{{ key }}" class="btn quiet small" aria-label="Discard {{ row.staged.file_name }}">Discard</button>
+        </div>
+        {% for e in row.errors %}<p class="error" id="err-{{ key }}">{{ e }}</p>{% endfor %}
+        <div class="bulk-fields">
+          <div class="field">
+            <label for="rider-{{ key }}">Rider</label>
+            <select id="rider-{{ key }}" name="rider-{{ key }}"{% if row.errors %} aria-describedby="err-{{ key }}"{% endif %}>
+              <option value="">Not matched yet</option>
+              {% for r in riders %}<option value="{{ r.id }}"{% if row.rider == r.id | string %} selected{% endif %}>{{ r.full_name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="doc_type-{{ key }}">Document</label>
+            <select id="doc_type-{{ key }}" name="doc_type-{{ key }}" class="doc-type">
+              <option value="">Choose</option>
+              {% for n in type_names %}<option value="{{ n }}"{% if row.doc_type == n %} selected{% endif %}>{{ n }}</option>{% endfor %}
+              <option value="{{ other }}"{% if row.doc_type == other %} selected{% endif %}>Other</option>
+            </select>
+          </div>
+          <div class="field other-name">
+            <label for="other-{{ key }}">Name of the document</label>
+            <input id="other-{{ key }}" name="other-{{ key }}" value="{{ row.other }}" maxlength="80" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="number-{{ key }}">Document number</label>
+            <input id="number-{{ key }}" name="number-{{ key }}" value="{{ row.number }}" maxlength="40" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="issued-{{ key }}">Issued on</label>
+            <input id="issued-{{ key }}" name="issued-{{ key }}" type="date" value="{{ row.issued }}">
+          </div>
+          <div class="field">
+            <label for="expires-{{ key }}">Expires on</label>
+            <input id="expires-{{ key }}" name="expires-{{ key }}" type="date" value="{{ row.expires }}">
+          </div>
+        </div>
+        {% if row.attach_to %}<p class="hint">Leave the number and dates empty to add this scan to the {{ row.attach_to.document_type.name }} on file (No. ••••{{ row.attach_to.document_number[-4:] }}, expires {{ row.attach_to.expiry_date.strftime('%d %b %Y') }}).</p>{% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+    <div class="panel-body actions">
+      <button type="submit" class="btn">File matched scans</button>
+      <button type="submit" name="discard_all" value="1" class="btn quiet small">Discard all waiting scans</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="panel-body"><p class="muted">No scans waiting. Upload some above.</p></div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -2,7 +2,7 @@ import re
 from datetime import date
 
 from flask_wtf import FlaskForm
-from flask_wtf.file import FileField, FileRequired
+from flask_wtf.file import FileField, FileRequired, MultipleFileField
 from wtforms import (BooleanField, DateField, DateTimeLocalField, DecimalField, EmailField, FieldList, Form, FormField, IntegerField, PasswordField,
                      RadioField, SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField)
 from wtforms.fields import SelectChoice
@@ -91,8 +91,8 @@ class VehicleForm(FlaskForm):
         return f"{self.plate_code.data}{self.plate_number.data}" if self.plate_code.data else None
 
 
-class UploadForm(FlaskForm):
-    document_type = SelectField("Document")
+class DocumentDetailsForm(FlaskForm):
+    """Number and dates of a document: the same rules for one upload and for each row of a batch."""
     document_number = StringField(
         "Document number",
         filters=[lambda v: v.strip() if v else v],
@@ -100,8 +100,6 @@ class UploadForm(FlaskForm):
     )
     issue_date = DateField("Issued on (if it has one)", validators=[Optional()])  # not every document has one
     expiry_date = DateField("Expires on", validators=[DataRequired(message="Enter the expiry date.")])
-    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT},
-                     validators=[FileRequired(message="Choose a file.")])
 
     def validate_issue_date(self, field):
         if field.data and field.data > today():
@@ -114,6 +112,12 @@ class UploadForm(FlaskForm):
             raise ValidationError("The expiry date must be after the issue date.")
         if field.data and field.data.year > today().year + 15:  # no ordinary document runs longer
             raise ValidationError("Check the year.")
+
+
+class UploadForm(DocumentDetailsForm):
+    document_type = SelectField("Document")
+    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT},
+                     validators=[FileRequired(message="Choose a file.")])
 
 
 class DocumentForm(UploadForm):
@@ -318,6 +322,12 @@ class ReviewForm(FlaskForm):
     def validate_reason(self, field):
         if self.reject.data and not field.data:
             raise ValidationError("Tell the rider why, so they can fix it.")
+
+
+class BulkUploadForm(FlaskForm):
+    files = MultipleFileField("Scans (PDF, PNG or JPG, up to 5 MB each)",
+                              render_kw={"accept": UPLOAD_ACCEPT, "multiple": True})
+    rider = SelectField("Whose scans are these? (optional)", default="")  # choices set in the view
 
 
 class UnlockForm(FlaskForm):

@@ -232,6 +232,24 @@ class Document(db.Model):
         self.details_json = json.dumps(value) if value else None
 
 
+class StagedFile(db.Model):
+    """A scan an operator uploaded in a batch, waiting to be matched to a rider's document.
+
+    Seen only by the operator who uploaded it. Encrypted like every other file; deleted once it is filed or discarded.
+    """
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(sa.ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    uploaded_at: Mapped[datetime] = mapped_column(default=utcnow)
+    rider_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rider.id", ondelete="SET NULL"))  # picked or guessed
+    file_data: Mapped[bytes] = mapped_column(EncryptedBytes, deferred=True)
+    file_type: Mapped[str] = mapped_column(sa.String(40))
+    file_name: Mapped[str] = mapped_column(sa.String(120))
+    file_size: Mapped[int]
+
+    rider: Mapped[Rider | None] = relationship()
+
+
 class Asset(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
     market: Mapped[str] = mapped_column(sa.String(8), index=True)

@@ -43,3 +43,30 @@
   <div><dt><a href="{{ url_for('operator.expiring') }}">31–90 days</a></dt><dd>{{ counts['90'] }}</dd></div>
 </dl>
 {% endmacro %}
+
+{# A filter menu inside a GET form: "Any" plus the given options; the chosen one stays selected. #}
+{% macro filter_select(name, label, options, chosen, any_label='Any') %}
+<div class="field">
+  <label for="f-{{ name }}">{{ label }}</label>
+  <select id="f-{{ name }}" name="{{ name }}">
+    <option value="">{{ any_label }}</option>
+    {% for o in options %}{% set value, text = (o, o) if o is string else o %}<option value="{{ value }}"{% if chosen == value %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+</div>
+{% endmacro %}
+
+{# The filters in force, each with a link that drops just that one. `labels`: key -> (what, shown value). #}
+{% macro active_filters(endpoint, filters, labels) %}
+{%- set shown = labels | list %}
+{%- if shown %}
+<div class="active-filters" aria-label="Filters in use">
+  <span class="label">Showing</span>
+  <ul>
+  {% for key in shown %}
+    <li><a href="{{ url_for(endpoint, **merge(filters, **{key: None})) }}" aria-label="Remove filter {{ labels[key][0] }}: {{ labels[key][1] }}">{{ labels[key][0] }}: <strong>{{ labels[key][1] }}</strong> <span aria-hidden="true">×</span></a></li>
+  {% endfor %}
+  </ul>
+  <a class="clear" href="{{ url_for(endpoint, market=filters.get('market')) }}">Clear all</a>
+</div>
+{%- endif %}
+{% endmacro %}
