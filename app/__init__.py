@@ -25,7 +25,7 @@ CSP = {
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    from . import auth, operator, ops_compliance, ops_fleet, ops_home, ops_pay, ops_people, rider  # noqa: F401 (routes on operator.bp)
+    from . import auth, operator, ops_compliance, ops_fleet, ops_home, ops_pay, ops_people  # noqa: F401 (routes on operator.bp)
     from .compliance import run_daily_command
     from .bootstrap import ensure_super_operator
     from .crypto import load_key
@@ -75,7 +75,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
 
     app.before_request(enforce_login)
-    for blueprint in (auth.bp, operator.bp, rider.bp):
+    for blueprint in (auth.bp, operator.bp):
         app.register_blueprint(blueprint)
     app.cli.add_command(seed_command)
     app.cli.add_command(ensure_super_operator)

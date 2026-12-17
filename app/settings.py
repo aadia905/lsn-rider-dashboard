@@ -14,7 +14,6 @@ SETTINGS = {
     "staff_prefix": ("Staff ID prefix for new riders", "FH"),
     "wps_employer_id": ("WPS: the company's 13-digit MOHRE establishment ID", ""),
     "wps_bank_code": ("WPS: the company's bank, 9-digit routing code", ""),
-    "advance_share_pct": ("Instant withdrawal: riders may draw up to this % of their earnings so far this cycle (0 turns it off)", "50"),
 }
 
 

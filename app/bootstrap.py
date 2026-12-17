@@ -30,10 +30,8 @@ def ensure_super_operator() -> None:
 
     user = db.session.scalar(sa.select(User).where(User.email == email))
     if user is None:
-        user = User(email=email, role="operator", password_hash=hasher.hash(password))
+        user = User(email=email, password_hash=hasher.hash(password))
         db.session.add(user)
-    elif user.role != "operator":
-        raise click.ClickException("That email belongs to a rider login. Pick another SUPER_OPERATOR_EMAIL.")
     elif not check_password(user, password):
         user.password_hash = hasher.hash(password)  # .env changed: the old password stops working
     user.is_super, user.active, user.must_change_password = True, True, False

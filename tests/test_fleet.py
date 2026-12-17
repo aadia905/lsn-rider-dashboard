@@ -1,4 +1,4 @@
-"""Riders enter their own vehicle; operators see the fleet and mark Emirates ID cards ready."""
+"""Operators see the fleet and mark Emirates ID cards ready."""
 
 from datetime import date
 
@@ -13,59 +13,13 @@ def my_assets(rider):
     return db.session.scalars(sa.select(Asset).where(Asset.rider_id == rider.id)).all()
 
 
-def test_rider_adds_then_changes_own_vehicle(client):
-    rider, other = make_rider("Me"), make_rider("Other")
-    make_user("me@example.com", rider=rider)
-    login(client, "me@example.com")
-
-    # rider_id in the form is ignored: the vehicle always lands on the logged-in rider.
-    client.post("/me/vehicle", data={"type": "car", "plate_code": "B", "plate_number": " 87444 ", "rider_id": str(other.id)})
-    [asset] = my_assets(rider)
-    assert (asset.type, asset.identifier, asset.market) == ("car", "B87444", "UAE")
-    assert my_assets(other) == []
-    assert 'value="87444"' in client.get("/me/vehicle").get_data(as_text=True)  # form shows the saved plate
-
-    client.post("/me/vehicle", data={"type": "bike", "plate_code": "ZZ", "plate_number": "5"})
-    [asset] = my_assets(rider)  # updated, not a second vehicle
-    assert (asset.type, asset.identifier) == ("bike", "ZZ5")
-    assert "ZZ5" in client.get("/me/").get_data(as_text=True)
-
-    client.post("/me/vehicle", data={"type": "cycle"})  # cycles need no plate
-    [asset] = my_assets(rider)
-    assert (asset.type, asset.identifier) == ("cycle", f"CYCLE-{rider.id.hex[:8].upper()}")
-
-
-def test_vehicle_form_refuses_bad_plates(client):
-    other = make_rider("Other")
-    db.session.add(Asset(market="UAE", type="bike", identifier="A1", rider=other))
-    rider = make_rider("Me")
-    make_user("me@example.com", rider=rider)
-    db.session.commit()
-    login(client, "me@example.com")
-    bad = [
-        {"type": "boat", "plate_code": "A", "plate_number": "12"},     # unknown type
-        {"type": "car", "plate_code": "AB", "plate_number": "12"},     # two different letters: not a UAE code
-        {"type": "car", "plate_code": "AAA", "plate_number": "12"},    # three letters
-        {"type": "car", "plate_code": "A", "plate_number": "123456"},  # six digits
-        {"type": "car", "plate_code": "A", "plate_number": "12a"},     # not digits
-        {"type": "car", "plate_code": "", "plate_number": "12"},       # letters missing
-        {"type": "bike", "plate_code": "A", "plate_number": ""},       # number missing
-        {"type": "car"},                                               # only cycles may skip the plate
-        {"type": "bike", "plate_code": "A", "plate_number": "1"},      # already registered
-    ]
-    for data in bad:
-        assert client.post("/me/vehicle", data=data).status_code == 200, data  # form shown again
-    assert my_assets(rider) == []
-    assert db.session.scalar(sa.select(Asset.rider_id).where(Asset.identifier == "A1")) == other.id
-
-
 def test_operator_fleet_lists_only_own_market(client):
     uae, ksa = make_rider("Uae Rider"), make_rider("Ksa Rider", market="KSA")
     db.session.add_all([
         Asset(market="UAE", type="car", identifier="UAE-CAR-1", rider=uae),
         Asset(market="KSA", type="bike", identifier="KSA-BK-1", rider=ksa),
     ])
-    make_user("op@example.com", role="operator", markets=("UAE",))
+    make_user("op@example.com", markets=("UAE",))
     login(client, "op@example.com")
     page = client.get("/operator/fleet").get_data(as_text=True)
     assert "UAE-CAR-1" in page and "Uae Rider" in page
@@ -83,26 +37,20 @@ def emirates_id(rider):
     return doc
 
 
-def test_card_ready_shows_on_rider_page_until_handed_over(app, client):
+def test_operator_marks_a_card_ready_and_then_handed_over(client):
     rider = make_rider("Me")
     doc = emirates_id(rider)
-    make_user("me@example.com", rider=rider)
-    make_user("op@example.com", role="operator")
-    operator = app.test_client()
-    login(operator, "op@example.com")
-    login(client, "me@example.com")
-    message = "Your Emirates ID is now available"
-
-    assert message not in client.get("/me/").get_data(as_text=True)
-    operator.post(f"/operator/documents/{doc.id}/card", data={"ready": "1"})
-    assert message in client.get("/me/").get_data(as_text=True)
-    operator.post(f"/operator/documents/{doc.id}/card", data={"ready": "0"})
-    assert message not in client.get("/me/").get_data(as_text=True)
+    make_user("op@example.com")
+    login(client, "op@example.com")
+    client.post(f"/operator/documents/{doc.id}/card", data={"ready": "1"})
+    assert db.session.get(Document, doc.id).card_ready_at is not None
+    client.post(f"/operator/documents/{doc.id}/card", data={"ready": "0"})
+    assert db.session.get(Document, doc.id).card_ready_at is None
 
 
 def test_operator_cannot_mark_card_in_another_market(client):
     doc = emirates_id(make_rider("Ksa Rider", market="KSA"))
-    make_user("op@example.com", role="operator", markets=("UAE",))
+    make_user("op@example.com", markets=("UAE",))
     login(client, "op@example.com")
     assert client.post(f"/operator/documents/{doc.id}/card", data={"ready": "1"}).status_code == 404
     assert "Ksa Rider" not in client.get("/operator/emirates-id").get_data(as_text=True)
@@ -114,11 +62,10 @@ def test_operator_rider_page_shows_everything_but_full_document_numbers(client):
     rider.phone = "+971 50 000 0001"
     doc = emirates_id(rider)
     db.session.add(Asset(market="UAE", type="car", identifier="B87444", rider=rider))
-    make_user("detail@example.com", rider=rider)
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     page = client.get(f"/operator/riders/{rider.id}").get_data(as_text=True)
-    for text in ("Detail Rider", "+971 50 000 0001", "detail@example.com", "Emirates ID", "B87444", "Card received"):
+    for text in ("Detail Rider", "+971 50 000 0001", "Emirates ID", "B87444", "Card received"):
         assert text in page, text
     assert doc.document_number not in page and doc.document_number[-4:] in page  # masked
     assert "rider_viewed" in events_logged()
@@ -127,7 +74,7 @@ def test_operator_rider_page_shows_everything_but_full_document_numbers(client):
 
 def test_operator_rider_page_is_market_scoped(client):
     ksa = make_rider("Ksa Rider", market="KSA")
-    make_user("op@example.com", role="operator", markets=("UAE",))
+    make_user("op@example.com", markets=("UAE",))
     login(client, "op@example.com")
     assert client.get(f"/operator/riders/{ksa.id}").status_code == 404
 

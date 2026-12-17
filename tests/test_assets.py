@@ -18,7 +18,7 @@ def bike(identifier="B12345", market="UAE", **extra):
 
 
 def operator(client):
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
 
 

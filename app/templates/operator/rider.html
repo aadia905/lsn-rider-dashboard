@@ -5,7 +5,7 @@
 <p class="crumb"><a href="{{ url_for('operator.riders') }}">← All riders</a></p>
 <div class="page-head">
   <div>
-    <h1>{{ rider.full_name }} <span class="mono muted">{{ rider.code }}</span></h1>
+    <h1><span dir="auto">{{ rider.full_name }}</span> <span class="mono muted">{{ rider.code }}</span></h1>
     <p>{{ rider.status | replace('_', ' ') | capitalize }} · {{ rider.mode | capitalize }}{% for link in rider.client_links %} · {{ link.client.name }}{% if link.store %} {{ link.store }}{% endif %} ({{ link.client.pay_frequency }}){% endfor %} · {{ rider.market }}</p>
   </div>
   <div class="actions">
@@ -74,8 +74,7 @@
       {{ status(doc.expiry_date, today) }}
       <span class="doc-days">{{ days_left_text(doc.expiry_date, today) }}</span>
       <span class="doc-date">No. ••••{{ doc.document_number[-4:] }} · Expires {{ doc.expiry_date.strftime('%d %b %Y') }} · Alert T-{{ doc.document_type.alert_days }}</span>
-      {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file{% if doc.document_type.password_protected %} (unlocked copy){% endif %}</a>{% endif %}
-      {% if doc.file_uploaded_at and not doc.reviewed_at %}<a class="doc-action pending" href="{{ url_for('operator.uploads') }}">Uploaded by the rider, not checked yet</a>{% endif %}
+      {% if doc.file_type %}<a class="doc-action" href="{{ url_for('operator.download', doc_id=doc.id) }}">Download file</a>{% endif %}
       {% if doc.document_type.name == emirates_id %}
       <form class="doc-action" method="post" action="{{ url_for('operator.card', doc_id=doc.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -169,10 +168,9 @@
       <div><dt class="label">Bank</dt><dd>{{ rider.bank_name or '—' }} {{ rider.masked_iban or '' }}</dd></div>
       <div><dt class="label">Platform ID</dt><dd>{{ rider.platform_id or '—' }}</dd></div>
       <div><dt class="label">Partner</dt><dd>{{ rider.manpower_partner or '—' }}</dd></div>
-      <div><dt class="label">Login</dt><dd>{{ rider.user.email if rider.user else 'None yet' }}{% if rider.user and rider.user.must_change_password %} (temporary password){% endif %}</dd></div>
     </dl></div>
     <div class="panel-body row-actions">
-      {% if rider.user %}<a class="btn quiet small" href="{{ url_for('operator.confirm_reset', rider_id=rider.id) }}">Reset password</a>{% else %}<a class="btn small" href="{{ url_for('operator.create_login', rider_id=rider.id) }}">Create login</a>{% endif %}
+      <a class="btn quiet small" href="{{ url_for('operator.add_question', rider_id=rider.id) }}">Log a question</a>
       <a class="btn quiet small" href="{{ url_for('operator.add_leave', rider_id=rider.id) }}">Add leave</a>
       <a class="btn quiet small" href="{{ url_for('operator.delete_rider', rider_id=rider.id) }}">Delete rider</a>
     </div>

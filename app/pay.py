@@ -15,6 +15,7 @@ the vendor billing sheet and the design's deduction calculator.
 """
 
 import calendar
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -182,55 +183,18 @@ def client_earnings(rider: Rider, client: Client, store: str | None, start: date
                       other, other_orders), flags
 
 
-# --- Earnings so far (the rider's app) and instant withdrawal ----------------------------------
-
-@dataclass
-class SoFar:
-    client: Client
-    start: date
-    end: date
-    earned: Earned
-    card: RateCard | None
-    present: int
-    orders: int
-
-
-def earnings_so_far(rider: Rider, day: date) -> list[SoFar]:
-    """Each client's open cycle up to `day`, worked out exactly as payroll will (not final until the run is paid)."""
-    out = []
-    links = {link.client_id: link for link in rider.client_links}
-    price = fuel_price(rider.market, day)
-    for client in db.session.scalars(sa.select(Client).where(Client.market == rider.market).order_by(Client.name)):
-        start, end = period_bounds(client.pay_frequency, day)
-        rows = db.session.scalars(sa.select(DailyActivity).where(
-            DailyActivity.rider_id == rider.id, DailyActivity.client_id == client.id, DailyActivity.work_date.between(start, day))).all()
-        if not rows and client.id not in links:
-            continue
-        store = rows[0].store if rows else links[client.id].store
-        present = sum(r.present for r in rows)
-        working = client.working_days_week if client.pay_frequency == "weekly" else client.working_days_month
-        earned, _ = client_earnings(rider, client, store, start, day, end, present, working, price)
-        out.append(SoFar(client, start, end, earned, card_for(client.id, rider.mode, store, start), present,
-                         sum(r.orders_count for r in rows)))
-    return out
-
-
-def advance_available(rider: Rider, so_far: list[SoFar]) -> Decimal:
-    """Up to the market's share of earnings so far this cycle, less advances already drawn in it."""
-    if not so_far:
-        return ZERO
-    share = settings.number(rider.market, "advance_share_pct")
-    since = min(s.start for s in so_far)
-    drawn = db.session.scalar(sa.select(sa.func.coalesce(sa.func.sum(LiabilityItem.original_amount), 0)).where(
-        LiabilityItem.rider_id == rider.id, LiabilityItem.head_code == "advance", LiabilityItem.start_date >= since))
-    room = sum((s.earned.total for s in so_far), ZERO) * share / 100 - Decimal(drawn)
-    return max(ZERO, room.quantize(CENT, rounding="ROUND_DOWN"))
+def main_store(rows: list[DailyActivity], link) -> tuple[str | None, list[str]]:
+    """The store the rider worked most in the cycle, and the others (a flag: the whole cycle is priced on the main store's card)."""
+    counts = Counter(r.store for r in rows if r.present or r.orders_count)
+    if not counts:
+        return (rows[0].store if rows else link.store if link else None), []
+    ranked = [s for s, _ in counts.most_common()]
+    return ranked[0], [s or "no store" for s in ranked[1:]]
 
 
 # --- Deductions -----------------------------------------------------------------------------
 
 DEFAULT_HEADS = [  # code, name, priority, basis, cap kind, cap value, consent, schedule (design: Rider pay rules)
-    ("advance", "Earnings advance", 0, "listed", "total_only", "0", "Rider's request", "Next run, in full"),
     ("court", "Court-ordered debt", 1, "listed", "wage_pct", "25", "Court order", "Until cleared"),
     ("penalty", "Violation penalty", 2, "listed", "wage_pct", "5", "—", "Once"),
     ("overpayment", "Overpayment recovery", 3, "listed", "wage_pct", "20", "—", "Once"),
@@ -397,7 +361,9 @@ def pay_rider(rider: Rider, period: PayoutPeriod, by_code: dict[str, DeductionHe
             DailyActivity.work_date.between(period.start_date, last_day))).all()
         if not rows and client.id not in links:
             continue
-        store = rows[0].store if rows else links[client.id].store
+        store, others = main_store(rows, links.get(client.id))
+        if others:
+            flags.append(f"Also worked at {', '.join(others)}: priced on {store or 'the client'}'s card")
         present = sum(r.present for r in rows) + (paid_leave if client.id in links else 0)
         if any(r.reconciliation == "disputed" for r in rows):
             flags.append("Hours disputed")

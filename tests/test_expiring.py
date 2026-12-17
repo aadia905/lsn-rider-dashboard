@@ -22,7 +22,7 @@ def rows(client, **args):
 def test_every_expiring_document_is_listed_soonest_first(client):
     rider = make_rider()
     add(rider, "Medical", 20), add(rider, "Visa", -3), add(rider, "Licence", 45), add(rider, "Permit", 80), add(rider, "Later", 200)
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     assert rows(client) == ["Visa UAE", "Medical UAE", "Licence UAE", "Permit UAE"]  # the same rider four times; 200 days is out
     assert rows(client, window="expired") == ["Visa UAE"]
@@ -35,8 +35,8 @@ def test_every_expiring_document_is_listed_soonest_first(client):
 def test_market_filter_only_narrows_within_the_operators_own_markets(client):
     add(make_rider("Uae Rider"), "Visa", 5)
     add(make_rider("Ksa Rider", market="KSA"), "Visa", 5)
-    make_user("both@example.com", role="operator", markets=("UAE", "KSA"))
-    make_user("uae@example.com", role="operator", markets=("UAE",))
+    make_user("both@example.com", markets=("UAE", "KSA"))
+    make_user("uae@example.com", markets=("UAE",))
     login(client, "both@example.com")
     assert rows(client) == ["Visa UAE", "Visa KSA"]
     assert rows(client, market="KSA") == ["Visa KSA"]

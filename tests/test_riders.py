@@ -13,7 +13,7 @@ NEW = {"full_name": "New Test Rider", "market": "UAE", "nationality": "Nepal", "
 
 
 def operator(client):
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
 
 
@@ -55,24 +55,12 @@ def test_operator_records_a_document_without_a_scan(client):
     assert response.status_code == 302
     doc = db.session.scalar(sa.select(Document))
     assert doc.document_number == "TEST-VISA-9" and doc.file_type is None and doc.file_uploaded_at is None
-    assert "Nothing to check" in client.get("/operator/uploads").get_data(as_text=True)
-
-
-def test_riders_still_must_attach_a_file(client):
-    medical = DocumentType(market="UAE", name="Medical test", rider_uploads=True)
-    db.session.add(medical)
-    make_user("rider@example.com", rider=make_rider())
-    login(client, "rider@example.com")
-    page = client.post("/me/upload", content_type="multipart/form-data", data={
-        "document_type": str(medical.id), "document_number": "TEST-M", "issue_date": "2026-12-01", "expiry_date": "2027-12-01"})
-    assert "Choose a file." in page.get_data(as_text=True)
-    assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 0
 
 
 def test_edit_page_shows_a_stored_birthday(client):
     rider = make_rider()
     rider.date_of_birth = "1995-04-03"
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     db.session.commit()
     login(client, "op@example.com")
     assert 'value="1995-04-03"' in client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)
@@ -80,7 +68,7 @@ def test_edit_page_shows_a_stored_birthday(client):
 
 def test_nationality_comes_from_the_list_and_an_older_value_survives_an_edit(client):
     rider = make_rider()  # nationality "Testland", saved before the list
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     page = client.get(f"/operator/riders/{rider.id}/edit").get_data(as_text=True)
     assert '<option selected value="Testland">' in page and '<option value="Nepal">' in page
@@ -89,7 +77,7 @@ def test_nationality_comes_from_the_list_and_an_older_value_survives_an_edit(cli
 
 
 def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
-    from app.models import Asset, AuditEvent, Payout, PayoutPeriod, User
+    from app.models import Asset, AuditEvent, Payout, PayoutPeriod
     rider = make_rider()
     rider.status = "active"
     other = make_rider("Other Rider")
@@ -101,12 +89,11 @@ def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
     period = PayoutPeriod(market="UAE", start_date=date(2026, 11, 1), end_date=date(2026, 11, 30))
     db.session.add(Payout(period=period, rider=rider, gross=100, net=100))
     db.session.commit()
-    make_user("rider@example.com", rider=rider)
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
 
     page = client.get(f"/operator/riders/{rider.id}/delete").get_data(as_text=True)
-    assert "1 document," in page and "1 payslip" in page and "rider@example.com" in page and "B1 goes back to the pool" in page
+    assert "1 document," in page and "1 payslip" in page and "B1 goes back to the pool" in page
     rider_id = rider.id
     assert client.post(f"/operator/riders/{rider_id}/delete").status_code == 302
 
@@ -114,19 +101,13 @@ def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
     assert db.session.get(Rider, rider_id) is None and db.session.get(Rider, other.id) is not None
     assert db.session.scalar(sa.select(sa.func.count()).select_from(Document)) == 0
     assert db.session.scalar(sa.select(sa.func.count()).select_from(Payout)) == 0
-    assert db.session.scalar(sa.select(User).where(User.email == "rider@example.com")) is None
     assert db.session.scalar(sa.select(Asset)).rider_id is None
     assert db.session.scalar(sa.select(AuditEvent.detail).where(AuditEvent.event == "rider_deleted")) == f"rider={rider_id}"
 
 
-def test_a_rider_cannot_delete_and_an_operator_cannot_reach_another_market(client):
+def test_an_operator_cannot_delete_in_another_market(client):
     ksa = make_rider("Ksa Rider", market="KSA")
-    rider = make_rider()
-    make_user("rider@example.com", rider=rider)
-    make_user("op@example.com", role="operator", markets=("UAE",))
-    login(client, "rider@example.com")
-    assert client.post(f"/operator/riders/{rider.id}/delete").status_code == 403
-    client.post("/logout")
+    make_user("op@example.com", markets=("UAE",))
     login(client, "op@example.com")
     assert client.post(f"/operator/riders/{ksa.id}/delete").status_code == 404
     assert db.session.get(Rider, ksa.id) is not None

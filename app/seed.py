@@ -18,7 +18,7 @@ from .bootstrap import ensure_super_operator
 from .files import fake_pdf
 from .models import (Asset, Client, DailyActivity, Document, DocumentType, FuelPrice, Grievance, LeaveRequest, LiabilityItem,
                      MaintenanceEvent, OperatorMarket, PerformanceFlag, RateBucket, RateCard, Rider, RiderClient, RosterShift,
-                     TrafficFine, User, db, today, utcnow)
+                     TrafficFine, User, db, today)
 
 MARKET = "UAE"
 FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imran", "Jomon", "Kiran",
@@ -27,15 +27,11 @@ LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", 
 NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
 PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
 DOCUMENT_TYPES = {"Visa": 60, "Medical test": 30, "Emirates ID": 30, "Driving licence": 30, "Employment contract": 30}
-RIDER_UPLOADS = {"Medical test", "Driving licence"}  # riders upload these themselves
 MISSING = {(5, "Visa"), (11, "Medical test"), (17, "Driving licence")}  # (rider number, type) never recorded
-PENDING = {1, 2}  # these riders' medical tests are fresh uploads waiting for an operator
-PASSWORD_PROTECTED = {"Employment contract"}  # downloaded as a PDF locked with the rider's birthday
 # Where each document's expiry lands, in days from today: most papers are fine, a few need attention.
 EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 150, 240, 330, 420, 510]
 EXPIRY_WEIGHTS = [1, 1, 2, 3, 4, 4, 4, 4, 4, 18, 18, 15, 12, 12]
 RIDERS = 25
-WITHOUT_LOGIN = 2  # left without a login to demo "create login"
 STORES = ["DXB-01", "DXB-02"]  # fake store codes
 CYCLIST_BUCKETS = [(0, "9.50"), (100, "8.15"), (500, "8.00"), (700, "7.85"), (1000, "7.70")]
 WALKER_BUCKETS = [(0, "9.00"), (100, "7.65"), (500, "7.50"), (700, "7.35"), (1000, "7.20")]
@@ -59,21 +55,19 @@ def seed_command(reset: bool) -> None:
     now = today(MARKET)
     logins: list[tuple[str, str, str]] = []
 
-    def add_login(email: str, role: str, **fields) -> User:
+    def add_login(email: str, **fields) -> User:
         password = secrets.token_urlsafe(9)
-        user = User(email=email, role=role, password_hash=hasher.hash(password), must_change_password=False, **fields)
+        user = User(email=email, password_hash=hasher.hash(password), must_change_password=False, **fields)
         db.session.add(user)
-        logins.append((fields.get("team", role), email, password))
+        logins.append((fields["team"], email, password))
         return user
 
-    types = [DocumentType(market=MARKET, name=name, alert_days=alert, rider_uploads=name in RIDER_UPLOADS,
-                          password_protected=name in PASSWORD_PROTECTED) for name, alert in DOCUMENT_TYPES.items()]
+    types = [DocumentType(market=MARKET, name=name, alert_days=alert) for name, alert in DOCUMENT_TYPES.items()]
     db.session.add_all(types)
     contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
-    medical_pdf = fake_pdf("FAKE MEDICAL TEST - TEST DATA ONLY")
 
     def operator(email: str, team: str) -> User:
-        return add_login(email, "operator", team=team, operator_markets=[OperatorMarket(market=MARKET)])
+        return add_login(email, team=team, operator_markets=[OperatorMarket(market=MARKET)])
 
     operator("operator@example.com", "admin")
     finance_maker = operator("finance1@example.com", "finance")
@@ -85,13 +79,13 @@ def seed_command(reset: bool) -> None:
     client_b = Client(market=MARKET, name="Client B", pay_frequency="monthly", working_days_month=26)
     db.session.add_all([amazon, client_b])
     db.session.flush()
-    start = now.replace(day=1) - timedelta(days=90)
+    start = pay.period_bounds("weekly", now - timedelta(days=90))[0]  # cards start on a cycle's first day
     two = {"submitted_by": finance_maker.id, "approved_by": finance_checker.id}  # every active card had two people
     cards = [
         RateCard(market=MARKET, client=amazon, name="Biker per order", mode="biker", effective_from=start, status="active",
                  per_order_rate=Decimal("10.00"), fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"),
                  change_note="First Amazon Now biker card.", **two),
-        RateCard(market=MARKET, client=amazon, name="Biker per order", version=2, mode="biker", effective_from=start + timedelta(days=42),
+        RateCard(market=MARKET, client=amazon, name="Biker per order", version=2, mode="biker", effective_from=start + timedelta(weeks=6),
                  status="active", per_order_rate=Decimal("10.50"), fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"),
                  attendance_incentive=Decimal("50"), attendance_target_days=6,
                  change_note="New client terms: 10.50 an order, and 50 for six days present.", **two),
@@ -99,11 +93,11 @@ def seed_command(reset: bool) -> None:
                  rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r)) for m, r in CYCLIST_BUCKETS], **two),
         RateCard(market=MARKET, client=amazon, name="Walker buckets", mode="walker", effective_from=start, status="active",
                  rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r)) for m, r in WALKER_BUCKETS], **two),
-        RateCard(market=MARKET, client=client_b, name="Biker salary plus orders", mode="biker", effective_from=start, status="active",
+        RateCard(market=MARKET, client=client_b, name="Biker salary plus orders", mode="biker", effective_from=pay.period_bounds("monthly", start)[0], status="active",
                  fixed_salary=Decimal("1800"), per_order_rate=Decimal("3.00"), mg_amount=Decimal("120"), mg_qualifying_days=4,
                  milestone_orders=500, milestone_bonus=Decimal("150"), **two),
         RateCard(market=MARKET, client=amazon, name="Biker, busy store", version=1, mode="biker", store=STORES[1],
-                 effective_from=now + timedelta(days=7), status="pending_approval", per_order_rate=Decimal("10.75"),
+                 effective_from=pay.period_bounds("weekly", now + timedelta(days=7))[0], status="pending_approval", per_order_rate=Decimal("10.75"),
                  fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"), attendance_incentive=Decimal("50"), attendance_target_days=6,
                  submitted_by=finance_maker.id, change_note=f"{STORES[1]} is busier: 0.25 more an order from next week."),
     ]
@@ -139,20 +133,12 @@ def seed_command(reset: bool) -> None:
             if (n, doc_type.name) in MISSING or (mode != "biker" and doc_type.name == "Driving licence"):
                 continue
             expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
-            contract = contract_pdf if doc_type.password_protected else None
-            if n in PENDING and doc_type.name == "Medical test":
-                db.session.add(Document(
-                    rider=rider, document_type=doc_type, document_number=f"TEST-MED-{n:03d}NEW",
-                    issue_date=now - timedelta(days=3), expiry_date=now + timedelta(days=362),
-                    file_data=medical_pdf, file_type="application/pdf", file_name="medical-test.pdf", file_uploaded_at=utcnow()))
-                continue
+            contract = contract_pdf if doc_type.name == "Employment contract" else None
             db.session.add(Document(
                 rider=rider, document_type=doc_type, issue_date=expiry - timedelta(days=730), expiry_date=expiry,
                 document_number=f"TEST-{doc_type.name[:3].upper()}-{n:03d}{rng.randint(100, 999)}",
                 file_data=contract, file_type="application/pdf" if contract else None,
                 file_name="employment-contract.pdf" if contract else None))
-        if n <= RIDERS - WITHOUT_LOGIN:
-            add_login(f"rider{n:02d}@example.com", "rider", rider=rider)
     db.session.flush()
 
     # Vehicles, handed over a month ago so traffic fines match by plate and minute
@@ -253,7 +239,7 @@ def seed_command(reset: bool) -> None:
     pay.calculate(pay.period_for(MARKET, "weekly", now - timedelta(days=7)), finance_maker.id)
 
     click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
-    for role, email, password in logins:
-        click.echo(f"  {role:<8} {email:<26} {password}")
+    for team, email, password in logins:
+        click.echo(f"  {team:<8} {email:<26} {password}")
     if reset:  # --reset deleted the mega operator too; bring it back from the environment (after the logins are shown)
         click.get_current_context().invoke(ensure_super_operator)

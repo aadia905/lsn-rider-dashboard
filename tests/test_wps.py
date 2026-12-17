@@ -6,7 +6,7 @@ from app import pay, settings, wps
 from app.models import DailyActivity, LeaveRequest, RiderClient, db, today
 
 from .conftest import login, make_rider, make_user
-from .test_rider_earnings import setup
+from .test_register import setup
 
 
 def test_the_sif_file_pays_riders_with_codes_and_lists_the_rest(app, client):
@@ -15,7 +15,7 @@ def test_the_sif_file_pays_riders_with_codes_and_lists_the_rest(app, client):
     other = make_rider("No Codes")
     other.staff_id, other.status, other.iban = "FH-0101", "active", "AE070331234567890123457"
     other.client_links = [RiderClient(client_id=c.id, store="S1")]
-    op = make_user("fin@example.com", role="operator")
+    op = make_user("fin@example.com")
     op.team = "finance"
     period = pay.period_for("UAE", "weekly", today() - timedelta(days=7))
     for r in (rider, other):
@@ -47,7 +47,7 @@ def test_the_sif_file_pays_riders_with_codes_and_lists_the_rest(app, client):
 
 
 def test_company_codes_must_be_the_right_length(app, client):
-    op = make_user("fin@example.com", role="operator")
+    op = make_user("fin@example.com")
     op.team = "finance"
     db.session.commit()
     login(client, "fin@example.com")

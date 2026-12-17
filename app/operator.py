@@ -12,15 +12,14 @@ from wtforms.fields import SelectChoice
 from . import compliance, fleet, settings
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
-from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OverrideForm, ReviewForm, RiderForm, ServiceForm
+from .forms import AssetForm, DocumentForm, NewAssetForm, OperatorForm, OverrideForm, RiderForm, ServiceForm
 from .models import (MARKET_TZ, TEAMS, Asset, AuditEvent, Client, ClientOrder, ComplianceCase, DailyActivity, DamageRecord, Document,
                      DocumentType, GateOverride, Grievance, InsuranceClaim, LeaveRequest, LiabilityItem, MaintenanceEvent, OperatorMarket,
                      Payout, PayoutPeriod, PerformanceFlag, Rider, RiderClient, RosterShift, TrafficFine, User, VehicleAssignment, db,
                      today, utcnow)
-from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
+from .policy import audit, get_rider_or_404, riders_query, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
-bp.before_request(role_required("operator"))
 
 
 def _current_documents():
@@ -35,8 +34,8 @@ def _current_documents():
 @bp.context_processor
 def urgent_counts():
     """The count bar shown on every operator page."""
-    if g.get("user") is None or g.user.role != "operator":
-        return {}  # e.g. the 403 page a rider gets here
+    if g.get("user") is None:
+        return {}
     now = today()
     docs = _current_documents()
 
@@ -45,18 +44,12 @@ def urgent_counts():
 
     return {
         "today": now,
-        "to_check": count(_to_check()),
         "counts": {
             "expired": count(docs.where(Document.expiry_date < now)),
             "30": count(docs.where(Document.expiry_date.between(now, now + timedelta(days=30)))),
             "90": count(docs.where(Document.expiry_date.between(now + timedelta(days=31), now + timedelta(days=90)))),
         },
     }
-
-
-def _to_check():
-    """Rider uploads no operator has looked at yet."""
-    return _current_documents().where(Document.file_uploaded_at.is_not(None), Document.reviewed_at.is_(None))
 
 
 def _market() -> str | None:
@@ -87,8 +80,7 @@ def expiring():
     return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window, market=market)
 
 
-FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login",
-           "onboarding": "Onboarding"}
+FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "onboarding": "Onboarding"}
 
 
 def _board_query():
@@ -111,8 +103,6 @@ def _board_query():
         have = (sa.select(sa.func.count(Document.id)).join(DocumentType)
                 .where(Document.rider_id == Rider.id, Document.state == "current", DocumentType.required).correlate(Rider).scalar_subquery())
         query = query.where(have < types)
-    elif show == "nologin":
-        query = query.where(~Rider.user.has())
     elif show == "onboarding":
         query = query.where(Rider.status == "onboarding")
     soonest = (
@@ -149,22 +139,18 @@ def funnel() -> list[tuple[str, str, int]]:
     riders = db.session.scalars(riders_query(g.user).where(Rider.status.in_(("onboarding", "active")))).all()
     onboarding = [r for r in riders if r.status == "onboarding"]
     _, missing = _board_rows(onboarding)
-    unchecked = {d.rider_id for d in db.session.scalars(_to_check())}
     vehicles = {a.rider_id for a in db.session.scalars(sa.select(Asset).where(Asset.rider_id.in_([r.id for r in onboarding])))}
-    steps = {1: 0, 2: 0, 3: 0, 4: 0}
+    steps = {1: 0, 2: 0, 3: 0}
     for r in onboarding:
-        step = 1 if r.user else 0
-        if step and not missing[r.id]:
+        step = 1
+        if not missing[r.id]:
             step = 2
-            if r.id not in unchecked:
+            if r.iban and r.iban_verified and (r.mode != "biker" or r.id in vehicles):
                 step = 3
-                if r.iban and r.iban_verified and (r.mode != "biker" or r.id in vehicles):
-                    step = 4
-        if step:
-            steps[step] += 1
+        steps[step] += 1
     gates = compliance.gates_for([r for r in riders if r.status == "active"], today())
-    return [("Invited", "Login sent", steps[1]), ("Documents uploaded", "Every required document", steps[2]),
-            ("Verified", "Uploads checked", steps[3]), ("Bank and vehicle set", "IBAN checked, vehicle assigned", steps[4]),
+    return [("Added", "Profile in AMNET", steps[1]), ("Documents in", "Every required document", steps[2]),
+            ("Bank and vehicle set", "IBAN checked, vehicle assigned", steps[3]),
             ("Ready to roster", "Active, every gate clear", sum(gt.can_roster for gt in gates.values()))]
 
 
@@ -192,47 +178,19 @@ def export():
     now = today()
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["Rider", "Status", "Partner", "Next document", "Expires", "Days left", "Missing documents", "Login"])
+    writer.writerow(["Rider", "Status", "Partner", "Next document", "Expires", "Days left", "Missing documents"])
     for r in riders:
         doc = next_doc.get(r.id)
         writer.writerow([_csv_cell(v) for v in (
             r.full_name, r.status, r.manpower_partner, doc.document_type.name if doc else "",
             doc.expiry_date.isoformat() if doc else "", (doc.expiry_date - now).days if doc else "",
-            "; ".join(missing[r.id]), "yes" if r.user else "no",
+            "; ".join(missing[r.id]),
         )])
     audit("riders_exported", g.user.id, f"rows={len(riders)}")
     return Response(out.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=riders-{now.isoformat()}.csv"})
 
 
-@bp.get("/uploads")
-def uploads():
-    """Rider uploads waiting for an operator to check them, oldest first."""
-    docs = db.session.scalars(_to_check().order_by(Document.file_uploaded_at)).all()
-    return render_template("operator/uploads.html", docs=docs, form=ReviewForm())
-
-
-@bp.post("/documents/<uuid:doc_id>/review")
-def review(doc_id: uuid.UUID):
-    doc = db.session.scalar(_to_check().where(Document.id == doc_id)) or abort(404)
-    form = ReviewForm()
-    if not form.validate_on_submit() or not (form.approve.data or form.reject.data):
-        flash(form.reason.errors[0] if form.reason.errors else "That didn't go through. Try again.")
-        return redirect(url_for("operator.uploads"))
-    doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id
-    if form.reject.data:
-        doc.state, doc.rejection_reason = "revoked", form.reason.data
-        db.session.flush()  # the one-current index must see this row revoked first
-        previous = db.session.scalar(
-            sa.select(Document).where(Document.rider_id == doc.rider_id, Document.document_type_id == doc.document_type_id,
-                                      Document.state == "superseded").order_by(Document.expiry_date.desc()).limit(1)
-        )
-        if previous:  # turning down a bad upload must not leave the rider with no record at all
-            previous.state = "current"
-    db.session.commit()
-    audit("upload_rejected" if form.reject.data else "upload_checked", g.user.id, f"document={doc.id}")
-    flash(f"{doc.document_type.name} for {doc.rider.full_name}: {'turned down' if form.reject.data else 'checked'}.")
-    return redirect(url_for("operator.uploads"))
 
 
 PROFILE = ("full_name", "market", "nationality", "deployment_date", "status", "mode", "manpower_partner", "visa_sponsor",
@@ -317,7 +275,7 @@ def edit_rider(rider_id: uuid.UUID):
 
 HISTORY_WORDS = {
     "rider_created": "Rider added", "rider_updated": "Profile edited", "document_uploaded": "Document added",
-    "upload_checked": "Upload checked", "upload_rejected": "Upload turned down", "temp_password_issued": "Temporary password issued",  # nosec B105: a history label, not a password
+    "grievance_logged": "Question logged",
     "asset_assigned": "Vehicle assigned", "asset_returned": "Vehicle returned", "liability_added": "Liability added",
     "gate_override": "Gate override granted", "case_opened": "Case opened", "case_advanced": "Case moved on", "case_closed": "Case closed",
     "fine_matched": "Traffic fine matched", "damage_approved": "Damage charge approved", "leave_decided": "Leave decided",
@@ -381,26 +339,6 @@ def override(rider_id: uuid.UUID):
     return redirect(url_for("operator.rider", rider_id=rider.id))
 
 
-@bp.route("/riders/<uuid:rider_id>/login", methods=["GET", "POST"])
-def create_login(rider_id: uuid.UUID):
-    rider = get_rider_or_404(g.user, rider_id)
-    if rider.user is not None:
-        return redirect(url_for("operator.riders"))
-    form = IssueLoginForm()
-    if form.validate_on_submit():
-        email = form.email.data.strip().lower()
-        if db.session.scalar(sa.select(User.id).where(User.email == email)):
-            form.email.errors.append("Another login already uses that email.")
-        else:
-            user = User(email=email, role="rider", rider=rider)
-            temp = issue_temp_password(user)
-            db.session.add(user)
-            db.session.commit()
-            audit("temp_password_issued", g.user.id, f"user={user.id}")
-            return render_template("operator/temp_password.html", name=rider.full_name, email=email, temp=temp)
-    return render_template("operator/create_login.html", rider=rider, form=form)
-
-
 @bp.route("/riders/<uuid:rider_id>/delete", methods=["GET", "POST"])
 def delete_rider(rider_id: uuid.UUID):
     """Delete a rider and everything that is only theirs. Their vehicle goes back to the pool."""
@@ -419,8 +357,6 @@ def delete_rider(rider_id: uuid.UUID):
         db.session.execute(sa.delete(model).where(model.rider_id == rider.id))
     for model in (TrafficFine, DamageRecord, InsuranceClaim, Asset):
         db.session.execute(sa.update(model).where(model.rider_id == rider.id).values(rider_id=None))
-    if rider.user:
-        db.session.delete(rider.user)  # their sessions stop working at the next request
     db.session.delete(rider)
     db.session.commit()
     audit("rider_deleted", g.user.id, f"rider={rider_id}")
@@ -428,27 +364,8 @@ def delete_rider(rider_id: uuid.UUID):
     return redirect(url_for("operator.riders"))
 
 
-@bp.get("/riders/<uuid:rider_id>/reset-password")
-def confirm_reset(rider_id: uuid.UUID):
-    rider = get_rider_or_404(g.user, rider_id)
-    if rider.user is None:
-        abort(404)
-    return render_template("operator/confirm_reset.html", rider=rider)
-
-
-@bp.post("/riders/<uuid:rider_id>/reset-password")
-def reset_password(rider_id: uuid.UUID):
-    rider = get_rider_or_404(g.user, rider_id)
-    if rider.user is None:
-        abort(404)
-    temp = issue_temp_password(rider.user)  # also ends the rider's open sessions
-    db.session.commit()
-    audit("temp_password_issued", g.user.id, f"user={rider.user.id}")
-    return render_template("operator/temp_password.html", name=rider.full_name, email=rider.user.email, temp=temp)
-
-
 EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
-DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False, "Driving licence": False}  # name: locked PDF
+DEFAULT_TYPES = ("Employment contract", "Visa", EMIRATES_ID, "Driving licence")
 OTHER = "other"
 
 
@@ -457,7 +374,7 @@ def document_types(market: str) -> list[DocumentType]:
     types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
     missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
     if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n], alert_days=60 if n == 'Visa' else 30)
+        db.session.add_all(DocumentType(market=market, name=n, alert_days=60 if n == 'Visa' else 30)
                            for n in missing)
         db.session.commit()
         types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
@@ -492,7 +409,7 @@ def card(doc_id: uuid.UUID):
 
 def _operator_or_404(user_id: uuid.UUID) -> User:
     user = db.session.get(User, user_id)
-    if user is None or user.role != "operator" or user.is_super:
+    if user is None or user.is_super:
         abort(404)  # the mega operator is managed only from the environment
     return user
 
@@ -507,7 +424,7 @@ def team():
         if db.session.scalar(sa.select(User.id).where(User.email == email)):
             form.email.errors.append("Another login already uses that email.")
         else:
-            user = User(email=email, role="operator", team=form.team.data)  # issue_temp_password sets the hash below
+            user = User(email=email, team=form.team.data)  # issue_temp_password sets the hash below
             user.operator_markets = [OperatorMarket(market=m) for m in form.markets.data]
             temp = issue_temp_password(user)
             db.session.add(user)
@@ -515,7 +432,7 @@ def team():
             audit("operator_created", g.user.id, f"user={user.id}")
             return render_template("operator/temp_password.html", name="New operator", email=email, temp=temp,
                                    back=url_for("operator.team"))
-    operators = db.session.scalars(sa.select(User).where(User.role == "operator").order_by(User.is_super.desc(), User.email)).all()
+    operators = db.session.scalars(sa.select(User).order_by(User.is_super.desc(), User.email)).all()
     return render_template("operator/team.html", form=form, operators=operators)
 
 
@@ -569,8 +486,6 @@ def upload(rider_id: uuid.UUID):
         form.document_type.data = request.args.get("type")  # preselect from a "missing" link; unknown ids select nothing
     picked_other = form.document_type.data == OTHER
     if form.validate_on_submit() and _resolve_other(form, rider.market, allowed) and (doc := accept_upload(form, rider, allowed, g.user.id)):
-        doc.reviewed_at, doc.reviewed_by = utcnow(), g.user.id  # an operator's own entry needs no second check
-        db.session.commit()
         audit("document_uploaded", g.user.id, f"document={doc.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
     if picked_other:
@@ -578,8 +493,7 @@ def upload(rider_id: uuid.UUID):
         form.document_type.data = OTHER  # shown again as picked; the typed name is still in its box
     return render_template("upload.html", form=form, heading=f"Add a document for {rider.full_name}",
                            back=url_for("operator.rider", rider_id=rider.id),
-                           intro="This becomes the rider's current document; the previous one is kept as history. "
-                                 "The scan is optional. Contracts must be PDFs: riders download them locked with their date of birth.")
+                           intro="This becomes the rider's current document; the previous one is kept as history. The scan is optional.")
 
 
 @bp.get("/documents/<uuid:doc_id>/file")

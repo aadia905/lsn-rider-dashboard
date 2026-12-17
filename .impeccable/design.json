@@ -431,7 +431,7 @@
       "kind": "custom",
       "refersTo": "notice",
       "description": "Act-now message: yellow tint with a full yellow border.",
-      "html": "<p class=\"ds-notice\" role=\"status\">An expired document needs renewing. Talk to your operator.</p>",
+      "html": "<p class=\"ds-notice\" role=\"status\">3 documents have expired. Renew them before rostering.</p>",
       "css": ":host{--ground:#e6e8eb;--surface:#ffffff;--surface-2:#f3f4f6;--ink:#0b0d10;--steel:#5c6269;--rule:#d3d6d9;--bar:#0b0d10;--bar-text:#c9cdd2;--alert:#ffd400;--alert-ink:#0b0d10;--alert-tint:#fff6c2;--expired:#c8102e;--on-expired:#ffffff;--focus:#0b0d10;--sans:'Atkinson Hyperlegible Next',system-ui,sans-serif;--mono:'Atkinson Hyperlegible Mono',ui-monospace,monospace;font:400 16px/1.5 var(--sans);color:var(--ink)} .ds-notice{background:var(--alert-tint);border:2px solid var(--alert);border-radius:4px;padding:12px 16px;font-weight:600;margin:0}"
     },
     {

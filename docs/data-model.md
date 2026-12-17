@@ -24,7 +24,7 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 | `traffic_fine`, `damage_record`, `insurance_claim` | Fleet money | A fine is matched to whoever held the plate at that minute (the file's local time). Damage becomes a liability only after approval. |
 | `roster_shift` | A shift at a store | `rider_id` null = an open shift needing cover. |
 | `daily_activity`, `client_order` | Work done | One activity row per rider, client and day (orders, minutes rostered, logged in, idle, the client's minutes, reconciliation state). Orders are kept one row per billable order, unique per client. |
-| `leave_request`, `grievance`, `performance_flag` | People | Approved leave takes the rider off the roster for those dates. |
+| `leave_request`, `grievance`, `performance_flag` | People | Operators log leave and riders' questions. Approved leave takes the rider off the roster for those dates. |
 | `gate_policy`, `gate_override`, `compliance_case` | Compliance | Policy per market and condition: roster / vehicle / platform ID block-warn-off, payout paid / protected / held, and who may override. Cases follow the eight workflows; `source_key` makes automatic cases open once per cause. |
 | `rate_card`, `rate_bucket`, `fuel_price` | What riders earn | A store card beats the client card; the latest `effective_from`, then the highest version, wins; only `active` cards pay. Versions count per client, mode and store; `change_note` says why each exists. Orders are paid on the card for the mode that delivered them (`client_order.mode`). CHECK: the approver is not the submitter. |
 | `deduction_head`, `liability_item` | What may come out of pay, and what is owed | Heads in priority order with a legal basis and cap. Liabilities: loans (consent, moratorium), damage, penalties, fines; CHECK: a write-off approver is not the requester. |
@@ -33,7 +33,7 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 | `payout` | One rider's payslip in a run | Unique `(period_id, rider_id)`. `held` (absconding), `flag` (why a person should look), `bank_status`. Net never goes below the floor. |
 | `payout_line`, `payout_deduction` | Earnings by client and kind; deductions naming their liability | A deduction records what was asked, taken and carried; a held one is shown but not taken. |
 | `setting` | Rules each operator sets | Key `(key, market)`: net-pay floor, deduction total %, absconding days, reconciliation gap, staff ID prefix. |
-| `user` | A login | `team` for operators: admin / ops / ops_lead / hr / finance / fleet (admin can do everything). `email` unique, lower-case. Argon2id `password_hash`. CHECK: `role = 'rider'` exactly when `rider_id` is set. `must_change_password` + `temp_password_expires_at` (72 h) for operator-issued temporary passwords. |
+| `user` | An operator's login (riders have none) | `team`: admin / ops / ops_lead / hr / finance / fleet (admin can do everything). `email` unique, lower-case. Argon2id `password_hash`. `must_change_password` + `temp_password_expires_at` (72 h) for temporary passwords the mega operator issues. |
 | `operator_market` | Which markets an operator manages | Key `(user_id, market)`. |
 | `audit_event` | Logins, failed logins, permission denials, password events, exports | Ids and route names only, never personal data. No FK to `user`, so the trail outlives deletions. |
 

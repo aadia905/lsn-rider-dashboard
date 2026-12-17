@@ -4,7 +4,7 @@
 {% block content %}
 <p class="crumb"><a href="{{ url_for('operator.compliance_page') }}">← Compliance</a></p>
 <h1>Grievances</h1>
-<p>Questions riders raised in their app. Reply within two days.</p>
+<p>Questions riders raised with an operator, by phone or at the office. Log one from the rider's page; answer within two days.</p>
 <table class="board list linked">
   <thead><tr><th scope="col">Question</th><th scope="col" class="p2">About</th><th scope="col">Raised</th><th scope="col">State</th></tr></thead>
   <tbody>
@@ -16,7 +16,7 @@
       <td class="state">{% if q.status == 'open' %}{{ word('60', 'Open') }}{% else %}{{ word('later', 'Answered') }}{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="4" class="empty">No grievances.</td></tr>
+    <tr><td colspan="4" class="empty">No questions logged.</td></tr>
   {% endfor %}
   </tbody>
 </table>

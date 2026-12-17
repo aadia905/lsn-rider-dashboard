@@ -121,7 +121,7 @@ def approve(period_id: uuid.UUID):
     error = pay.approve(period, g.user)
     if not error:
         audit("payroll_approved", g.user.id, f"period={period.id}")
-    flash(error or "Approved. Download the bank file, then mark the run paid to publish payslips.")
+    flash(error or "Approved. Download the WPS or bank file, then mark the run paid.")
     return redirect(url_for("operator.run", period_id=period.id))
 
 
@@ -146,7 +146,7 @@ def mark_paid(period_id: uuid.UUID):
     error = pay.mark_paid(period)
     if not error:
         audit("payroll_paid", g.user.id, f"period={period.id}")
-    flash(error or "Paid. Riders can see their payslips; the liability book is updated.")
+    flash(error or "Paid. The figures are final and the liability book is updated.")
     return redirect(url_for("operator.run", period_id=period.id))
 
 
@@ -322,6 +322,22 @@ def _load_card(form: RateCardForm, card: RateCard) -> None:
     form.fill_buckets((b.min_opd, b.rate) for b in sorted(card.buckets, key=lambda b: b.min_opd))
 
 
+def _starts_a_cycle(form: RateCardForm) -> bool:
+    """A card starts on the first day of a pay cycle: a cycle is priced on the card in force on its first day."""
+    client = db.session.get(Client, uuid.UUID(form.client.data))
+    start = pay.period_bounds(client.pay_frequency, form.effective_from.data)[0]
+    if form.effective_from.data != start:
+        form.effective_from.errors.append(f"{client.name} pays {client.pay_frequency}: start on the first day of a cycle, "
+                                          f"such as {start:%a %d %b %Y}.")
+        return False
+    return True
+
+
+def _this_cycle(client_id) -> date:
+    client = db.session.get(Client, uuid.UUID(str(client_id)))
+    return pay.period_bounds(client.pay_frequency, today())[0] if client else today()
+
+
 @bp.route("/pay/rates/new", methods=["GET", "POST"])
 def new_rate_card():
     """A new card; ?from= a new version of one (the old version keeps paying the cycles before the new date);
@@ -338,17 +354,18 @@ def new_rate_card():
         if base or copy:
             _load_card(form, base or copy)
             form.change_note.data = None
-            form.effective_from.data = pay.period_bounds(base.client.pay_frequency, today() + timedelta(days=7))[0] if base else today()
+            form.effective_from.data = pay.period_bounds(base.client.pay_frequency, today() + timedelta(days=7))[0] if base \
+                else _this_cycle(copy.client_id)
             if copy:
                 form.name.data = f"{copy.name} (copy)"
         else:
             form.client.data = request.args.get("client") or form.client.choices[0].value
             form.mode.data = request.args.get("mode") or "biker"
             form.store.data = request.args.get("store") or None
-            form.effective_from.data = today()
+            form.effective_from.data = _this_cycle(form.client.data)
     if base:  # a new version keeps its scope: change the scope by copying instead
         form.client.data, form.mode.data, form.store.data = str(base.client_id), base.mode, base.store
-    if form.validate_on_submit():
+    if form.validate_on_submit() and _starts_a_cycle(form):
         card = RateCard(market=market, status="draft", submitted_by=None)
         _fill_card(card, form)
         card.version = ratebook.next_version(card.client_id, card.mode, card.store, market)
@@ -371,7 +388,7 @@ def edit_rate_card(card_id: uuid.UUID):
     form.client.choices = _client_choices(card.market)
     if not form.is_submitted():
         _load_card(form, card)
-    if form.validate_on_submit():
+    if form.validate_on_submit() and _starts_a_cycle(form):
         scope = (card.client_id, card.mode, card.store)
         _fill_card(card, form)
         if (card.client_id, card.mode, card.store) != scope:

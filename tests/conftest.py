@@ -39,10 +39,10 @@ def make_rider(name="Test Rider", market="UAE") -> Rider:
     return rider
 
 
-def make_user(email, role="rider", rider=None, markets=("UAE",), password=PASSWORD, must_change=False) -> User:
-    user = User(email=email, role=role, rider=rider, password_hash=hasher.hash(password), must_change_password=must_change)
-    if role == "operator":
-        user.operator_markets = [OperatorMarket(market=m) for m in markets]
+def make_user(email, markets=("UAE",), password=PASSWORD, must_change=False) -> User:
+    """An operator login (every login is an operator)."""
+    user = User(email=email, password_hash=hasher.hash(password), must_change_password=must_change)
+    user.operator_markets = [OperatorMarket(market=m) for m in markets]
     db.session.add(user)
     db.session.commit()
     return user

@@ -6,13 +6,11 @@ claim. Downloads are always attachments, so nothing uploaded is ever rendered as
 
 import io
 import re
-import secrets
 import uuid
 from datetime import date
 
 import sqlalchemy as sa
 from flask import send_file
-from pypdf import PdfReader, PdfWriter
 from werkzeug.datastructures import FileStorage
 from werkzeug.utils import secure_filename
 
@@ -27,7 +25,7 @@ def sniff(data: bytes) -> str | None:
     return next((mime for magic, mime in SIGNATURES.items() if data.startswith(magic)), None)
 
 
-def read_upload(upload: FileStorage, pdf_only: bool) -> tuple[bytes, str] | str:
+def read_upload(upload: FileStorage) -> tuple[bytes, str] | str:
     """The file's bytes and type, or an error message for the form."""
     data = upload.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
@@ -37,8 +35,6 @@ def read_upload(upload: FileStorage, pdf_only: bool) -> tuple[bytes, str] | str:
         return "iPhone photos (HEIC) don't work here. Take a screenshot of the photo and upload that, or upload a PDF."
     if mime is None:
         return "Upload a PDF, PNG or JPG."
-    if pdf_only and mime != "application/pdf":
-        return "This document must be a PDF."
     return data, mime
 
 
@@ -58,21 +54,6 @@ def store(rider: Rider, doc_type: DocumentType, number: str, issued: date, expir
     db.session.add(doc)
     db.session.commit()
     return doc
-
-
-def lock_pdf(data: bytes, password: str) -> bytes:
-    """The same PDF, AES-256 encrypted; opening it needs `password`."""
-    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
-    writer.encrypt(user_password=password, owner_password=secrets.token_urlsafe(24), algorithm="AES-256")
-    out = io.BytesIO()
-    writer.write(out)
-    return out.getvalue()
-
-
-def birthday_password(date_of_birth: str) -> str:
-    """ISO YYYY-MM-DD to DDMMYYYY."""
-    born = date.fromisoformat(date_of_birth)
-    return born.strftime("%d%m%Y")
 
 
 def send(data: bytes, mime: str, name: str):
@@ -106,14 +87,14 @@ def fake_pdf(text: str) -> bytes:
 
 
 def accept_upload(form, rider: Rider, allowed: list[DocumentType], uploaded_by: uuid.UUID) -> Document | None:
-    """Store a validated UploadForm; on a problem, put the message on the form and return None."""
+    """Store a validated DocumentForm; on a problem, put the message on the form and return None."""
     doc_type = next((t for t in allowed if str(t.id) == form.document_type.data), None)
     if doc_type is None:
         form.document_type.errors.append("Choose a document.")
         return None
     data = mime = filename = None
-    if form.file.data:  # optional only on the operator's form, where FileRequired is absent
-        result = read_upload(form.file.data, pdf_only=doc_type.password_protected)
+    if form.file.data:  # the scan is optional
+        result = read_upload(form.file.data)
         if isinstance(result, str):
             form.file.errors.append(result)
             return None

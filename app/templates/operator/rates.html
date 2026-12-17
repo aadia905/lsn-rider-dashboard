@@ -51,10 +51,10 @@
       <td class="num">{{ per_order(card) }}</td>
       <td class="p2 small-print">
         {%- set parts = [] -%}
-        {%- if card.fixed_salary %}{% set _ = parts.append('Fixed ' ~ '%.2f' % card.fixed_salary) %}{% endif -%}
-        {%- if card.mg_amount %}{% set _ = parts.append('Guarantee ' ~ '%.2f' % card.mg_amount) %}{% endif -%}
-        {%- if card.attendance_incentive %}{% set _ = parts.append('Attendance ' ~ '%.2f' % card.attendance_incentive) %}{% endif -%}
-        {%- if card.milestone_bonus %}{% set _ = parts.append('Milestone ' ~ '%.2f' % card.milestone_bonus) %}{% endif -%}
+        {%- if card.fixed_salary %}{% set _ = parts.append('Fixed ' ~ '{:,.2f}'.format(card.fixed_salary)) %}{% endif -%}
+        {%- if card.mg_amount %}{% set _ = parts.append('Guarantee ' ~ '{:,.2f}'.format(card.mg_amount)) %}{% endif -%}
+        {%- if card.attendance_incentive %}{% set _ = parts.append('Attendance ' ~ '{:,.2f}'.format(card.attendance_incentive)) %}{% endif -%}
+        {%- if card.milestone_bonus %}{% set _ = parts.append('Milestone ' ~ '{:,.2f}'.format(card.milestone_bonus)) %}{% endif -%}
         {{ parts | join(' · ') if parts else '—' }}</td>
       <td class="p3 date">{{ card.effective_from.strftime('%d %b %Y') }}</td>
       <td class="state">{% if live %}{{ word('later', 'In force') }}{% endif %}

@@ -45,7 +45,7 @@ def orders(client, rider, day, mode, n, store="S1", prefix="O"):
 
 
 def finance(email):
-    user = make_user(email, role="operator")
+    user = make_user(email)
     user.team = "finance"
     db.session.commit()
     return user
@@ -121,6 +121,9 @@ def test_the_form_checks_buckets_and_a_card_goes_draft_test_submit_approve(app, 
     db.session.commit()
     base = {"client": str(c.id), "name": "Cyclist", "mode": "cyclist", "effective_from": "2026-12-21", "rate_kind": "buckets"}
     login(client, "maker@example.com")
+    midweek = client.post("/operator/pay/rates/new", data={**base, "effective_from": "2026-12-23", "buckets-0-start": "0",
+                                                           "buckets-0-rate": "9.50"})
+    assert midweek.status_code == 200 and "start on the first day of a cycle, such as Mon 21 Dec 2026" in midweek.get_data(as_text=True)
     bad = client.post("/operator/pay/rates/new", data={**base, "buckets-0-start": "10", "buckets-0-rate": "9.50"})
     assert "The first bucket starts at 0" in bad.get_data(as_text=True)
     bad = client.post("/operator/pay/rates/new", data={**base, "buckets-0-start": "0", "buckets-0-rate": "9.50", "buckets-1-start": "100"})
@@ -166,3 +169,16 @@ def test_test_on_last_cycle_compares_without_saving(app):
     assert (s, e) == (start, end) and len(rows) == 1
     assert (rows[0].now, rows[0].with_card, rows[0].change) == (D("200.00"), D("210.00"), D("10.00"))
     assert pay.card_for(c.id, "biker", "S1", today()) is live and draft.status == "draft"
+
+
+def test_a_rider_at_two_stores_is_priced_on_the_main_one_and_flagged(app):
+    c = shop()
+    rider = rider_at(c, store="S1")
+    start = date(2026, 12, 7)
+    for i, (store, n) in enumerate([("S2", 5), ("S1", 20), ("S1", 18)]):
+        db.session.add(DailyActivity(rider_id=rider.id, client_id=c.id, store=store, work_date=start + timedelta(days=i),
+                                     orders_count=n, login_minutes=300))
+    db.session.commit()
+    rows = db.session.scalars(sa.select(DailyActivity).where(DailyActivity.rider_id == rider.id)).all()
+    assert pay.main_store(rows, None) == ("S1", ["S2"])
+    assert pay.main_store([], rider.client_links[0]) == ("S1", [])

@@ -7,10 +7,10 @@
   <div class="panel-body">
     <h1>{{ row.subject }}</h1>
     <p class="notes">{{ row.message }}</p>
-    <p class="muted small-print">Raised {{ row.created_at.strftime('%d %b %Y, %H:%M') }} UTC by {{ row.rider.full_name }}.</p>
+    <p class="muted small-print">Logged {{ row.created_at.strftime('%d %b %Y, %H:%M') }} UTC for {{ row.rider.full_name }}.</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}{{ field(form.reply, 'off') }}
-      <div class="actions"><button type="submit" class="btn">{{ 'Update reply' if row.reply else 'Send reply' }}</button> <a href="{{ url_for('operator.grievances') }}">Back</a></div>
+      <div class="actions"><button type="submit" class="btn">{{ 'Update answer' if row.reply else 'Save answer' }}</button> <a href="{{ url_for('operator.grievances') }}">Back</a></div>
     </form>
   </div>
 </div>

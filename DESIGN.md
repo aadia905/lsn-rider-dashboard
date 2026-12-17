@@ -115,7 +115,7 @@ components:
 
 AMNET is a LoadShare tool, so it follows the LoadShare brand guideline (July 2026). That means a Soft Blue background, white cards, Deep Navy text and Brilliant Blue for actions. Each message gets one accent colour. Headlines and amounts are in Clash Display; everything else is in Satoshi.
 
-The guideline was written for social media posts. This file is how it carries over to a working screen. Operators read it all day on desktop and phone, and riders read it on a phone.
+The guideline was written for social media posts. This file is how it carries over to a working screen. Operators read it all day on desktop and phone. Riders don't use it.
 
 AMNET is a working tool, so what blocks a rider, a payout or a document comes first, most urgent at the top. Colour backs up words and never replaces them. Light mode only; there is no dark theme.
 
@@ -197,7 +197,7 @@ A white card with a 14px radius. Its header is a bold Satoshi title, with a smal
 A yellow tint with a full 1.5px yellow border, 14px radius and `role="status"`. Never a stripe down one side.
 
 ### Boarding-pass Segments
-Side-by-side boxes split by hairlines, each a tracked label over a Clash Display value. Used for the one-time password and the rider's vehicle.
+Side-by-side boxes split by hairlines, each a tracked label over a Clash Display value. Used for the one-time password and a vehicle's details.
 
 ### Work Queue
 Home is a ranked board of exceptions. Each row has its severity as a status word (BLOCKING in yellow; DUE SOON, PAYROLL and PAYOUT outlined), then the owner, due date and one next step. Rows with nothing to do never appear.

@@ -53,7 +53,7 @@ WORKFLOWS = {
              ("Vehicle to repair", "Unavailable window"), ("Insurance claim", "Linked to policy"),
              ("Return-to-work checklist", "All ticks before roster")]),
     "leave": ("Vacation and leave", "Leave request approved", "Roster excludes the dates", "Paid or unpaid by policy", "ops",
-              [("Request", "Rider app"), ("Approval", "Ops"), ("Roster excluded", "Automatic"), ("Pay treatment", "Paid or unpaid"),
+              [("Request", "Logged by Ops"), ("Approval", "Ops"), ("Roster excluded", "Automatic"), ("Pay treatment", "Paid or unpaid"),
                ("Return date", "Re-slotted")]),
     "abs": ("Absconding with liabilities", "No login and no contact for X days (the operator sets X)", "ID blocked",
             "Liabilities frozen; recovery; a write-off needs a second approver", "ops_lead",

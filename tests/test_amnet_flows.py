@@ -6,7 +6,7 @@ from decimal import Decimal as D
 import sqlalchemy as sa
 
 from app import fleet, pay
-from app.models import (Asset, Client, ClientOrder, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, PayoutPeriod,
+from app.models import (Asset, Client, ClientOrder, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, Payout, PayoutPeriod,
                         RateCard, Rider, RiderClient, RosterShift, TrafficFine, User, db, today)
 
 from .conftest import login, make_rider, make_user
@@ -26,13 +26,13 @@ def setup_pay(rider_status="active"):
 
 
 def finance(email):
-    user = make_user(email, role="operator")
+    user = make_user(email)
     user.team = "finance"
     db.session.commit()
     return user
 
 
-def test_a_run_needs_a_second_finance_user_and_publishes_only_when_paid(app, client):
+def test_a_run_needs_a_second_finance_user_and_is_final_when_paid(app, client):
     shop, rider = setup_pay()
     monday = today() - timedelta(days=today().weekday() + 7)
     db.session.add(DailyActivity(rider_id=rider.id, client_id=shop.id, store="S1", work_date=monday, orders_count=20, login_minutes=480))
@@ -50,11 +50,6 @@ def test_a_run_needs_a_second_finance_user_and_publishes_only_when_paid(app, cli
     assert period.state == "calculated"  # the maker can't approve their own run
     assert client.get(f"/operator/pay/{period.id}/bank.csv").status_code == 404  # no bank file before approval
 
-    rider_client = app.test_client()
-    make_user("rider@example.com", rider=rider)
-    login(rider_client, "rider@example.com")
-    assert "200.00" not in rider_client.get("/me/pay").get_data(as_text=True)  # not published yet
-
     other = app.test_client()
     login(other, "checker@example.com")
     other.post(f"/operator/pay/{period.id}/approve")
@@ -65,7 +60,8 @@ def test_a_run_needs_a_second_finance_user_and_publishes_only_when_paid(app, cli
     other.post(f"/operator/pay/{period.id}/paid")
     db.session.expire_all()
     assert db.session.scalar(sa.select(LiabilityItem.outstanding)) == D(20)  # the rest is carried to the next pay
-    page = rider_client.get("/me/pay").get_data(as_text=True)
+    payout = db.session.scalar(sa.select(Payout))
+    page = other.get(f"/operator/payouts/{payout.id}").get_data(as_text=True)
     assert "200.00" in page and "190.00" in page and "Late bag" in page and "carried to next pay" in page
     assert maker.id != checker.id
 
@@ -94,7 +90,7 @@ def test_an_expired_visa_keeps_a_rider_off_the_roster_until_overridden(client):
     visa = DocumentType(market="UAE", name="Visa")
     db.session.add(Document(rider=rider, document_type=visa, document_number="TEST-V", issue_date=date(2024, 1, 1),
                             expiry_date=today() - timedelta(days=1)))
-    admin = make_user("op@example.com", role="operator")
+    admin = make_user("op@example.com")
     db.session.commit()
     login(client, "op@example.com")
     day = today() + timedelta(days=1)
@@ -135,7 +131,7 @@ def test_a_fine_matches_whoever_held_the_plate_that_minute(app):
 
 def test_a_loan_needs_written_consent(client):
     rider = make_rider()
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     data = {"head": "loan", "description": "Licence loan", "amount": "3000", "monthly_instalment": "250",
             "start_date": today().isoformat(), "moratorium_days": "30"}
@@ -148,7 +144,7 @@ def test_a_loan_needs_written_consent(client):
 def test_bulk_onboarding_saves_nothing_until_the_dry_run_is_clean(client):
     make_rider("Existing").phone = "+971 50 000 0001"
     db.session.commit()
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     from io import BytesIO
     csv = ("staff_id,full_name,nationality,mode,phone\nFH-0500,New One,Nepal,biker,+971 50 000 0002\n"
@@ -165,16 +161,16 @@ def test_bulk_onboarding_saves_nothing_until_the_dry_run_is_clean(client):
     assert db.session.scalar(sa.select(Rider.full_name).where(Rider.staff_id == "FH-0500")) == "New One"
 
 
-def test_rider_raises_a_question_and_sees_the_reply(client, app):
+def test_an_operator_logs_a_riders_question_and_answers_it(client):
     rider = make_rider()
-    make_user("rider@example.com", rider=rider)
-    login(client, "rider@example.com")
-    client.post("/me/help", data={"kind": "question", "q-category": "pay", "q-subject": "Bonus missing", "q-message": "Six days."})
+    make_user("op@example.com")
+    login(client, "op@example.com")
+    assert "Log a question" in client.get(f"/operator/riders/{rider.id}").get_data(as_text=True)
+    client.post(f"/operator/riders/{rider.id}/question", data={"category": "pay", "subject": "Bonus missing", "message": "Six days."})
     question = db.session.scalar(sa.select(Grievance))
-    assert question.rider_id == rider.id
-    op = app.test_client()
-    make_user("op@example.com", role="operator")
-    login(op, "op@example.com")
-    op.post(f"/operator/grievances/{question.id}", data={"reply": "Added to next week."})
-    assert "Added to next week." in client.get("/me/help").get_data(as_text=True)
+    assert question.rider_id == rider.id and question.status == "open"
+    assert "Bonus missing" in client.get("/operator/").get_data(as_text=True)  # on the Home queue
+    client.post(f"/operator/grievances/{question.id}", data={"reply": "Added to next week."})
+    db.session.refresh(question)
+    assert question.status == "resolved" and question.reply == "Added to next week."
     assert db.session.scalar(sa.select(User.team).where(User.email == "op@example.com")) == "admin"

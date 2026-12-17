@@ -69,22 +69,14 @@ def work_queue(now) -> list[Item]:
                           f"{orders} orders in the last 35 days show as unpaid until a rider rate is added" if orders
                           else "Orders will show as unpaid until a rider rate is added", "Finance", "Before the cycle closes",
                           url_for("operator.new_rate_card", client=client.id, mode=mode, store=store or ""), "Add rate"))
-    # shortcut: "new" means drawn today or yesterday; add a sent flag on the liability if Finance needs to tick them off
-    drawn = db.session.execute(sa.select(sa.func.count(LiabilityItem.id), sa.func.coalesce(sa.func.sum(LiabilityItem.original_amount), 0))
-                               .join(Rider).where(Rider.market.in_(markets), LiabilityItem.head_code == "advance",
-                                                  LiabilityItem.start_date >= now - timedelta(days=1))).one()
-    if drawn[0]:
-        items.append(Item("payout", f"{drawn[0]} earnings advance{'s' if drawn[0] > 1 else ''} to send · AED {drawn[1]:,.2f}",
-                          "Riders drew part of this cycle's earnings; it comes off their next pay", "Finance", "Today",
-                          url_for("operator.liabilities"), "Open book"))
     pending = db.session.scalar(sa.select(sa.func.count(RateCard.id)).where(RateCard.market.in_(markets), RateCard.status == "pending_approval"))
     if pending:
         items.append(Item("payout", f"{pending} rate card{'s' if pending > 1 else ''} waiting for approval", "A second person makes it active",
                           "Finance", "Now", url_for("operator.rates"), "Review"))
     for gr in db.session.scalars(sa.select(Grievance).join(Rider).where(Rider.market.in_(markets), Grievance.status == "open")
                                  .order_by(Grievance.created_at).limit(5)):
-        items.append(Item("grievance", f"{gr.subject} · {gr.rider.code}", f"Raised in the rider app on {gr.created_at:%d %b}",
-                          "Support", f"{gr.created_at + timedelta(days=2):%d %b}", url_for("operator.grievance", grievance_id=gr.id), "Reply"))
+        items.append(Item("grievance", f"{gr.subject} · {gr.rider.code}", f"Logged on {gr.created_at:%d %b}",
+                          "Support", f"{gr.created_at + timedelta(days=2):%d %b}", url_for("operator.grievance", grievance_id=gr.id), "Answer"))
     order = list(SEVERITY)
     return sorted(items, key=lambda i: order.index(i.severity))
 

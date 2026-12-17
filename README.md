@@ -1,6 +1,6 @@
 # AMNET (prototype)
 
-Rider compliance and payout for UAE delivery operators: riders and their documents, the roster with compliance gates, attendance and client orders, fleet handovers and traffic fines, rate cards, the deduction rules, a liability book, and two-person payroll runs with payslips and a bank file. Built in a five-day internship at Loadshare (14–18 Dec 2026). **All data is fake.**
+Rider compliance and payout for UAE delivery operators: riders and their documents, the roster with compliance gates, attendance and client orders, fleet handovers and traffic fines, rate cards, the deduction rules, a liability book, and two-person payroll runs with payslips and a bank file. For operators only: riders don't log in. Built in a five-day internship at Loadshare (14–18 Dec 2026). **All data is fake.**
 
 ## Run it
 
@@ -37,8 +37,8 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
 
 - **Home**: the work queue (only what blocks riders, pay or payout, most urgent first, with owner, due date and next step), today's counts, this cycle's payroll steps, and documents by expiry.
 - **Riders**: the board (roster gate, what each rider owes, the onboarding funnel), a rider's page (gates with overrides, open cases, document vault, loans, earnings by client, vehicle, history), add and edit with the UAE profile, bulk onboarding from the sheets with a dry run.
-- **Roster**: a week per store; blocked riders can't take a slot; copy last week (blocked riders' slots become open shifts), publish. **Attendance**: client orders files (only completed and RTO-delivered orders count; duplicates and cancelled or unassigned orders are left out) and timesheets; days where the client's hours and the logins disagree wait for a person. **Leave**: approve as paid or unpaid.
-- **Compliance**: eight workflows (visa, licence, insurance, accident, leave, absconding, exit, servicing) with step-by-step cases that open and close by themselves (`flask run-daily`), the gate policy (Block, Warn or Off per condition, and who may override), performance flags, grievances.
+- **Roster**: a week per store; blocked riders can't take a slot; copy last week (blocked riders' slots become open shifts), publish. **Attendance**: client orders files (only completed and RTO-delivered orders count; duplicates and cancelled or unassigned orders are left out) and timesheets; days where the client's hours and the logins disagree wait for a person. **Leave**: log a rider's request, then approve it as paid or unpaid.
+- **Compliance**: eight workflows (visa, licence, insurance, accident, leave, absconding, exit, servicing) with step-by-step cases that open and close by themselves (`flask run-daily`), the gate policy (Block, Warn or Off per condition, and who may override), performance flags, and questions riders raise by phone or at the office (logged from the rider's page, answered on the Grievances page).
 - **Fleet**: who held which vehicle, minute by minute; traffic fines matched by plate and time; damage charged after approval; insurance claims.
 - **WPS salary file**: an approved run downloads as a MOHRE SIF file (an EDR line per rider with fixed and variable pay and leave days, then the SCR control line). The company's establishment ID and bank routing code are set under Deduction rules; riders missing a person code, routing code or IBAN are listed on the run and left out.
 - **Rate cards**: per client, mode and store, following the vendor billing convention.
@@ -48,9 +48,8 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
   - Each card's page shows its components, its buckets with both ends and the bucket each store is in now, the fuel surcharge worked out, and every version with what changed.
   - **Test on last week** shows what last cycle's riders would have earned on the card.
   - Drafts can be edited freely. A second Finance user approves each version, and approving marks unpaid runs from its date out of date.
-- **Pay**: the deduction rules (each head within its legal limit, at most half the wage, never below the net-pay floor), the liability book (loans need written consent; write-offs need two people), and payroll runs: calculate, review flags, a second Finance user approves, bank file, mark paid (payslips publish, the book updates).
-- **Riders' app** (phone-first): things to do, documents and vehicle; this cycle's earnings so far with incentive progress; instant withdrawal of up to half of that (taken first, in full, from the next run); payslips and what they owe; questions about pay; leave requests.
-- **Email alerts**: `docker compose exec app flask send-alerts`. Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending.
+- **Pay**: the deduction rules (each head within its legal limit, at most half the wage, never below the net-pay floor), the liability book (loans need written consent; write-offs need two people), and payroll runs: calculate, review flags, a second Finance user approves, WPS or bank file, mark paid (the figures are final, the book updates).
+- **Email alerts** to operators about expiring documents: `docker compose exec app flask send-alerts`. Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending.
 
 The seed (`flask seed`) makes 25 fake riders on two fake clients, five weeks of activity, two paid weekly runs and one waiting for approval, and logins for an admin, two Finance users (to try the two-person approval) and Fleet.
 
@@ -73,21 +72,19 @@ Dependencies are pinned with hashes: edit `requirements.in`, then `pip-compile -
 - **Flask** app (`app/`), server-rendered Jinja templates, no JavaScript framework. Served by gunicorn.
 - **PostgreSQL** in its own container. Schema via **Alembic** (`migrations/`), applied on app start.
 - `app/policy.py`: every access rule in one place. `app/models.py`: the data model (see `docs/data-model.md`). `app/crypto.py`: column encryption.
-- **Roles:** operators manage riders in their markets. Riders see only their own record, read-only. Rider pages never take an id from the URL or a form.
+- **Who logs in:** operators only, each limited to their markets; a team (admin, ops, ops lead, HR, Finance, fleet) decides who may approve what. Riders have no login.
 - Unknown business rules are rows in the `setting` table, not code (see `docs/open-questions.md`).
 
 ## Security notes
 
 - **Logins** everywhere except `/login` and `/health`, denied by default. Argon2id passwords, login rate limit (5 per minute), one generic error message.
-- **Temporary passwords**: an operator creates a rider's login by email; the app generates a password, shows it once, and it expires after 72 hours. The rider must choose their own password at first login. Changing or resetting a password ends all older sessions.
+- **Temporary passwords**: the mega operator adds an operator by email; the app generates a password, shows it once, and it expires after 72 hours. The operator must choose their own password at first login. Changing or resetting a password ends all older sessions.
 - **Sessions**: new session on login, 30-minute idle timeout, `Secure` / `HttpOnly` / `SameSite=Lax` cookies.
 - **CSRF** tokens on every form. **Headers**: CSP, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, HSTS over HTTPS. Logged-in pages are `no-store`.
 - **Database network**: Postgres has **no published port**. Only the app reaches it, over an internal Compose network with no route out. `pg_hba.conf` accepts only the app, only from networks the database container is on (`samenet`), only over TLS (`hostssl`). An optional `compose.lan.yaml` binds Postgres to one LAN IP for a database tool. **Docker-published ports bypass ufw/iptables**, so the IP binding is the protection there, never `0.0.0.0`.
 - **In transit**: Postgres generates a self-signed certificate on first start; the app connects with `sslmode=require`.
-- **Uploads** (medical tests, licences from riders; any document from operators): PDF, PNG or JPG only, decided from the file's own first bytes, never its name; 5 MB cap; file names cleaned; stored **encrypted inside Postgres** (no files on disk); always downloaded as attachments with `no-store`; every upload and download is audit-logged. A rider reaches only their own files.
-- **Upload checks**: a rider's upload waits in the operators' "To check" queue. Turning it down needs a reason the rider sees, and restores their previous record.
-- **CSV export** of the riders board (as filtered): names, partner, next expiry, missing documents, login yes/no; never phone or document numbers; cells that start like a formula are escaped; each export is audit-logged.
-- **Employment contract**: the rider re-types their account password (rate-limited), then gets the PDF locked with AES-256 using their date of birth as `DDMMYYYY`. That PDF password is weak on its own (about 36,000 possible birthdays), so the account password is the real gate; see open question 18.
+- **Uploads** (operators add a rider's documents; the scan is optional): PDF, PNG or JPG only, decided from the file's own first bytes, never its name; 5 MB cap; file names cleaned; stored **encrypted inside Postgres** (no files on disk); always downloaded as attachments with `no-store`; every upload and download is audit-logged. An operator reaches only their own markets' files.
+- **CSV export** of the riders board (as filtered): names, partner, next expiry, missing documents; never phone or document numbers; cells that start like a formula are escaped; each export is audit-logged.
 - **At rest**: Postgres has no built-in file encryption. Sensitive columns (document number, phone, date of birth, uploaded files) are encrypted in the app with AES-256-GCM; the key is `DATA_ENCRYPTION_KEY`, never in the repo or the database. A keyed hash allows exact-match search by document number. **The other half is disk encryption on the host** (BitLocker on Windows, LUKS on Linux, FileVault on macOS).
 - **Least privilege**: the app connects as `app`, which owns only its database (no superuser, no create-role, no create-db). The container runs as a non-root user, read-only, with all Linux capabilities dropped.
 - **Logs**: logins, failed logins, permission denials, password events, uploads, downloads and rider-page views go to the `audit_event` table and stdout, with ids only, no personal data.

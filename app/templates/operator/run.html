@@ -30,7 +30,7 @@
     {% if period.state == 'calculated' and not period.stale %}{{ post(url_for('operator.approve', period_id=period.id), 'Approve run', 'btn small') }}{% endif %}
     {% if period.state in ('approved', 'paid') %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>
     <a class="btn secondary small" href="{{ url_for('operator.bank_file', period_id=period.id) }}">Bank file (CSV)</a>{% endif %}
-    {% if period.state == 'approved' %}{{ post(url_for('operator.mark_paid', period_id=period.id), 'Mark paid and publish payslips', 'btn small') }}{% endif %}
+    {% if period.state == 'approved' %}{{ post(url_for('operator.mark_paid', period_id=period.id), 'Mark paid', 'btn small') }}{% endif %}
   </div>
   {% if wps and (wps[0] or wps[1]) %}
   <div class="panel-body notice">

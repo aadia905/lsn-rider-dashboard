@@ -6,7 +6,7 @@
   <div class="panel-head"><span class="mono">{{ dubai_today.strftime('%d %b %Y') }}</span><span class="label">Dubai · UAE</span></div>
   <div class="panel-body">
     <h1>Log in</h1>
-    <p>Operators and riders use the email and password they were given.</p>
+    <p>For operators. Use the email and password you were given.</p>
     {% if error %}<p class="alert-box" role="alert">{{ error }}</p>{% endif %}
     <form method="post" novalidate>
       {{ form.hidden_tag() }}

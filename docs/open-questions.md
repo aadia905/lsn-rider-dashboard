@@ -20,10 +20,10 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 14 | Real rate card and term sheet | **Answered (AMNET v2):** rate cards per client and mode, following the vendor billing convention: biker flat per order plus fuel surcharge, cyclist and walker by store orders-a-day buckets. Rider rates are typed per card. |
 | 15 | Should inactive riders still be able to log in? | They can; no rule yet. |
 | 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle per rider; riders enter type and plate themselves; no operator check yet. |
-| 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", the rider sees "now available", operator marks "handed over". |
-| 18 | Is a date-of-birth PDF password acceptable for contracts? It can be guessed in seconds once the file leaves the portal. | Built as asked (DDMMYYYY), behind a re-typed account password. A random per-download password shown on screen would be stronger. |
+| 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", tells the rider, then marks "handed over". |
+| 18 | ~~Is a date-of-birth PDF password acceptable for contracts?~~ | **Closed:** riders don't download anything; contracts are only for operators. |
 | 19 | How long should uploaded scans be kept, and who may delete them? | Kept forever; superseded uploads stay as history; no delete yet. |
-| 20 | Who checks a rider's uploaded medical test or licence before it counts? | Any operator in the rider's market, from the "To check" queue. The upload counts as current while it waits; turning it down restores the previous record. Should it count only once checked? |
+| 20 | ~~Who checks a rider's uploaded medical test or licence before it counts?~~ | **Closed:** riders don't use the app; operators add every document themselves. |
 | 21 | Is the riders CSV export allowed, and where may it be kept? | Names, partner, next expiry, missing documents, login yes/no. No phone or document numbers. Every export is audit-logged. |
 | 22 | Do HEIC photos reach the upload page from a real iPhone? | Refused with a clear message for now; Safari should convert to JPEG given the `accept` hint. Test on a real iPhone during the week. If HEIC still arrives, convert it to JPEG on the server (pillow-heif) and strip photo metadata such as GPS. |
 | 23 | What happens to an instalment in a cycle a rider isn't paid? | Nothing is taken; the balance stays in the liability book for the next run. |
@@ -31,6 +31,6 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 25 | Which bank file format (WPS SIF)? | Both: the MOHRE SIF layout (an EDR line per rider, then the SCR control line; named establishment ID + date and time) and a plain CSV. Riders without a person code, routing code or IBAN stay out of the SIF and are listed on the run. Check the first file with the company's bank: some want their own header or naming. |
 | 26 | Does an attendance incentive need every working day, or a target set per card? | A target in days per card (default 6 a week). |
 | 27 | Should the orders file be the client's (order level) or ours (rider-day)? | Both: order-level files for clients that send them, a rider-day timesheet template for the rest. |
-| 28 | Instant withdrawal: what share, how often, and is an advance a listed deduction? | Riders may draw up to 50% of what they have earned so far in the cycle (setting `advance_share_pct`). The advance is a liability, taken first and in full from the next run. Finance sends the money by hand. Legal to confirm the basis. |
+| 28 | ~~Instant withdrawal for riders?~~ | **Dropped:** riders don't use the app. A salary advance is a loan in the liability book. |
 | 29 | When a rider switches vehicle, do their rates follow the mode that delivered each order? | Yes, as in the vendor sheet (`actual_mot`): each order is paid on its mode's card. An order with a blank mode is paid as the rider's own mode and counted in the import report. |
 | 30 | Fuel surcharge: which wins when the client's quoted figure and the formula differ (sheet: 0.51 quoted, 0.50 by formula)? | The formula, rounded half up to the fils, shown worked out on each card. |

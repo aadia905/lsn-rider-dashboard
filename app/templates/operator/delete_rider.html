@@ -9,7 +9,6 @@
     <ul>
       <li>{{ documents }} document{{ 's' if documents != 1 }}, with any uploaded files</li>
       <li>{{ payslips }} payslip{{ 's' if payslips != 1 }}{% if payslips %}, including closed months{% endif %}</li>
-      <li>{% if rider.user %}Their login ({{ rider.user.email }}){% else %}No login to remove{% endif %}</li>
     </ul>
     {% if vehicle %}<p>{{ vehicle.identifier }} goes back to the pool.</p>{% endif %}
     <p><strong>This can't be undone.</strong> To keep the record, set the status to Inactive instead.</p>

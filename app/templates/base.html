@@ -13,11 +13,10 @@
     <span class="brand"><span class="brand-logo"><img src="{{ url_for('static', filename='img/loadshare-logo.png') }}" alt="LoadShare Networks" width="834" height="240"></span><span class="brand-name">AMNET</span> <span class="tag">Prototype · fake data</span></span>
     {% if g.user and not g.user.must_change_password %}
     <nav aria-label="Main">
-      {% if g.user.role == 'operator' %}
       {% set ep = request.endpoint or '' %}
       {% set sections = [
         ('Home', 'operator.home', ['operator.home']),
-        ('Riders', 'operator.riders', ['operator.riders', 'operator.rider', 'operator.new_rider', 'operator.edit_rider', 'operator.migrate', 'operator.create_login', 'operator.upload', 'operator.new_liability', 'operator.add_leave', 'operator.delete_rider', 'operator.confirm_reset']),
+        ('Riders', 'operator.riders', ['operator.riders', 'operator.rider', 'operator.new_rider', 'operator.edit_rider', 'operator.migrate', 'operator.upload', 'operator.new_liability', 'operator.add_leave', 'operator.delete_rider', 'operator.add_question']),
         ('Expiring', 'operator.expiring', ['operator.expiring']),
         ('Roster', 'operator.roster', ['operator.roster', 'operator.attendance', 'operator.leave']),
         ('Compliance', 'operator.compliance_page', ['operator.compliance_page', 'operator.cards', 'operator.grievances', 'operator.grievance']),
@@ -27,13 +26,7 @@
       {% for label, target, endpoints in sections %}
       <a href="{{ url_for(target) }}"{% if ep in endpoints %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
-      <a href="{{ url_for('operator.uploads') }}"{% if ep == 'operator.uploads' %} aria-current="page"{% endif %}>To check{% if to_check %} <span class="nav-count">{{ to_check }}</span>{% endif %}</a>
       {% if g.user.is_super %}<a href="{{ url_for('operator.team') }}"{% if ep == 'operator.team' %} aria-current="page"{% endif %}>Team</a>{% endif %}
-      {% else %}
-      <a href="{{ url_for('rider.home') }}"{% if request.endpoint in ('rider.home', 'rider.vehicle') %} aria-current="page"{% endif %}>My details</a>
-      <a href="{{ url_for('rider.pay') }}"{% if request.endpoint == 'rider.pay' %} aria-current="page"{% endif %}>My pay</a>
-      <a href="{{ url_for('rider.help') }}"{% if request.endpoint == 'rider.help' %} aria-current="page"{% endif %}>Help</a>
-      {% endif %}
     </nav>
     {% endif %}
     {% if g.user %}

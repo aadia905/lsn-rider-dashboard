@@ -27,17 +27,16 @@ Once a delivery rider lands in the UAE, an operator tracks their visa, medical t
 - Generated passwords via Docker secrets or a git-ignored `.env`; a least-privilege app DB role (not superuser).
 
 ## Logins and roles (decided)
-Logins are required, with two roles defined in one policy module:
-- **Rider (employee):** sees only their own profile, their own documents and expiry dates, their assigned asset and its next service date, and their own payout ledger (gross, each deduction named, net). Read-only. Must never be able to see or guess another rider's data: every query is filtered by the logged-in rider's own id, never by an id taken from the URL or form.
-- **Operator:** manages riders, documents, assets and payouts, and sees the expiry view and alerts, scoped to their market(s).
-Seed one operator account and a login for every fake rider, with the dummy credentials printed by the seed script (never committed). Add tests proving a rider gets 403/404 on another rider's pages and on every operator page.
+Logins are required, and only operators log in; riders have no login and see nothing. The access rules live in one policy module:
+- **Operator:** manages riders, documents, assets and payouts, and sees the expiry view and alerts, scoped to their market(s). Must never be able to see or guess another market's riders: every query is filtered by the operator's own markets, never by a market taken from the URL or form.
+Seed operator accounts, with the dummy credentials printed by the seed script (never committed). Add tests proving an operator gets 404 on another market's riders.
 
 ## Build order (stop wherever time runs out; each step should work on its own)
 1. **Data model** (`docs/data-model.md` + SQLAlchemy models). Entities: Rider, DocumentType, Document, Asset, MaintenanceEvent, PayoutPeriod/PayoutLine, RateCard, OnboardingCost. **`market` is a field from the start** (UAE now, KSA later); document types are defined per market in data, not hardcoded. Draft below. I'll be refining it myself, so treat it as a starting point and flag anything you'd change.
 2. **Rider record + document store.** Add/edit riders; attach documents with type, issue date and expiry date.
 3. **Expiry view (the must-have).** One screen showing everything expiring within 30, 60 and 90 days (plus already expired), sorted by urgency, colour-coded, filterable by market. If only one thing works on Friday, it's this.
 4. **Asset tagging.** Bike or cycle assigned to a rider, with a service interval and a derived next-service-due date. Show upcoming services too.
-5. **Payout calculator + ledger.** Gross = orders in period × rate card, minus a named monthly instalment recovering onboarding costs (visa, licence, etc.) over 12 months, = net. The ledger view must be readable by a rider: gross, each deduction named, net. Riders earn roughly AED 4,000–5,000/month. **Two rules are unknown, so make them config, not code:** (a) whether the 12-month clock starts at each rider's deployment date or a common date; (b) whether the instalment is fixed or varies with earnings. Put both in a single config/settings table with a default, and list them in open questions.
+5. **Payout calculator + ledger.** Gross = orders in period × rate card, minus a named monthly instalment recovering onboarding costs (visa, licence, etc.) over 12 months, = net. The ledger view must be plain: gross, each deduction named, net. Riders earn roughly AED 4,000–5,000/month. **Two rules are unknown, so make them config, not code:** (a) whether the 12-month clock starts at each rider's deployment date or a common date; (b) whether the instalment is fixed or varies with earnings. Put both in a single config/settings table with a default, and list them in open questions.
 6. **Open questions** (`docs/open-questions.md`): things that couldn't be modelled and why.
 
 ### Draft data model (starting point)
@@ -45,7 +44,7 @@ Seed one operator account and a login for every fake rider, with the dummy crede
 - **DocumentType:** id, market, name (visa, medical, Emirates ID, driving licence, employment contract…), renewal_cycle_months, required_before (onboarding / first delivery)
 - **Document:** id, rider_id, document_type_id, document_number (encrypted), issue_date, expiry_date, status; CHECK expiry_date > issue_date
 - **Asset:** id, type (bike/cycle), identifier, owner (LSN/partner/rider: unknown), rider_id (nullable), service_interval_days, last_service_date; next_service_due derived
-- **User:** id, email, password_hash (Argon2id), role (rider/operator), rider_id (set for riders), markets (for operators), last_login
+- **User:** id, email, password_hash (Argon2id), markets, last_login (operators only)
 - **MaintenanceEvent:** id, asset_id, date, type, notes, cost
 - **RateCard:** id, market, per_order_rate, effective_from
 - **OnboardingCost:** id, rider_id, item, amount, funded_date
@@ -53,7 +52,7 @@ Seed one operator account and a login for every fake rider, with the dummy crede
 
 ## Security requirements (based on OWASP Top 10:2025 and CWE Top 25 2025)
 Set these up from the first commit:
-- Login required everywhere except login and `/health`. One auth decorator, deny by default, the rider/operator rules in one policy module, rider queries scoped to their own id and operator queries to their market (prevents IDOR). Tests that hit routes as the wrong role.
+- Login required everywhere except login and `/health`. One auth decorator, deny by default, the operator rules in one policy module, operator queries scoped to their market (prevents IDOR). Tests that hit routes logged out and from the wrong market.
 - Passwords hashed with Argon2id (`argon2-cffi`). Rate-limited login (Flask-Limiter), generic error message.
 - Sessions: long random `SECRET_KEY` from a secret, new session on login, idle timeout, `Secure`/`HttpOnly`/`SameSite=Lax` cookies.
 - CSRF on every form (Flask-WTF `CSRFProtect`).

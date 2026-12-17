@@ -109,7 +109,7 @@ def roster_week(action: str):
                    RosterShift.shift_date.between(monday, monday + timedelta(days=6)))
     if action == "publish":
         db.session.execute(sa.update(RosterShift).where(week).values(published=True))
-        flash("Published. Riders see their shifts.")
+        flash("Published: the week is final. Send riders their shifts.")
     else:
         if db.session.scalar(sa.select(RosterShift.id).where(week).limit(1)):
             flash("This week already has shifts. Clear them first or edit them.")

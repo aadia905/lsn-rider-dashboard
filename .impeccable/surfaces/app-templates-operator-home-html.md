@@ -2,15 +2,15 @@
 version: 1
 slug: "app-templates-operator-home-html"
 primary_target: "app/templates/operator/home.html"
-related_targets: ["app/templates/base.html","app/templates/rider/home.html","app/templates/auth/login.html"]
+related_targets: ["app/templates/base.html","app/templates/auth/login.html"]
 ---
 
-# Surface brief: Rider Compliance app shell (operator + rider)
+# Surface brief: AMNET app shell (operators only)
 
-Scope: every server-rendered page: login, change password, operator rider board, create login, temporary password, rider "my details", error. Future screens (expiry view, assets, payouts) inherit this world.
+Scope: every server-rendered page: login, change password, operator rider board, temporary password, error. Future screens (expiry view, assets, payouts) inherit this world.
 Mode: Operate.
-Audience: operators (desktop and phone equally), riders (phone, plain English).
-Job: see what is expired or about to expire first; manage rider logins; riders check their own papers.
+Audience: operators (desktop and phone equally). Riders don't use the app.
+Job: see what is expired or about to expire first, and what blocks a rider, a payout or a document.
 Constraints: no JavaScript framework; CSP default-src 'self' (self-hosted fonts, no inline styles or scripts); light and dark follow the device; colour never carries meaning alone; nothing playful; red only for expired.
 Answers: operator pages open on urgent counts; feels wrong if playful/decorative, alarm-red everywhere, hard to read on a phone; theme follows device.
 

@@ -9,4 +9,3 @@ argon2-cffi
 cryptography
 psycopg[binary]
 gunicorn
-pypdf

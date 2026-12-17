@@ -19,19 +19,13 @@ WINDOW_DAYS = 30
 
 
 def build_alerts() -> list[tuple[User, str, list[str]]]:
-    """(recipient, subject, lines) for every rider with a document expired or due within 30 days,
-    and a digest for every operator whose markets have any."""
+    """(recipient, subject, lines): a digest for every operator whose markets have a document expired or due within 30 days."""
     now = today()
     due = (sa.select(Document).join(Rider)
            .where(Document.state == "current", Document.expiry_date <= now + timedelta(days=WINDOW_DAYS))
            .order_by(Document.expiry_date))
-    alerts = []  # shortcut: one query per user, fine for hundreds of riders; group in SQL past that
-    for user in db.session.scalars(sa.select(User).where(User.active, User.role == "rider")):
-        lines = [f"{d.document_type.name}: {'expired' if d.expiry_date < now else 'runs out'} {d.expiry_date:%d %b %Y}"
-                 for d in db.session.scalars(due.where(Document.rider_id == user.rider_id))]
-        if lines:
-            alerts.append((user, "A document needs renewing", lines))
-    for user in db.session.scalars(sa.select(User).where(User.active, User.role == "operator")):
+    alerts = []
+    for user in db.session.scalars(sa.select(User).where(User.active)):
         docs = db.session.scalars(due.where(Rider.market.in_(user.markets))).all()
         expired = sum(d.expiry_date < now for d in docs)
         if docs:
@@ -47,7 +41,7 @@ def send(user: User, subject: str, lines: list[str]) -> None:
 @click.command("send-alerts")
 @with_appcontext
 def send_alerts_command():
-    """Email riders and operators about expired and soon-due documents (a logging stub)."""
+    """Email operators about expired and soon-due documents (a logging stub)."""
     if not current_app.config["ALERTS_EMAIL_ENABLED"]:
         click.echo("Email alerts are off (ALERTS_EMAIL_ENABLED=false). Nothing sent.")
         return

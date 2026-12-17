@@ -1,8 +1,7 @@
 """Who may see what, in one place.
 
 Deny by default: every route needs a login unless its endpoint is in PUBLIC_ENDPOINTS.
-Operators see riders in their own markets; a rider sees only themselves, always by
-the id on their own login, never by an id from the URL or a form.
+Every login is an operator. Operators see riders in their own markets only.
 """
 
 import hashlib
@@ -63,17 +62,6 @@ def enforce_login():
     return None
 
 
-def role_required(role: str):
-    """Blueprint-wide guard: bp.before_request(role_required("operator"))."""
-
-    def guard():
-        if g.user.role != role:
-            audit("denied", g.user.id, request.endpoint)
-            abort(403)
-
-    return guard
-
-
 def super_required():
     """Only the mega operator manages other operators."""
     if not g.user.is_super:
@@ -82,15 +70,12 @@ def super_required():
 
 
 def home_url(user: User) -> str:
-    return url_for("operator.home" if user.role == "operator" else "rider.home")
+    return url_for("operator.home")
 
 
 def riders_query(user: User) -> sa.Select:
     """Riders this user may see."""
-    query = sa.select(Rider)
-    if user.role == "operator":
-        return query.where(Rider.market.in_(user.markets))
-    return query.where(Rider.id == user.rider_id)
+    return sa.select(Rider).where(Rider.market.in_(user.markets))
 
 
 def get_rider_or_404(user: User, rider_id: uuid.UUID) -> Rider:

@@ -7,7 +7,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 from wtforms.fields import SelectChoice
 
 from . import compliance
-from .forms import CaseForm, LeaveForm, PerformanceForm, ReplyForm
+from .forms import CaseForm, GrievanceForm, LeaveForm, PerformanceForm, ReplyForm
 from .models import TEAMS, ComplianceCase, GatePolicy, Grievance, LeaveRequest, PerformanceFlag, Rider, RosterShift, User, db, today
 from .operator import bp
 from .policy import audit, get_rider_or_404, riders_query
@@ -180,6 +180,20 @@ def decide_leave(leave_id: uuid.UUID, decision: str):
 
 # --- Grievances -----------------------------------------------------------------------------
 
+@bp.route("/riders/<uuid:rider_id>/question", methods=["GET", "POST"])
+def add_question(rider_id: uuid.UUID):
+    """A question a rider raised by phone or at the office, logged so Support answers and tracks it."""
+    rider = get_rider_or_404(g.user, rider_id)
+    form = GrievanceForm()
+    if form.validate_on_submit():
+        db.session.add(Grievance(rider_id=rider.id, category=form.category.data, subject=form.subject.data, message=form.message.data))
+        db.session.commit()
+        audit("grievance_logged", g.user.id, f"rider={rider.id}")
+        return redirect(url_for("operator.grievances"))
+    return render_template("operator/form_page.html", form=form, title=f"Question from {rider.code}", submit="Log question",
+                           intro="It waits on the Grievances page for an answer.", back=url_for("operator.rider", rider_id=rider.id))
+
+
 @bp.get("/grievances")
 def grievances():
     rows = db.session.scalars(sa.select(Grievance).join(Rider).where(Rider.market.in_(g.user.markets))
@@ -197,7 +211,7 @@ def grievance(grievance_id: uuid.UUID):
         row.reply, row.status = form.reply.data, "resolved"
         db.session.commit()
         audit("grievance_replied", g.user.id, f"rider={row.rider_id}")
-        flash("Reply sent. The rider sees it in their app.")
+        flash("Answer saved and the question closed.")
         return redirect(url_for("operator.grievances"))
     return render_template("operator/grievance.html", row=row, form=form)
 

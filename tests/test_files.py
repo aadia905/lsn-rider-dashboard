@@ -1,18 +1,16 @@
-"""Uploads are checked and encrypted; riders reach only their own files; contracts download locked."""
+"""Uploads are checked by their bytes and stored encrypted; operators reach only their own markets' files."""
 
 import io
 from datetime import date
 
 import sqlalchemy as sa
-from pypdf import PdfReader
 
 from app.files import fake_pdf
 from app.models import Document, DocumentType, db
 
-from .conftest import PASSWORD, login, make_rider, make_user
+from .conftest import login, make_rider, make_user
 
 PDF = fake_pdf("TEST FILE")
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 
 
 def doc_type(name, **flags):
@@ -34,16 +32,24 @@ def current(rider, t):
         Document.rider_id == rider.id, Document.document_type_id == t.id, Document.state == "current"))
 
 
-def test_rider_uploads_medical_test_which_supersedes_the_old_one(client):
-    medical = doc_type("Medical test", rider_uploads=True)
+def operator(client, markets=("UAE",)):
+    make_user("op@example.com", markets=markets)
+    login(client, "op@example.com")
+
+
+def upload(client, rider, data):
+    return client.post(f"/operator/riders/{rider.id}/upload", data=data, content_type="multipart/form-data")
+
+
+def test_a_new_upload_supersedes_the_old_one_and_is_stored_encrypted(client):
+    medical = doc_type("Medical test")
     rider = make_rider()
     old = Document(rider=rider, document_type=medical, document_number="TEST-OLD", issue_date=date(2025, 1, 1), expiry_date=date(2026, 1, 1))
     db.session.add(old)
-    make_user("rider@example.com", rider=rider)
-    login(client, "rider@example.com")
+    db.session.commit()
+    operator(client)
 
-    assert client.post("/me/upload", data=form(medical.id, filename="../../etc/passwd.pdf"),
-                       content_type="multipart/form-data").status_code == 302
+    assert upload(client, rider, form(medical.id, filename="../../etc/passwd.pdf")).status_code == 302
     new = current(rider, medical)
     assert new.id != old.id and db.session.get(Document, old.id).state == "superseded"
     assert new.file_type == "application/pdf" and new.file_name == "etc_passwd.pdf"  # name cleaned
@@ -52,97 +58,51 @@ def test_rider_uploads_medical_test_which_supersedes_the_old_one(client):
     raw = db.session.execute(sa.text("select file_data from document where id = :id"), {"id": new.id.hex}).scalar()
     assert not raw.startswith(b"%PDF") and PDF not in raw
 
-    response = client.get(f"/me/documents/{new.id}/file")
+    response = client.get(f"/operator/documents/{new.id}/file")
     assert response.data == PDF and "attachment" in response.headers["Content-Disposition"]
     assert response.headers["Cache-Control"] == "no-store"
 
 
-def test_upload_refuses_wrong_type_fake_extension_and_operator_only_types(client):
-    medical = doc_type("Medical test", rider_uploads=True)
-    contract = doc_type("Employment contract", password_protected=True)
+def test_upload_refuses_wrong_type_fake_extension_and_bad_dates(client):
+    medical = doc_type("Medical test")
     rider = make_rider()
-    make_user("rider@example.com", rider=rider)
-    login(client, "rider@example.com")
+    operator(client)
     bad = [
         form(medical.id, data=b"<html><script>alert(1)</script>", filename="scan.pdf"),  # claims PDF, isn't
         form(medical.id, data=b"MZ\x90\x00 an exe", filename="scan.png"),
-        form(contract.id),  # riders can't upload contracts
         form(medical.id, expiry_date="2026-01-01"),  # expires before issued
     ]
     for data in bad:
-        assert client.post("/me/upload", data=data, content_type="multipart/form-data").status_code == 200
+        assert upload(client, rider, data).status_code == 200
     assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 0
 
 
-def test_over_size_upload_is_refused(app, client):
-    medical = doc_type("Medical test", rider_uploads=True)
-    make_user("rider@example.com", rider=make_rider())
-    login(client, "rider@example.com")
+def test_over_size_upload_is_refused(client):
+    medical = doc_type("Medical test")
+    rider = make_rider()
+    operator(client)
     big = PDF + b"0" * (5 * 1024 * 1024)
-    assert client.post("/me/upload", data=form(medical.id, data=big), content_type="multipart/form-data").status_code == 200
+    assert upload(client, rider, form(medical.id, data=big)).status_code == 200
     assert db.session.scalar(sa.select(sa.func.count(Document.id))) == 0
 
 
-def test_rider_cannot_download_another_riders_file(app, client):
-    medical = doc_type("Medical test", rider_uploads=True)
-    me, other = make_rider("Me"), make_rider("Other")
-    make_user("me@example.com", rider=me)
+def test_an_operator_cannot_download_another_markets_file(client):
+    medical = doc_type("Medical test")
+    other = make_rider("Other", market="KSA")
     other_doc = Document(rider=other, document_type=medical, document_number="TEST-X", issue_date=date(2026, 1, 1),
                          expiry_date=date(2027, 1, 1), file_data=PDF, file_type="application/pdf", file_name="x.pdf")
     db.session.add(other_doc)
     db.session.commit()
-    login(client, "me@example.com")
-    assert client.get(f"/me/documents/{other_doc.id}/file").status_code == 404
-    assert client.get(f"/me/documents/{other_doc.id}/unlock").status_code == 404
-    assert client.get(f"/operator/documents/{other_doc.id}/file").status_code == 403
+    operator(client)
+    assert client.get(f"/operator/documents/{other_doc.id}/file").status_code == 404
 
 
-def contract_for(rider, dob="1994-03-05"):
-    contract = doc_type("Employment contract", password_protected=True)
-    rider.date_of_birth = dob
-    doc = Document(rider=rider, document_type=contract, document_number="TEST-EMP-1", issue_date=date(2026, 1, 1),
-                   expiry_date=date(2028, 1, 1), file_data=PDF, file_type="application/pdf", file_name="contract.pdf")
-    db.session.add(doc)
-    db.session.commit()
-    return doc
-
-
-def test_contract_needs_account_password_and_opens_with_birthday(client):
-    rider = make_rider()
-    doc = contract_for(rider)
-    make_user("rider@example.com", rider=rider)
-    login(client, "rider@example.com")
-
-    assert client.get(f"/me/documents/{doc.id}/file").headers["Location"].endswith(f"/me/documents/{doc.id}/unlock")
-    wrong = client.post(f"/me/documents/{doc.id}/unlock", data={"password": "not my password"})
-    assert wrong.status_code == 200 and wrong.data != PDF
-
-    locked = client.post(f"/me/documents/{doc.id}/unlock", data={"password": PASSWORD})
-    assert locked.mimetype == "application/pdf"
-    reader = PdfReader(io.BytesIO(locked.data))
-    assert reader.is_encrypted
-    assert reader.decrypt("00000000").name == "NOT_DECRYPTED"
-    assert reader.decrypt("05031994").name != "NOT_DECRYPTED"  # DDMMYYYY
-    assert "TEST FILE" in reader.pages[0].extract_text()
-
-
-def test_contract_without_birthday_on_file_is_not_handed_out(client):
-    rider = make_rider()
-    doc = contract_for(rider, dob=None)
-    make_user("rider@example.com", rider=rider)
-    login(client, "rider@example.com")
-    page = client.post(f"/me/documents/{doc.id}/unlock", data={"password": PASSWORD})
-    assert page.mimetype == "text/html" and "date of birth" in page.get_data(as_text=True)
-
-
-def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app, client):
-    contract = doc_type("Employment contract", password_protected=True)
+def test_operator_uploads_a_contract_sets_a_birthday_and_stays_in_market(app, client):
+    contract = doc_type("Employment contract")
     rider, ksa = make_rider("Uae Rider"), make_rider("Ksa Rider", market="KSA")
-    make_user("op@example.com", role="operator", markets=("UAE",))
+    make_user("op@example.com", markets=("UAE",))
     login(client, "op@example.com")
 
-    assert client.post(f"/operator/riders/{rider.id}/upload", data=form(contract.id, data=PNG, filename="c.png"),
-                       content_type="multipart/form-data").status_code == 200  # contracts must be PDF
     assert client.post(f"/operator/riders/{rider.id}/upload", data=form(contract.id),
                        content_type="multipart/form-data").status_code == 302
     doc = current(rider, contract)
@@ -163,18 +123,18 @@ def test_operator_uploads_contract_sets_birthday_and_downloads_within_market(app
 
 def test_fresh_install_offers_the_default_documents_and_other(client):
     rider = make_rider()
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     page = client.get(f"/operator/riders/{rider.id}/upload").get_data(as_text=True)
     for name in ("Emirates ID", "Employment contract", "Visa", "Other"):
         assert f">{name}</option>" in page
     contract = db.session.scalar(sa.select(DocumentType).where(DocumentType.name == "Employment contract"))
-    assert contract.password_protected and contract.required
+    assert contract.required
 
 
 def test_other_adds_a_named_document_that_no_one_else_is_missing(client):
     rider, other_rider = make_rider(), make_rider("Other Rider")
-    make_user("op@example.com", role="operator")
+    make_user("op@example.com")
     login(client, "op@example.com")
     url = f"/operator/riders/{rider.id}/upload"
     no_name = client.post(url, data=form("other"), content_type="multipart/form-data").get_data(as_text=True)

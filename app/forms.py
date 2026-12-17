@@ -1,10 +1,9 @@
-import re
 from datetime import date, timedelta
 from decimal import Decimal
 
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired
-from wtforms import BooleanField, FieldList, Form, FormField, DateField, DecimalField, EmailField, IntegerField, PasswordField, SelectField, SelectMultipleField, StringField, SubmitField, TextAreaField
+from wtforms import BooleanField, FieldList, Form, FormField, DateField, DecimalField, EmailField, IntegerField, PasswordField, SelectField, SelectMultipleField, StringField, TextAreaField
 from wtforms.fields import SelectChoice
 from wtforms.widgets import CheckboxInput, ListWidget
 from wtforms.validators import DataRequired, Email, EqualTo, Length, NumberRange, Optional, Regexp, ValidationError
@@ -36,10 +35,6 @@ class ChangePasswordForm(FlaskForm):
     )
 
 
-class IssueLoginForm(FlaskForm):
-    email = EmailField("Rider's email", validators=[DataRequired(), Email(), Length(max=254)])
-
-
 class OperatorForm(FlaskForm):
     email = EmailField("Operator's email", validators=[DataRequired(), Email(), Length(max=254)])
     markets = SelectMultipleField(
@@ -55,7 +50,6 @@ class OperatorForm(FlaskForm):
 
 # UAE plates: a 1-2 letter code (A-Z, or a doubled letter AA-ZZ) then up to five digits, e.g. B87444.
 PLATE_CODES = [chr(c) for c in range(ord("A"), ord("Z") + 1)] + [chr(c) * 2 for c in range(ord("A"), ord("Z") + 1)]
-PLATE_RE = re.compile(r"^([A-Z]{1,2})(\d{1,5})$")
 
 
 class VehicleForm(FlaskForm):
@@ -87,7 +81,8 @@ class VehicleForm(FlaskForm):
         return f"{self.plate_code.data}{self.plate_number.data}" if self.plate_code.data else None
 
 
-class UploadForm(FlaskForm):
+class DocumentForm(FlaskForm):
+    """A document's details; the scan is optional."""
     document_type = SelectField("Document")
     document_number = StringField(
         "Document number",
@@ -96,8 +91,8 @@ class UploadForm(FlaskForm):
     )
     issue_date = DateField("Issued on", validators=[DataRequired(message="Enter the issue date.")])
     expiry_date = DateField("Expires on", validators=[DataRequired(message="Enter the expiry date.")])
-    file = FileField("File (PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT},
-                     validators=[FileRequired(message="Choose a file.")])
+    file = FileField("File (optional: PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT})
+    other_name = StringField("Name of the document", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=80)])
 
     def validate_issue_date(self, field):
         if field.data and field.data > today():
@@ -110,12 +105,6 @@ class UploadForm(FlaskForm):
             raise ValidationError("The expiry date must be after the issue date.")
         if field.data and field.data.year > today().year + 30:
             raise ValidationError("Check the year.")
-
-
-class DocumentForm(UploadForm):
-    """An operator may record a document's details without a scan."""
-    file = FileField("File (optional: PDF, PNG or JPG, up to 5 MB)", render_kw={"accept": UPLOAD_ACCEPT})
-    other_name = StringField("Name of the document", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=80)])
 
 
 def _check_birth_year(form, field):
@@ -273,10 +262,6 @@ class RateCardForm(FlaskForm):
             row.form.start.data, row.form.rate.data = start, rate
 
 
-class AdvanceForm(FlaskForm):
-    amount = _money("Amount to draw (AED)", required=True, top=100_000)
-
-
 class FuelPriceForm(FlaskForm):
     month = DateField("Month (any day in it)", validators=[DataRequired(message="Enter the month.")])
     price = DecimalField("Special 95, AED a litre", places=2, render_kw={"inputmode": "decimal"},
@@ -338,13 +323,14 @@ class LeaveForm(FlaskForm):
 
 
 class GrievanceForm(FlaskForm):
+    """A question a rider raised with an operator (by phone, at the office), logged so it is answered and tracked."""
     category = SelectField("About", choices=[SelectChoice(c, c.capitalize()) for c in ("pay", "incentive", "deduction", "fine", "roster", "other")])
     subject = _text("Subject", 140, "Write a short subject.")
-    message = _text("What happened", 2000, "Tell us what happened.", area=True)
+    message = _text("What the rider said", 2000, "Write down what the rider said.", area=True)
 
 
 class ReplyForm(FlaskForm):
-    reply = _text("Reply to the rider", 2000, "Write the reply.", area=True)
+    reply = _text("Answer given to the rider", 2000, "Write the answer.", area=True)
 
 
 TIME_RE = Regexp(r"^([01]\d|2[0-3]):[0-5]\d$", message="Use 24-hour time, like 08:00.")
@@ -417,17 +403,3 @@ class ServiceForm(FlaskForm):
                         validators=[Optional(), NumberRange(min=0, max=100000, message="Use 0 to 100,000.")])
     odometer_km = IntegerField("Odometer now, km (optional)", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=2_000_000)])
     next_due_km = IntegerField("Next service at, km (optional)", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=2_000_000)])
-
-
-class ReviewForm(FlaskForm):
-    reason = StringField("Reason, if turning it down", filters=[lambda v: v.strip() if v else v], validators=[Length(max=200)])
-    approve = SubmitField("Looks right")
-    reject = SubmitField("Turn down")
-
-    def validate_reason(self, field):
-        if self.reject.data and not field.data:
-            raise ValidationError("Tell the rider why, so they can fix it.")
-
-
-class UnlockForm(FlaskForm):
-    password = PasswordField("Your account password", validators=[DataRequired(), Length(max=128)])

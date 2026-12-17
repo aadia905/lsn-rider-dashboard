@@ -62,7 +62,7 @@ class Rider(db.Model):
     nationality: Mapped[str] = mapped_column(sa.String(60))
     phone: Mapped[str | None] = mapped_column(EncryptedString)
     phone_index: Mapped[str | None] = mapped_column(sa.String(64), index=True)  # exact-match duplicate check
-    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString)  # ISO YYYY-MM-DD; unlocks the contract PDF
+    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString)  # ISO YYYY-MM-DD
     deployment_date: Mapped[date | None]
     status: Mapped[str] = mapped_column(
         choice("status", "onboarding", "active", "on_hold", "inactive", "absconded", "exited"), default="onboarding"
@@ -86,7 +86,6 @@ class Rider(db.Model):
     exit_date: Mapped[date | None]
 
     documents: Mapped[list["Document"]] = relationship(back_populates="rider")
-    user: Mapped["User | None"] = relationship(back_populates="rider")
     client_links: Mapped[list["RiderClient"]] = relationship(back_populates="rider", cascade="all, delete-orphan")
 
     @validates("phone")
@@ -150,9 +149,7 @@ class DocumentType(db.Model):
     required_before: Mapped[str] = mapped_column(
         choice("required_before", "onboarding", "first_delivery", "unknown"), default="unknown"
     )
-    rider_uploads: Mapped[bool] = mapped_column(default=False)  # riders upload this one themselves
     required: Mapped[bool] = mapped_column(default=True, server_default=sa.true())  # False: typed in under "Other"; never "missing"
-    password_protected: Mapped[bool] = mapped_column(default=False)  # download is a PDF locked with the rider's birthday
 
     __table_args__ = (sa.UniqueConstraint("market", "name"),)
 
@@ -174,10 +171,6 @@ class Document(db.Model):
     file_name: Mapped[str | None] = mapped_column(sa.String(120))
     file_uploaded_at: Mapped[datetime | None]
     file_uploaded_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # no FK: the trail outlives the user
-    # A rider's upload waits for an operator: checked (reviewed_at set) or turned down (revoked, with a reason).
-    reviewed_at: Mapped[datetime | None]
-    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)
-    rejection_reason: Mapped[str | None] = mapped_column(sa.String(200))
 
     rider: Mapped[Rider] = relationship(back_populates="documents")
     document_type: Mapped[DocumentType] = relationship()
@@ -602,7 +595,7 @@ class PayoutPeriod(db.Model):
     approved_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)
     approved_at: Mapped[datetime | None]
     send_back_note: Mapped[str | None] = mapped_column(sa.String(240))
-    closed_at: Mapped[datetime | None]  # paid: payslips published, figures final
+    closed_at: Mapped[datetime | None]  # paid: figures final
 
     __table_args__ = (
         sa.UniqueConstraint("market", "frequency", "start_date", name="uq_payout_period_market_freq_start"),
@@ -684,9 +677,7 @@ class User(db.Model):
     id: Mapped[uuid.UUID] = uuid_pk()
     email: Mapped[str] = mapped_column(sa.String(254), unique=True)  # stored lower-case
     password_hash: Mapped[str] = mapped_column(sa.String(255))
-    role: Mapped[str] = mapped_column(choice("role", "rider", "operator"))
-    team: Mapped[str] = mapped_column(choice("team", *TEAMS), default="admin", server_default="admin")  # operators only
-    rider_id: Mapped[uuid.UUID | None] = mapped_column(sa.ForeignKey("rider.id"), unique=True)
+    team: Mapped[str] = mapped_column(choice("team", *TEAMS), default="admin", server_default="admin")
     must_change_password: Mapped[bool] = mapped_column(default=True)
     temp_password_expires_at: Mapped[datetime | None]
     last_login: Mapped[datetime | None]
@@ -694,12 +685,7 @@ class User(db.Model):
     active: Mapped[bool] = mapped_column(default=True)  # disabled logins are refused
     is_super: Mapped[bool] = mapped_column(default=False)  # the mega operator, set only from the environment
 
-    rider: Mapped[Rider | None] = relationship(back_populates="user")
     operator_markets: Mapped[list["OperatorMarket"]] = relationship(cascade="all, delete-orphan")
-
-    __table_args__ = (
-        sa.CheckConstraint("(role = 'rider') = (rider_id IS NOT NULL)", name="rider_link_matches_role"),
-    )
 
     @property
     def markets(self) -> list[str]:
