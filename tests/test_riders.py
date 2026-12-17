@@ -90,16 +90,17 @@ def test_nationality_comes_from_the_list_and_an_older_value_survives_an_edit(cli
 
 def test_deleting_a_rider_removes_their_data_and_frees_the_vehicle(client):
     from app.models import Asset, AuditEvent, Payout, PayoutPeriod, User
-    from app import payouts
     rider = make_rider()
-    rider.status, rider.salary = "active", 4000
+    rider.status = "active"
     other = make_rider("Other Rider")
     visa = DocumentType(market="UAE", name="Visa")
     db.session.add_all([Document(rider=rider, document_type=visa, document_number="TEST-1", issue_date=date(2025, 1, 1),
                                  expiry_date=date(2027, 1, 1), file_data=b"%PDF", file_type="application/pdf", file_name="v.pdf"),
                         Asset(market="UAE", type="bike", identifier="B1", rider=rider, service_interval_days=30)])
     db.session.commit()
-    payouts.calculate(payouts.period_for("UAE", date(2026, 11, 1)))
+    period = PayoutPeriod(market="UAE", start_date=date(2026, 11, 1), end_date=date(2026, 11, 30))
+    db.session.add(Payout(period=period, rider=rider, gross=100, net=100))
+    db.session.commit()
     make_user("rider@example.com", rider=rider)
     make_user("op@example.com", role="operator")
     login(client, "op@example.com")

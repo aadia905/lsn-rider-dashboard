@@ -1,32 +1,36 @@
 {% extends "base.html" %}
-{% from "_macros.html" import field %}
+{% from "_macros.html" import field, check, checks %}
 {% block title %}{{ 'Edit ' ~ rider.full_name if rider else 'Add rider' }}{% endblock %}
 {% block content %}
 <div class="narrow panel">
-  <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span><span class="label">Rider</span></div>
+  <div class="panel-head"><span>{{ 'Edit details' if rider else 'Add rider' }}</span><span class="label">{{ rider.code if rider else 'Staff ID ' ~ next_id }}</span></div>
   <div class="panel-body">
     <h1 dir="auto">{{ rider.full_name if rider else 'New rider' }}</h1>
-    <p>Phone and date of birth are stored encrypted; the date of birth unlocks the contract PDF. {% if not rider %}Add their documents and a login from the rider's page next.{% endif %}</p>
+    <p>Phone, date of birth, emergency phone and IBAN are stored encrypted. Pay comes from the rate cards of the rider's clients, not from this page.{% if not rider %} Add documents and a login from the rider's page next.{% endif %}</p>
     <form method="post" novalidate>
       {{ form.hidden_tag() }}
+      <h2>Rider</h2>
       {{ field(form.full_name, 'off') }}
       {% if form.market.choices | length > 1 %}{{ field(form.market) }}{% else %}<input type="hidden" name="market" value="{{ form.market.choices[0].value }}">{% endif %}
       {{ field(form.nationality) }}
       {{ field(form.phone) }}
-      <div class="pair">
-        {{ field(form.date_of_birth) }}
-        {{ field(form.deployment_date) }}
-      </div>
-      {{ field(form.status) }}
+      <div class="pair">{{ field(form.date_of_birth) }}{{ field(form.deployment_date) }}</div>
+      <div class="pair">{{ field(form.status) }}{{ field(form.mode) }}</div>
+      <h2>Work</h2>
+      {{ checks(form.clients) }}
+      <div class="pair">{{ field(form.store, 'off') }}{{ field(form.platform_id, 'off') }}</div>
       {{ field(form.manpower_partner, 'off') }}
-      <div class="pair">
-        {{ field(form.salary, 'off') }}
-        {{ field(form.salary_period) }}
-      </div>
-      {{ field(form.recovery_amount, 'off') }}
+      <h2>UAE profile</h2>
+      <div class="pair">{{ field(form.visa_sponsor, 'off') }}{{ field(form.accommodation, 'off') }}</div>
+      <div class="pair">{{ field(form.emergency_contact_name, 'off') }}{{ field(form.emergency_contact_phone, 'off') }}</div>
+      <div class="pair">{{ field(form.bank_name, 'off') }}{{ field(form.iban, 'off') }}</div>
+      {{ check(form.iban_verified) }}
+      <div class="pair">{{ field(form.wps_person_id, 'off') }}{{ field(form.bank_routing_code, 'off') }}</div>
+      <h2>Handed over</h2>
+      <div class="checks">{% for f in (form.sim_assigned, form.bag_assigned, form.uniform_assigned) %}<label>{{ f() }} {{ f.label.text }}</label>{% endfor %}</div>
       <div class="actions">
         <button type="submit" class="btn">{{ 'Save changes' if rider else 'Add rider' }}</button>
-        <a href="{{ url_for('operator.rider', rider_id=rider.id) if rider else url_for('operator.home') }}">Cancel</a>
+        <a href="{{ url_for('operator.rider', rider_id=rider.id) if rider else url_for('operator.riders') }}">Cancel</a>
       </div>
     </form>
   </div>

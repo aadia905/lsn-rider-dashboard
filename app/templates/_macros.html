@@ -29,3 +29,33 @@
   <div><dt><a href="{{ url_for('operator.expiring') }}">31–90 days</a></dt><dd>{{ counts['90'] }}</dd></div>
 </dl>
 {% endmacro %}
+
+{% macro check(f) %}
+<div class="checks"><label>{{ f() }} {{ f.label.text }}</label>{% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>
+{% endmacro %}
+
+{% macro checks(f) %}
+<fieldset class="checks">
+  <legend>{{ f.label.text }}</legend>
+  {% for option in f %}<label>{{ option() }} {{ option.label.text }}</label>{% else %}<p class="muted">None yet.</p>{% endfor %}
+  {% for e in f.errors %}<p class="error">{{ e }}</p>{% endfor %}
+</fieldset>
+{% endmacro %}
+
+{# Every field of a form, in order: checkboxes as checks, the rest as fields. #}
+{% macro fields(form) %}
+{%- for f in form if f.type not in ('CSRFTokenField', 'HiddenField', 'SubmitField') %}
+{%- if f.type == 'BooleanField' %}{{ check(f) }}{% elif f.type == 'SelectMultipleField' %}{{ checks(f) }}{% else %}{{ field(f, 'off') }}{% endif %}
+{%- endfor %}
+{% endmacro %}
+
+{# A one-button form: every state change is a POST with the CSRF token. #}
+{% macro post(url, label, cls='btn small', aria=None, hidden={}) %}
+<form method="post" action="{{ url }}" class="inline">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for k, v in hidden.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <button type="submit" class="{{ cls }}"{% if aria %} aria-label="{{ aria }}"{% endif %}>{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro word(key, text) %}<span class="status is-{{ key }}">{{ text }}</span>{% endmacro %}

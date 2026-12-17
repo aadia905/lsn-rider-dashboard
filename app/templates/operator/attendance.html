@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, post, word %}
+{% block title %}Attendance{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.roster') }}">← Roster</a></p>
+<div class="page-head">
+  <div>
+    <h1>Attendance and imports</h1>
+    <p>Logins against client timesheets. Only days far enough apart need a person. A new file marks calculated payroll runs out of date.</p>
+  </div>
+  <dl class="counts" aria-label="To resolve">
+    <div class="{{ 'is-30' if rows | selectattr('reconciliation', 'equalto', 'flagged') | list }}"><dt>Days to resolve</dt><dd>{{ rows | selectattr('reconciliation', 'equalto', 'flagged') | list | length }}</dd></div>
+    <div><dt><a href="{{ url_for('operator.leave') }}">Leave to decide</a></dt><dd>{{ leave_pending }}</dd></div>
+  </dl>
+</div>
+
+<div class="two-col">
+  {% for kind, title, note in [('orders', 'Orders file', 'One row per order: order_id, order_date, status, da_id (the platform ID), billing_mode. Only completed and RTO-delivered orders are paid; cancelled and unassigned rows and duplicates are left out.'),
+                               ('timesheet', 'Timesheet', 'One row per rider-day: staff_id, date, orders, login_minutes, idle_minutes, client_minutes. For clients without an integration.')] %}
+  <section class="panel">
+    <div class="panel-head"><h2>{{ title }}</h2><a class="label" href="{{ url_for('operator.import_template', kind=kind) }}">Template</a></div>
+    <form class="panel-body" method="post" action="{{ url_for('operator.import_activity', kind=kind) }}" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}
+      <div class="field"><label for="client-{{ kind }}">Client</label><select id="client-{{ kind }}" name="client">{% for c in clients %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+      {% if kind == 'orders' %}<div class="field"><label for="store">Store</label><input id="store" name="store" autocomplete="off" maxlength="32"></div>{% endif %}
+      <div class="field"><label for="file-{{ kind }}">CSV file</label><input id="file-{{ kind }}" name="file" type="file" accept=".csv,text/csv"></div>
+      <p class="small-print muted">{{ note }}</p>
+      <button type="submit" class="btn secondary small">Upload</button>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+
+<h2>Days to resolve</h2>
+<div class="scroll" role="region" aria-label="Days to resolve" tabindex="0">
+<table class="board list">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Day</th><th scope="col" class="num">Logins</th><th scope="col" class="num">Client says</th><th scope="col" class="num">Gap</th><th scope="col" class="action">Decision</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+    <tr>
+      <td class="who"><a href="{{ url_for('operator.rider', rider_id=a.rider_id) }}">{{ a.rider.full_name }}</a><span class="sub mono">{{ a.rider.code }} · {{ a.client.name }}</span></td>
+      <td class="date">{{ a.work_date.strftime('%a %d %b') }}</td>
+      <td class="num">{{ a.login_minutes }} min</td>
+      <td class="num">{{ a.client_minutes }} min</td>
+      <td class="num">{{ word('30', a.gap_minutes ~ ' min') if a.reconciliation == 'flagged' else a.gap_minutes ~ ' min' }}</td>
+      <td class="action row-actions">{% if a.reconciliation == 'flagged' %}{{ post(url_for('operator.resolve_day', activity_id=a.id, decision='accept'), 'Accept', 'btn small') }}{{ post(url_for('operator.resolve_day', activity_id=a.id, decision='dispute'), 'Dispute', 'btn quiet small') }}{% else %}Disputed{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">Every day matches.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<h2>Latest days</h2>
+<div class="scroll" role="region" aria-label="Latest days" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Day</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Logins</th><th scope="col" class="num">Idle</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {% for a in recent %}
+    <tr><td>{{ a.rider.code }} <span class="muted">{{ a.client.name }}</span></td><td class="date">{{ a.work_date.strftime('%a %d %b') }}</td><td class="num">{{ a.orders_count }}</td><td class="num">{{ a.login_minutes }}</td><td class="num">{{ a.idle_minutes }}</td><td>{{ a.reconciliation | capitalize }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

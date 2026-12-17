@@ -15,16 +15,25 @@ Source of truth: `app/models.py` (SQLAlchemy) and `migrations/` (Alembic). All d
 
 | Table | Purpose | Key rules |
 |---|---|---|
-| `rider` | One delivery rider | `status`: onboarding / active / inactive. `phone` encrypted. `salary` + `salary_period` (monthly / yearly), CHECK `salary >= 0`. `recovery_amount` (CHECK `> 0`) is deducted in 12 equal months from `recovery_start` (the month it was first entered). |
+| `rider` | One delivery rider | `staff_id` (FH-1042) and `platform_id` (the client's rider id in orders files) unique. `status`: onboarding / active / on_hold / inactive / absconded / exited. `mode`: biker / cyclist / walker. `phone`, `date_of_birth`, `emergency_contact_phone`, `iban` and `wps_person_id` (MOHRE person code) encrypted; `bank_routing_code` is the rider bank's 9-digit WPS code; `phone_index` is a keyed hash for the duplicate check. No pay fields: pay comes from rate cards. |
+| `client`, `rider_client` | Who riders deliver for, and which store a rider works from for each | A client is paid weekly or monthly; one rider, many clients. |
 | `document_type` | A document a market requires (visa, medical test, Emirates ID, driving licence, employment contract) | Unique per `(market, name)`. `renewal_cycle_months` nullable = not known yet. `required_before`: onboarding / first_delivery / unknown. |
 | `document` | One copy of a document held by a rider | CHECK `expiry_date > issue_date`. `state`: current / superseded / revoked. At most one **current** document per rider and type (partial unique index). A renewal is a new row; the old row becomes superseded, so history stays. |
-| `asset` | A bike or cycle | `owner`: lsn / partner / rider / unknown. `rider_id` null = in the pool. CHECK `service_interval_days > 0`. |
+| `asset` | A bike, e-bike, cycle or car | `owner`: lsn / operator / leased / partner / rider / unknown. `rider_id` = the custodian now (null = pool). Odometer, km-based service, insurance and registration expiry, `status` ok / in_repair / retired. |
+| `vehicle_assignment` | The handover log | One row per custody spell (`assigned_at`, `returned_at`); never rewritten. Fines match against it. |
+| `traffic_fine`, `damage_record`, `insurance_claim` | Fleet money | A fine is matched to whoever held the plate at that minute (the file's local time). Damage becomes a liability only after approval. |
+| `roster_shift` | A shift at a store | `rider_id` null = an open shift needing cover. |
+| `daily_activity`, `client_order` | Work done | One activity row per rider, client and day (orders, minutes rostered, logged in, idle, the client's minutes, reconciliation state). Orders are kept one row per billable order, unique per client. |
+| `leave_request`, `grievance`, `performance_flag` | People | Approved leave takes the rider off the roster for those dates. |
+| `gate_policy`, `gate_override`, `compliance_case` | Compliance | Policy per market and condition: roster / vehicle / platform ID block-warn-off, payout paid / protected / held, and who may override. Cases follow the eight workflows; `source_key` makes automatic cases open once per cause. |
+| `rate_card`, `rate_bucket`, `fuel_price` | What riders earn | A store card beats the client card; the latest `effective_from`, then the highest version, wins; only `active` cards pay. Versions count per client, mode and store; `change_note` says why each exists. Orders are paid on the card for the mode that delivered them (`client_order.mode`). CHECK: the approver is not the submitter. |
+| `deduction_head`, `liability_item` | What may come out of pay, and what is owed | Heads in priority order with a legal basis and cap. Liabilities: loans (consent, moratorium), damage, penalties, fines; CHECK: a write-off approver is not the requester. |
 | `maintenance_event` | Service, repair, inspection | CHECK `cost >= 0`. Logging a `service` updates `asset.last_service_date` when it is later. |
-| `payout_period` | A pay period for a market | `closed_at` null = open (figures may change); set = frozen. |
-| `payout` | One rider's pay for one period | Unique `(period_id, rider_id)`. `gross` ≥ 0. `net` may go negative (open question). |
-| `payout_deduction` | A named line taken off gross | CHECK `amount >= 0`. |
-| `setting` | Unconfirmed business rules as data | Key `(key, market)`. Seeded: `payout_period`. |
-| `user` | A login | `email` unique, lower-case. Argon2id `password_hash`. CHECK: `role = 'rider'` exactly when `rider_id` is set. `must_change_password` + `temp_password_expires_at` (72 h) for operator-issued temporary passwords. |
+| `payout_period` | One payroll run: a week (Monday to Sunday) or a month | `state` draft / calculated / approved / paid; `stale` when an import touches its dates after calculating; prepared and approved by two different Finance users. |
+| `payout` | One rider's payslip in a run | Unique `(period_id, rider_id)`. `held` (absconding), `flag` (why a person should look), `bank_status`. Net never goes below the floor. |
+| `payout_line`, `payout_deduction` | Earnings by client and kind; deductions naming their liability | A deduction records what was asked, taken and carried; a held one is shown but not taken. |
+| `setting` | Rules each operator sets | Key `(key, market)`: net-pay floor, deduction total %, absconding days, reconciliation gap, staff ID prefix. |
+| `user` | A login | `team` for operators: admin / ops / ops_lead / hr / finance / fleet (admin can do everything). `email` unique, lower-case. Argon2id `password_hash`. CHECK: `role = 'rider'` exactly when `rider_id` is set. `must_change_password` + `temp_password_expires_at` (72 h) for operator-issued temporary passwords. |
 | `operator_market` | Which markets an operator manages | Key `(user_id, market)`. |
 | `audit_event` | Logins, failed logins, permission denials, password events, exports | Ids and route names only, never personal data. No FK to `user`, so the trail outlives deletions. |
 

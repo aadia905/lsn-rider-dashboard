@@ -40,7 +40,7 @@ def test_board_filters_and_search(client):
     login(client, "op@example.com")
 
     def names(**args):
-        html = client.get("/operator/", query_string=args).get_data(as_text=True)
+        html = client.get("/operator/riders", query_string=args).get_data(as_text=True)
         return {n for n in ("Late Rider", "Fine Rider", "Gap 100% Rider", "Ksa Rider") if f">{n}<" in html}
 
     assert names() == {"Late Rider", "Fine Rider", "Gap 100% Rider"}
@@ -52,7 +52,7 @@ def test_board_filters_and_search(client):
     assert names(q="100%") == {"Gap 100% Rider"}  # % is literal, not a wildcard
     assert names(q="%") == {"Gap 100% Rider"}
     assert names(show="nonsense") == names()
-    assert "Missing: Medical test" in client.get("/operator/").get_data(as_text=True)
+    assert "Missing: Medical test" in client.get("/operator/riders").get_data(as_text=True)
 
 
 def test_csv_export_is_filtered_scoped_and_formula_safe(client):

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Deduction rules{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+<div class="page-head">
+  <div>
+    <h1>Deduction rules · {{ market }}</h1>
+    <p>Taken in this order, each within its limit. A limit can be lowered here, never raised past the law. All together at most {{ '%g' % total_pct }}% of the wage, and never below the net-pay floor.</p>
+  </div>
+  <div class="actions"><a class="btn secondary small" href="{{ url_for('operator.rules') }}">Try the rules</a></div>
+</div>
+<form method="post" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="scroll" role="region" aria-label="Deduction heads" tabindex="0">
+  <table class="board list">
+    <thead><tr><th scope="col">Order</th><th scope="col">Head</th><th scope="col">Legal basis</th><th scope="col">Limit</th><th scope="col" class="p2">Consent</th><th scope="col" class="p3">Schedule</th></tr></thead>
+    <tbody>
+    {% for h in heads %}
+      <tr>
+        <td><label class="visually-hidden" for="priority-{{ h.code }}">Order for {{ h.name }}</label><input class="num-input" id="priority-{{ h.code }}" name="priority-{{ h.code }}" value="{{ h.priority }}" inputmode="numeric" size="2"></td>
+        <td class="who">{{ h.name }}</td>
+        <td class="state">{% if h.legal_basis == 'listed' %}<span class="status is-later">Listed</span>{% elif h.legal_basis == 'not_listed' %}<span class="status is-60">Held: not listed</span>{% else %}<span class="status is-expired">Not allowed</span>{% endif %}</td>
+        <td>{% if h.cap_kind == 'total_only' %}Within the total{% else %}<label class="visually-hidden" for="cap-{{ h.code }}">Limit for {{ h.name }}</label><input class="num-input" id="cap-{{ h.code }}" name="cap-{{ h.code }}" value="{{ '%g' % h.cap_value }}" inputmode="decimal" size="4"> {{ '% of wage' if h.cap_kind == 'wage_pct' else "days' wage" }} <span class="muted small-print">(law: {{ '%g' % legal_max[h.code] }})</span>{% endif %}</td>
+        <td class="p2">{{ h.consent }}</td>
+        <td class="p3">{{ h.schedule }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <section class="panel">
+    <div class="panel-head"><h2>Protections</h2><span class="label">Articles 25 and 6</span></div>
+    <div class="panel-body inline-form">
+      <div class="field"><label for="net_floor_monthly">Net-pay floor a month (weekly: {{ weekly_floor }})</label><input id="net_floor_monthly" name="net_floor_monthly" value="{{ '%g' % floor }}" inputmode="decimal"></div>
+      <div class="field"><label for="deduction_total_pct">All deductions together, % of wage (at most 50)</label><input id="deduction_total_pct" name="deduction_total_pct" value="{{ '%g' % total_pct }}" inputmode="decimal"></div>
+    </div>
+    <div class="panel-body small-print">Visa and recruitment costs are never deducted. Fines, SIM and accommodation show on the payslip as held until legal confirms a basis.</div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Salary file (WPS)</h2><span class="label">Goes in every SIF file</span></div>
+    <div class="panel-body inline-form">
+      <div class="field"><label for="wps_employer_id">MOHRE establishment ID (13 digits)</label><input id="wps_employer_id" name="wps_employer_id" value="{{ wps_employer }}" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="wps_bank_code">Company bank routing code (9 digits)</label><input id="wps_bank_code" name="wps_bank_code" value="{{ wps_bank }}" inputmode="numeric" autocomplete="off"></div>
+    </div>
+  </section>
+  <div class="actions"><button type="submit" class="btn">Save rules</button></div>
+</form>
+{% endblock %}

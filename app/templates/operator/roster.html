@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, post, word %}
+{% block title %}Roster{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Roster{% if store %} · {{ store }}{% endif %}</h1>
+    <p>Week of {{ monday.strftime('%d %b %Y') }}{% if published %} · published{% endif %}. A blocked rider can't be given a slot; the gate comes from Compliance.</p>
+  </div>
+  <dl class="counts" aria-label="This week">
+    <div><dt>Shifts</dt><dd>{{ counts.rostered }}</dd></div>
+    <div class="{{ 'is-30' if counts.uncovered }}"><dt>Open shifts</dt><dd>{{ counts.uncovered }}</dd></div>
+    <div><dt>Blocked days</dt><dd>{{ counts.blocked }}</dd></div>
+  </dl>
+</div>
+<div class="board-tools">
+  <nav class="chips" aria-label="Stores">{% for s in stores %}<a href="{{ url_for('operator.roster', store=s, week=monday.isoformat()) }}"{% if s == store %} aria-current="page"{% endif %}>{{ s }}</a>{% endfor %}</nav>
+  <nav class="chips" aria-label="Week">
+    <a href="{{ url_for('operator.roster', store=store, week=(monday - timedelta(days=7)).isoformat()) }}">← Last week</a>
+    <a href="{{ url_for('operator.roster', store=store, week=(monday + timedelta(days=7)).isoformat()) }}">Next week →</a>
+  </nav>
+  <a href="{{ url_for('operator.attendance') }}">Attendance</a> <a href="{{ url_for('operator.leave') }}">Leave</a>
+</div>
+{% if store %}
+<div class="scroll" role="region" aria-label="Week grid" tabindex="0">
+<table class="board list compact roster">
+  <thead><tr><th scope="col">Rider</th>{% for d in days %}<th scope="col"{% if d == today %} aria-current="date"{% endif %}>{{ d.strftime('%a %d') }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in riders %}
+    <tr>
+      <td class="who"><a href="{{ url_for('operator.rider', rider_id=r.id) }}">{{ r.full_name }}</a><span class="sub mono">{{ r.code }} · {{ r.mode }}</span></td>
+      {% for d in days %}
+        {% set s = by_cell.get((r.id, d)) %}{% set gate = gates[d][r.id] %}
+        <td class="mono">{% if s %}{{ s.start }}–{{ s.end }}{{ post(url_for('operator.delete_shift', shift_id=s.id), '×', 'btn quiet small', aria='Remove shift ' ~ d.strftime('%a')) }}{% elif gate.status_reason %}<span class="muted">{{ gate.status_reason }}</span>{% elif not gate.can_roster %}{{ word('30', 'Blocked') }}{% else %}<span class="muted">Off</span>{% endif %}</td>
+      {% endfor %}
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">No riders work from this store.</td></tr>
+  {% endfor %}
+  {% for s in open_shifts %}
+    <tr><td>{{ word('30', 'Open shift') }}<span class="sub">{{ s.mode }} needs cover</span></td>{% for d in days %}<td class="mono">{% if d == s.shift_date %}{{ s.start }}–{{ s.end }}{{ post(url_for('operator.delete_shift', shift_id=s.id), '×', 'btn quiet small', aria='Remove open shift') }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Add a shift</h2></div>
+    <form class="panel-body" method="post" action="{{ url_for('operator.add_shift') }}" novalidate>
+      {{ form.hidden_tag() }}<input type="hidden" name="store" value="{{ store }}">
+      {{ field(form.rider) }}{{ field(form.shift_date) }}
+      <div class="pair">{{ field(form.start, 'off') }}{{ field(form.end, 'off') }}{{ field(form.break_at, 'off') }}</div>
+      <button type="submit" class="btn secondary small">Add shift</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>The week</h2></div>
+    <div class="panel-body row-actions">
+      {{ post(url_for('operator.roster_week', action='copy'), 'Copy last week', 'btn secondary small', hidden={'store': store, 'week': monday.isoformat()}) }}
+      {{ post(url_for('operator.roster_week', action='publish'), 'Publish to riders', 'btn small', hidden={'store': store, 'week': monday.isoformat()}) }}
+    </div>
+    <p class="panel-body small-print">Copying skips riders blocked on the new dates: their slots stay as open shifts.</p>
+  </section>
+</div>
+{% else %}
+<p class="muted">No stores yet. Give riders a store on their details page.</p>
+{% endif %}
+{% endblock %}

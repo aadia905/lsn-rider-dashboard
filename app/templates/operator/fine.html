@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Fine {{ fine.fine_number }}{% endblock %}
+{% block content %}
+<div class="narrow panel">
+  <div class="panel-head"><span>Traffic fine</span><span class="label">{{ fine.status | replace('_', ' ') | capitalize }}</span></div>
+  <div class="panel-body">
+    <h1>{{ fine.plate }} · {{ fine.amount | aed }}</h1>
+    <dl class="facts">
+      <div><dt class="label">Fine number</dt><dd>{{ fine.fine_number }}</dd></div>
+      <div><dt class="label">When</dt><dd>{{ fine.fine_at.strftime('%d %b %Y %H:%M') }}</dd></div>
+      <div><dt class="label">Rider</dt><dd>{{ fine.rider.full_name ~ ' (' ~ fine.rider.code ~ ')' if fine.rider else 'Not matched' }}</dd></div>
+    </dl>
+    <p class="muted">{{ fine.match_how }}{% if fine.dispute_note %} · Dispute: {{ fine.dispute_note }}{% endif %}</p>
+    <form method="post" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="pick">
+      <div class="field"><label for="rider">Pick the rider</label><select id="rider" name="rider">{% for r in riders %}<option value="{{ r.id }}"{% if r.id == fine.rider_id %} selected{% endif %}>{{ r.code }} · {{ r.full_name }}</option>{% endfor %}</select></div>
+      <button type="submit" class="btn secondary small">Match to rider</button>
+    </form>
+    {% if fine.status == 'matched' %}
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="raise">
+      <p>Raising it adds it to the liability book. Fines aren't clearly listed in the law, so it stays held on the payslip until legal confirms a basis.</p>
+      <button type="submit" class="btn small">Raise deduction</button></form>
+    {% endif %}
+    <form method="post" class="inline-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="dispute">
+      <div class="field"><label for="note">Dispute note</label><input id="note" name="note" maxlength="200" autocomplete="off"></div>
+      <button type="submit" class="btn quiet small">Record dispute</button></form>
+    <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="waive">
+      <button type="submit" class="btn quiet small">Waive (operator pays)</button></form>
+    <p><a href="{{ url_for('operator.fleet') }}">Back to fleet</a></p>
+  </div>
+</div>
+{% endblock %}

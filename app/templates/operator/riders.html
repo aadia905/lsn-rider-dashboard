@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status, market_chips, word %}
+{% block title %}Riders{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Riders · {{ market or g.user.markets | join(' + ') }}</h1>
+    <p>Soonest expiry first. One rider, many clients; the roster gate is worked out from documents, cases and policy, never typed.</p>
+  </div>
+  <dl class="counts" aria-label="Onboarding">
+    {% for label, hint, n in funnel %}<div{% if loop.last %} class="is-ready"{% endif %}><dt title="{{ hint }}">{{ loop.index }}. {{ label }}</dt><dd>{{ n }}</dd></div>{% endfor %}
+  </dl>
+</div>
+<div class="board-tools">
+  <a class="btn small" href="{{ url_for('operator.new_rider') }}">Add rider</a>
+  <a class="btn secondary small" href="{{ url_for('operator.migrate') }}">Bulk onboard</a>
+  <form class="search" method="get" action="{{ url_for('operator.riders') }}" role="search">
+    <label for="q" class="visually-hidden">Find a rider by name or staff ID</label>
+    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Name or staff ID" autocomplete="off">
+    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
+    <button type="submit" class="btn secondary small">Find</button>
+  </form>
+  {{ market_chips('operator.home', market, {'show': show, 'q': q or None}) }}
+  <nav class="chips" aria-label="Show only">
+    <a href="{{ url_for('operator.riders', q=q or None, market=market) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
+    {% for key, label in filters.items() %}
+    <a href="{{ url_for('operator.riders', show=key, q=q or None, market=market) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
+</div>
+<table class="board linked">
+  <thead>
+    <tr>
+      <th scope="col" class="p2">Expires</th>
+      <th scope="col">Days</th>
+      <th scope="col">Rider</th>
+      <th scope="col" class="p2">Document</th>
+      <th scope="col">Status</th>
+      <th scope="col">Roster gate</th>
+      <th scope="col" class="p3 num">Owes</th>
+      <th scope="col" class="action"><span class="p2">Login</span></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for rider in page.items %}
+    {% set doc = next_doc.get(rider.id) %}
+    {% set days = (doc.expiry_date - today).days if doc else None %}
+    <tr>
+      <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
+      <td class="days">{% if doc %}{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small>{% else %}—{% endif %}</td>
+      {% set gate = gates[rider.id] %}
+      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="mono">{{ rider.code }}</span>{% for link in rider.client_links %} · {{ link.client.name }}{% if link.store and loop.first %} {{ link.store }}{% endif %}{% endfor %} · </span><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>
+      <td class="p2">{{ doc.document_type.name if doc else '—' }}</td>
+      <td class="state">{% if doc %}{{ status(doc.expiry_date, today) }}{% else %}<span class="status is-none">None</span>{% endif %}</td>
+      <td class="state">{% if gate.status_reason %}<span class="muted">{{ gate.label }}</span>{% elif gate.roster == 'block' or gate.vehicle == 'block' %}{{ word('30', gate.label) }}{% elif gate.roster == 'warn' %}{{ word('60', 'Warn: ' ~ gate.reasons[0]) }}{% else %}{{ word('later', 'Eligible') }}{% endif %}</td>
+      <td class="p3 num">{{ '{:,.2f}'.format(owes.get(rider.id, 0)) }}</td>
+      <td class="action">
+        {% if rider.user %}
+        <a class="btn quiet small" href="{{ url_for('operator.confirm_reset', rider_id=rider.id) }}" aria-label="Reset password for {{ rider.full_name }}">Reset password</a>
+        {% else %}
+        <a class="btn small" href="{{ url_for('operator.create_login', rider_id=rider.id) }}" aria-label="Create login for {{ rider.full_name }}">Create login</a>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">{% if show or q %}No riders match. <a href="{{ url_for('operator.riders') }}">Show all riders</a>{% else %}No riders in your market yet. Run <code>flask seed</code> to load the fake data set.{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if page.pages > 1 %}
+<nav class="pager" aria-label="Pages">
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.prev_num, show=show, q=q or None, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
+  <span>Page {{ page.page }} of {{ page.pages }}</span>
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.next_num, show=show, q=q or None, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

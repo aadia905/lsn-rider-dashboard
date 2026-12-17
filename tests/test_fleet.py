@@ -122,7 +122,7 @@ def test_operator_rider_page_shows_everything_but_full_document_numbers(client):
         assert text in page, text
     assert doc.document_number not in page and doc.document_number[-4:] in page  # masked
     assert "rider_viewed" in events_logged()
-    assert f'href="/operator/riders/{rider.id}"' in client.get("/operator/").get_data(as_text=True)
+    assert f'href="/operator/riders/{rider.id}"' in client.get("/operator/riders").get_data(as_text=True)
 
 
 def test_operator_rider_page_is_market_scoped(client):

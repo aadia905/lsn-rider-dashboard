@@ -16,6 +16,7 @@ def routes(app, prefix=""):
         if rule.endpoint in PUBLIC_ENDPOINTS or not rule.endpoint.startswith(prefix):
             continue
         url = re.sub(r"<uuid:\w+>", str(uuid.uuid4()), rule.rule)
+        url = re.sub(r"<any\(([\w-]+)[^>]*\):\w+>", r"\1", url)  # the first allowed value
         method = "GET" if "GET" in rule.methods else "POST"
         yield rule.endpoint, method, url
 
@@ -52,7 +53,7 @@ def test_operator_cannot_reach_rider_in_another_market(client):
     assert client.get(f"/operator/riders/{other.id}/login").status_code == 404
     assert client.get(f"/operator/riders/{other.id}/reset-password").status_code == 404
     assert client.post(f"/operator/riders/{other.id}/reset-password").status_code == 404
-    assert "Other Market Rider" not in client.get("/operator/").get_data(as_text=True)
+    assert "Other Market Rider" not in client.get("/operator/riders").get_data(as_text=True)
 
 
 def test_rider_sees_only_their_own_page(client):

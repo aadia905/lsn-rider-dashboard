@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Bulk onboard{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.riders') }}">← All riders</a></p>
+<h1>Bulk onboard from the sheets</h1>
+<p>Check first: a dry run lists what would happen and saves nothing. Riders keep their staff IDs. A duplicate phone, Emirates ID or staff ID is held until merged. Import riders before their opening balances.</p>
+<div class="two-col">
+  {% for k, title, note in [('riders', 'Riders', 'staff_id, full_name, nationality, mode, then optional phone, platform_id, client, store, iban and each document number with its expiry.'),
+                            ('balances', 'Opening balances', 'staff_id, head (loan, damage, penalty...), description, amount, then optional monthly_instalment and consent (yes or no).')] %}
+  <section class="panel">
+    <div class="panel-head"><h2>{{ title }}</h2><a class="label" href="{{ url_for('operator.import_template', kind=k) }}">Template</a></div>
+    <form class="panel-body" method="post" enctype="multipart/form-data" novalidate>
+      {{ form.hidden_tag() }}<input type="hidden" name="kind" value="{{ k }}">
+      <div class="field"><label for="file-{{ k }}">CSV file</label><input id="file-{{ k }}" name="file" type="file" accept=".csv,text/csv"></div>
+      <p class="small-print muted">{{ note }}</p>
+      <div class="checks"><label><input type="checkbox" name="save" value="yes"> Save if the dry run is clean</label></div>
+      <button type="submit" class="btn secondary small">Check file</button>
+    </form>
+  </section>
+  {% endfor %}
+</div>
+{% if report %}
+<section class="panel">
+  <div class="panel-head"><h2>Dry run: {{ kind }}</h2><span class="label">Nothing saved</span></div>
+  <dl class="segments">{% for k, v in report.counts.items() %}<div><dt class="label">{{ k | replace('_', ' ') }}</dt><dd>{{ v }}</dd></div>{% endfor %}</dl>
+  {% if report.problems %}<ul class="problems">{% for p in report.problems %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}<p class="panel-body">No problems. Tick "Save" and send the file again to import it.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

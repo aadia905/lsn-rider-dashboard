@@ -54,14 +54,15 @@
 <h2>My pay</h2>
 {% for p in pay %}
 <section class="panel ledger">
-  <div class="panel-head"><h3>{{ p.period.start_date.strftime('%B %Y') }}</h3><span class="label">Final</span></div>
+  <div class="panel-head"><h3>{{ p.period.title }}</h3><span class="label">Paid</span></div>
   <dl>
-    <div><dt>Salary</dt><dd>{{ p.gross | aed }}</dd></div>
-    {% for d in p.deductions %}<div class="deduction"><dt>{{ d.name }}</dt><dd>− {{ d.amount | aed }}</dd></div>{% endfor %}
+    <div><dt>Earned</dt><dd>{{ p.gross | aed }}</dd></div>
+    <div class="deduction"><dt>Deductions</dt><dd>− {{ (p.gross - p.net) | aed }}</dd></div>
     <div class="net"><dt>Net pay</dt><dd>{{ p.net | aed }}</dd></div>
   </dl>
 </section>
 {% else %}
-<p class="muted">No pay to show yet. Each month appears here once your operator closes it.</p>
+<p class="muted">No pay to show yet. Each week appears here once it is paid.</p>
 {% endfor %}
+<p><a href="{{ url_for('rider.pay') }}">See every payslip and what you owe</a> · <a href="{{ url_for('rider.help') }}">Ask about pay or ask for leave</a></p>
 {% endblock %}

@@ -1,73 +1,70 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, counts_bar, market_chips %}
-{% block title %}Riders{% endblock %}
+{% from "_macros.html" import word %}
+{% block title %}Home{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Riders · {{ market or g.user.markets | join(' + ') }}</h1>
-    <p>Soonest expiry first. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
+    <h1>Today, {{ today.strftime('%A %d %B') }}</h1>
+    <p>What is blocking riders, pay or payout right now.</p>
   </div>
-  {{ counts_bar(counts) }}
+  <dl class="counts" aria-label="Today">
+    <div><dt><a href="{{ url_for('operator.riders') }}">Eligible to roster</a></dt><dd>{{ eligible }}<small> of {{ active }}</small></dd></div>
+    <div class="{{ 'is-30' if blocked }}"><dt><a href="{{ url_for('operator.roster') }}">Blocked today</a></dt><dd>{{ blocked }}</dd></div>
+    <div><dt><a href="{{ url_for('operator.attendance') }}">Orders a day</a></dt><dd>{{ opd if opd is not none else '—' }}</dd></div>
+    <div><dt><a href="{{ url_for('operator.attendance') }}">Idle share</a></dt><dd>{{ ('%d%%' % idle) if idle is not none else '—' }}</dd></div>
+    <div><dt><a href="{{ url_for('operator.liabilities') }}">Owed to you</a></dt><dd>{{ '{:,.0f}'.format(owed) }}</dd></div>
+  </dl>
 </div>
+
 <div class="board-tools">
   <a class="btn small" href="{{ url_for('operator.new_rider') }}">Add rider</a>
-  <form class="search" method="get" action="{{ url_for('operator.home') }}" role="search">
-    <label for="q" class="visually-hidden">Find a rider by name</label>
-    <input id="q" name="q" type="search" value="{{ q }}" placeholder="Find a rider by name" autocomplete="off">
-    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
-    {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
-    <button type="submit" class="btn secondary small">Find</button>
-  </form>
-  {{ market_chips('operator.home', market, {'show': show, 'q': q or None}) }}
-  <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.home', q=q or None, market=market) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
-    {% for key, label in filters.items() %}
-    <a href="{{ url_for('operator.home', show=key, q=q or None, market=market) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
+  <a class="btn secondary small" href="{{ url_for('operator.pay_runs') }}">Run payroll</a>
 </div>
-<table class="board linked">
-  <thead>
-    <tr>
-      <th scope="col" class="p2">Expires</th>
-      <th scope="col">Days</th>
-      <th scope="col">Rider</th>
-      <th scope="col" class="p2">Document</th>
-      <th scope="col">Status</th>
-      <th scope="col" class="p3">Partner</th>
-      <th scope="col" class="action"><span class="p2">Login</span></th>
-    </tr>
-  </thead>
+
+<h2>Work queue</h2>
+<p class="muted">Exceptions only, most urgent first. Clear rows never appear here.</p>
+<table class="board list linked queue">
+  <thead><tr><th scope="col">Severity</th><th scope="col">What needs doing</th><th scope="col" class="p2">Owner</th><th scope="col" class="p2">Due</th><th scope="col" class="action">Next step</th></tr></thead>
   <tbody>
-  {% for rider in page.items %}
-    {% set doc = next_doc.get(rider.id) %}
-    {% set days = (doc.expiry_date - today).days if doc else None %}
+  {% for item in queue %}
+    {% set key, label = severity[item.severity] %}
     <tr>
-      <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
-      <td class="days">{% if doc %}{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small>{% else %}—{% endif %}</td>
-      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>
-      <td class="p2">{{ doc.document_type.name if doc else '—' }}</td>
-      <td class="state">{% if doc %}{{ status(doc.expiry_date, today) }}{% else %}<span class="status is-none">None</span>{% endif %}</td>
-      <td class="p3 muted">{{ rider.manpower_partner or '—' }}</td>
-      <td class="action">
-        {% if rider.user %}
-        <a class="btn quiet small" href="{{ url_for('operator.confirm_reset', rider_id=rider.id) }}" aria-label="Reset password for {{ rider.full_name }}">Reset password</a>
-        {% else %}
-        <a class="btn small" href="{{ url_for('operator.create_login', rider_id=rider.id) }}" aria-label="Create login for {{ rider.full_name }}">Create login</a>
-        {% endif %}
-      </td>
+      <td class="state">{{ word(key, label) }}</td>
+      <td class="who"><a class="row-link" href="{{ item.link }}">{{ item.title }}</a><span class="sub">{{ item.detail }}<span class="on-phone"> · {{ item.owner }} · {{ item.due }}</span></span></td>
+      <td class="p2">{{ item.owner }}</td>
+      <td class="p2 date">{{ item.due }}</td>
+      <td class="action"><span class="btn quiet small">{{ item.action }}</span></td>
     </tr>
   {% else %}
-    <tr><td colspan="7" class="empty">{% if show or q %}No riders match. <a href="{{ url_for('operator.home') }}">Show all riders</a>{% else %}No riders in your market yet. Run <code>flask seed</code> to load the fake data set.{% endif %}</td></tr>
+    <tr><td colspan="5" class="empty">Nothing is blocking riders, pay or payout. Good.</td></tr>
   {% endfor %}
   </tbody>
 </table>
-{% if page.pages > 1 %}
-<nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.prev_num, show=show, q=q or None, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
-  <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.home', page=page.next_num, show=show, q=q or None, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
-</nav>
-{% endif %}
+
+<div class="two-col">
+  {% if run %}
+  <section class="panel">
+    <div class="panel-head"><h2>{{ run.title }}</h2><a class="label" href="{{ url_for('operator.run', period_id=run.id) }}">Open payroll run</a></div>
+    <ol class="steps">
+      {% for step, state, key in steps %}<li><span>{{ loop.index }}. {{ step }}</span>{{ word(key, state) }}</li>{% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  <section class="panel">
+    <div class="panel-head"><h2>Documents by expiry</h2><a class="label" href="{{ url_for('operator.expiring') }}">Expiring</a></div>
+    <div class="scroll" role="region" aria-label="Documents by expiry" tabindex="0">
+    <table class="board list compact">
+      <thead><tr><th scope="col">Document</th><th scope="col" class="num">Expired</th><th scope="col" class="num">≤30 d</th><th scope="col" class="num">31–60 d</th><th scope="col" class="num">None</th></tr></thead>
+      <tbody>
+      {% for name, n in matrix %}
+        <tr><td>{{ name }}</td>
+          <td class="num">{% if n[0] %}{{ word('expired', n[0]) }}{% else %}0{% endif %}</td>
+          <td class="num">{% if n[1] %}{{ word('30', n[1]) }}{% else %}0{% endif %}</td>
+          <td class="num">{{ n[2] }}</td><td class="num">{{ n[3] }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </section>
+</div>
 {% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post %}
+{% block title %}Liability book{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+<div class="page-head">
+  <div>
+    <h1>Liability book</h1>
+    <p>Everything riders owe, recovered by the deduction rules. Paused (frozen) items belong to absconded riders. A write-off needs two people.</p>
+  </div>
+  <dl class="counts" aria-label="Owed">
+    <div><dt>Total owed</dt><dd>{{ '{:,.0f}'.format(total) }}</dd></div>
+    {% for code, amount in by_head.items() %}<div><dt>{{ heads.get(code, code) }}</dt><dd>{{ '{:,.0f}'.format(amount) }}</dd></div>{% endfor %}
+  </dl>
+</div>
+<div class="scroll" role="region" aria-label="Liabilities" tabindex="0">
+<table class="board list">
+  <thead><tr><th scope="col">Rider</th><th scope="col">What</th><th scope="col" class="num p2">Per month</th><th scope="col" class="num">Outstanding</th><th scope="col" class="p3">State</th><th scope="col" class="action"><span class="visually-hidden">Write-off</span></th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr>
+      <td class="who"><a href="{{ url_for('operator.rider', rider_id=item.rider_id) }}">{{ item.rider.full_name }}</a><span class="sub mono">{{ item.rider.code }}</span></td>
+      <td>{{ item.description }}<span class="sub">{{ heads.get(item.head_code, item.head_code) }}{% if item.head_code == 'loan' and not item.consent_on_file %} · no written consent: not deducted{% endif %}</span></td>
+      <td class="num p2">{{ '{:,.2f}'.format(item.monthly_instalment) if item.monthly_instalment else 'one-off' }}</td>
+      <td class="num">{{ '{:,.2f}'.format(item.outstanding) }}</td>
+      <td class="p3">{{ 'Paused' if item.status == 'frozen' else 'Recovering' }}</td>
+      <td class="action">{% if item.writeoff_requested_by %}{{ post(url_for('operator.write_off', item_id=item.id, step='approve'), 'Approve write-off', 'btn small') }}{% else %}{{ post(url_for('operator.write_off', item_id=item.id, step='request'), 'Ask to write off', 'btn quiet small') }}{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="empty">Nobody owes anything.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, post, word %}
+{% block title %}Compliance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Compliance</h1>
+    <p>Eight workflows. Cases open by themselves from documents, vehicles and logins, and close when the cause is gone.</p>
+  </div>
+  <nav class="chips" aria-label="Also">
+    <a href="{{ url_for('operator.cards') }}">Emirates ID cards</a>
+    <a href="{{ url_for('operator.leave') }}">Leave</a>
+    <a href="{{ url_for('operator.grievances') }}">Grievances</a>
+  </nav>
+</div>
+
+<nav class="chips workflows" aria-label="Workflows">
+  {% for key, w in workflows.items() %}<a href="{{ url_for('operator.compliance_page', wf=key) }}"{% if key == wf %} aria-current="page"{% endif %}>{{ w[0] }} <span class="nav-count">{{ open_counts.get(key, 0) }}</span></a>{% endfor %}
+</nav>
+
+{% set w = workflows[wf] %}
+<section class="panel">
+  <div class="panel-head"><h2>{{ w[0] }}</h2><span class="label">Owner: {{ teams[w[4]] }}</span></div>
+  <dl class="facts prose">
+    <div><dt class="label">Starts</dt><dd>{{ w[1] }}</dd></div>
+    <div><dt class="label">Gate</dt><dd>{{ w[2] }}</dd></div>
+    <div><dt class="label">Money</dt><dd>{{ w[3] }}</dd></div>
+  </dl>
+  <ol class="steps">{% for stage, what in w[5] %}<li><span><span class="mono">{{ loop.index }}</span> {{ stage }}</span><span class="muted small-print">{{ what }}</span></li>{% endfor %}</ol>
+</section>
+
+<div class="scroll" role="region" aria-label="Open cases" tabindex="0">
+<table class="board list">
+  <thead><tr><th scope="col">Case</th><th scope="col">Step</th><th scope="col" class="p2">Owner</th><th scope="col" class="p2">Due</th><th scope="col" class="action"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {% for case in cases %}
+    <tr>
+      <td class="who">{% if case.rider_id %}<a href="{{ url_for('operator.rider', rider_id=case.rider_id) }}">{{ case.title }}</a>{% else %}{{ case.title }}{% endif %}{% if case.detail %}<span class="sub">{{ case.detail }}</span>{% endif %}</td>
+      <td>{{ case.stage }}/{{ w[5] | length }} · {{ w[5][case.stage - 1][0] }}</td>
+      <td class="p2">{{ owners.get(case.owner_user) or 'Nobody yet' }}</td>
+      <td class="p2 state">{% if case.due_date %}{% if case.due_date < today %}{{ word('expired', case.due_date.strftime('%d %b')) }}{% elif (case.due_date - today).days <= 7 %}{{ word('30', case.due_date.strftime('%d %b')) }}{% else %}{{ case.due_date.strftime('%d %b') }}{% endif %}{% else %}—{% endif %}</td>
+      <td class="action row-actions">
+        {% if not case.owner_user %}{{ post(url_for('operator.case_action', case_id=case.id, action='take'), 'Take it', 'btn quiet small') }}{% endif %}
+        {{ post(url_for('operator.case_action', case_id=case.id, action='advance'), 'Close' if case.stage == w[5] | length else 'Next step', 'btn small') }}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">No open {{ w[0] | lower }} cases.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head" id="new-case"><h2>Open a case</h2><span class="label">By hand</span></div>
+    <form class="panel-body" method="post" action="{{ url_for('operator.new_case') }}" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.workflow) }}{{ field(form.rider) }}{{ field(form.title, 'off') }}{{ field(form.due) }}
+      <button type="submit" class="btn secondary small">Open case</button>
+    </form>
+  </section>
+  <section class="panel" id="performance">
+    <div class="panel-head"><h2>Performance</h2><span class="label">{{ flags | length }} open</span></div>
+    <ul class="todo-list">
+      {% for f in flags %}<li><span><a href="{{ url_for('operator.rider', rider_id=f.rider_id) }}">{{ f.rider.code }}</a> {{ f.flag }}{% if f.intervention %}<span class="sub">{{ f.intervention }}{% if f.action_plan %} · {{ f.action_plan }}{% endif %} · review {{ f.review_date.strftime('%d %b') }}</span>{% endif %}</span>{{ post(url_for('operator.resolve_flag', flag_id=f.id), 'Resolved', 'btn quiet small') }}</li>
+      {% else %}<li><span class="muted">No riders flagged.</span></li>{% endfor %}
+    </ul>
+    <form class="panel-body" method="post" action="{{ url_for('operator.new_flag') }}" novalidate>
+      {{ perf_form.hidden_tag() }}
+      {{ field(perf_form.rider) }}{{ field(perf_form.flag, 'off') }}{{ field(perf_form.intervention, 'off') }}{{ field(perf_form.action_plan, 'off') }}{{ field(perf_form.review_date) }}
+      <button type="submit" class="btn secondary small">Flag rider</button>
+    </form>
+  </section>
+</div>
+
+<section class="panel" id="policy">
+  <div class="panel-head"><h2>Gate policy · {{ market }}</h2><span class="label">What each condition does</span></div>
+  <form method="post" action="{{ url_for('operator.gate_policy') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="market" value="{{ market }}">
+    <div class="scroll" role="region" aria-label="Gate policy" tabindex="0">
+    <table class="board list compact">
+      <thead><tr><th scope="col">Condition</th><th scope="col">Roster</th><th scope="col">Vehicle</th><th scope="col">Payout</th><th scope="col" class="p2">Platform ID</th><th scope="col" class="p2">Who can override</th></tr></thead>
+      <tbody>
+      {% for key, row in policy.items() %}
+        <tr>
+          <td>{{ conditions[key][0] }}</td>
+          {% for column, options in [('roster', ['block', 'warn', 'off']), ('vehicle', ['block', 'warn', 'off'])] %}
+          <td>{% if can_edit %}<label class="visually-hidden" for="{{ key }}-{{ column }}">{{ column }}</label><select id="{{ key }}-{{ column }}" name="{{ key }}-{{ column }}">{% for o in options %}<option value="{{ o }}"{% if row[column] == o %} selected{% endif %}>{{ o | capitalize }}</option>{% endfor %}</select>{% else %}{{ row[column] | capitalize }}{% endif %}</td>
+          {% endfor %}
+          <td>{% if can_edit %}<label class="visually-hidden" for="{{ key }}-payout">payout</label><select id="{{ key }}-payout" name="{{ key }}-payout">{% for o, label in payout_words.items() %}<option value="{{ o }}"{% if row.payout == o %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ payout_words[row.payout] }}{% endif %}</td>
+          <td class="p2">{% if can_edit %}<label class="visually-hidden" for="{{ key }}-platform_id">platform ID</label><select id="{{ key }}-platform_id" name="{{ key }}-platform_id">{% for o in ['block', 'warn', 'off'] %}<option value="{{ o }}"{% if row.platform_id == o %} selected{% endif %}>{{ o | capitalize }}</option>{% endfor %}</select>{% else %}{{ row.platform_id | capitalize }}{% endif %}</td>
+          <td class="p2">{% if can_edit %}<label class="visually-hidden" for="{{ key }}-override_team">override</label><select id="{{ key }}-override_team" name="{{ key }}-override_team"><option value="">Nobody</option>{% for t, label in teams.items() %}<option value="{{ t }}"{% if row.override_team == t %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}{{ teams.get(row.override_team, 'Nobody') }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% if can_edit %}<div class="panel-body"><button type="submit" class="btn secondary small">Save policy</button></div>{% endif %}
+  </form>
+</section>
+{% endblock %}

@@ -1,39 +1,97 @@
 {% extends "base.html" %}
+{% from "_macros.html" import field, post, word %}
 {% block title %}Fleet{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Fleet · {{ g.user.markets | join(' + ') }}</h1>
-    <p>Soonest service first. Riders add their own vehicle; you can add pool vehicles. <a href="{{ url_for('operator.new_asset') }}">Add vehicle</a></p>
+    <p>Who holds which vehicle, minute by minute. Traffic fines match to the rider who held the plate at that time.</p>
   </div>
-  <dl class="counts" aria-label="Vehicles by type">
-    <div><dt>Bikes</dt><dd>{{ by_type['bike'] }}</dd></div>
-    <div><dt>Cycles</dt><dd>{{ by_type['cycle'] }}</dd></div>
-    <div><dt>Cars</dt><dd>{{ by_type['car'] }}</dd></div>
+  <dl class="counts" aria-label="Fines">
+    <div class="{{ 'is-30' if counts.get('unmatched') }}"><dt>Fines to match</dt><dd>{{ counts.get('unmatched', 0) }}</dd></div>
+    <div><dt>Matched</dt><dd>{{ counts.get('matched', 0) }}</dd></div>
+    <div><dt>Disputed</dt><dd>{{ counts.get('disputed', 0) }}</dd></div>
+    <div><dt>Raised</dt><dd>{{ counts.get('deduction_raised', 0) }}</dd></div>
   </dl>
 </div>
+<div class="board-tools">
+  <a class="btn small" href="{{ url_for('operator.new_asset') }}">Add vehicle</a>
+  <a class="btn secondary small" href="{{ url_for('operator.new_damage') }}">Log damage</a>
+  <a class="btn secondary small" href="{{ url_for('operator.claim') }}">Insurance claim</a>
+</div>
+
+<h2>Traffic fines</h2>
+<div class="two-col">
+  <form class="panel panel-body" method="post" action="{{ url_for('operator.upload_fines') }}" enctype="multipart/form-data" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.file) }}
+    <p class="small-print muted">Columns: fine_number, plate, fine_at (YYYY-MM-DD HH:MM), amount. Re-uploading skips fines already here.</p>
+    <button type="submit" class="btn secondary small">Upload fines</button>
+  </form>
+  <form class="panel panel-body" method="get">
+    <h3>Who had this plate?</h3>
+    <div class="pair">
+      <div class="field"><label for="plate">Plate</label><input id="plate" name="plate" value="{{ lookup[0] if lookup else '' }}" autocomplete="off"></div>
+      <div class="field"><label for="at">At</label><input id="at" name="at" type="datetime-local" value="{{ lookup[1].strftime('%Y-%m-%dT%H:%M') if lookup else '' }}"></div>
+    </div>
+    <button type="submit" class="btn secondary small">Look up</button>
+    {% if lookup %}<p>{% if lookup[2] %}<strong>{{ lookup[2].rider.full_name }}</strong> ({{ lookup[2].rider.code }}), from {{ (lookup[2].assigned_at | local).strftime('%d %b %H:%M') }}.{% else %}Nobody held {{ lookup[0] }} then.{% endif %}</p>{% endif %}
+  </form>
+</div>
+<div class="scroll" role="region" aria-label="Fines" tabindex="0">
 <table class="board list linked">
-  <thead>
-    <tr>
-      <th scope="col">Plate</th>
-      <th scope="col">Type</th>
-      <th scope="col">Rider</th>
-      <th scope="col" class="p2">Owner</th>
-      <th scope="col" class="p3">Next service</th>
-    </tr>
-  </thead>
+  <thead><tr><th scope="col">Fine</th><th scope="col">When</th><th scope="col">Rider</th><th scope="col" class="num">Amount</th><th scope="col">State</th></tr></thead>
   <tbody>
-  {% for a in assets %}
+  {% for f in fines %}
     <tr>
-      <td class="days"><a class="row-link" href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a></td>
-      <td class="state">{{ a.type | capitalize }}</td>
-      <td class="who">{% if a.rider %}<a href="{{ url_for('operator.rider', rider_id=a.rider.id) }}">{{ a.rider.full_name }}</a>{% else %}Pool (not assigned){% endif %}</td>
-      <td class="p2 muted">{{ a.owner | capitalize }}</td>
-      <td class="p3">{% if a.next_service_due %}{{ a.next_service_due.strftime('%d %b %Y') }}{% set d = (a.next_service_due - today).days %}<span class="sub">{{ 'Overdue by ' ~ (-d) ~ ' days' if d < 0 else ('Due today' if d == 0 else 'In ' ~ d ~ ' days') }}</span>{% else %}Not known yet{% endif %}</td>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.fine', fine_id=f.id) }}">{{ f.plate }}</a><span class="sub mono">{{ f.fine_number }}</span></td>
+      <td class="date">{{ f.fine_at.strftime('%d %b %H:%M') }}</td>
+      <td>{{ f.rider.code if f.rider else '—' }}<span class="sub">{{ f.match_how }}</span></td>
+      <td class="num">{{ '{:,.2f}'.format(f.amount) }}</td>
+      <td class="state">{% if f.status == 'unmatched' %}{{ word('30', 'Needs a person') }}{% elif f.status == 'disputed' %}{{ word('60', 'Disputed') }}{% elif f.status == 'matched' %}{{ word('90', 'Matched') }}{% else %}{{ word('later', f.status | replace('_', ' ') | capitalize) }}{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="empty">No vehicles yet. Riders add theirs from their own page.</td></tr>
+    <tr><td colspan="5" class="empty">No fines uploaded.</td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
+
+<h2>Vehicles</h2>
+<div class="scroll" role="region" aria-label="Vehicles" tabindex="0">
+<table class="board list linked">
+  <thead><tr><th scope="col">Plate</th><th scope="col">Custodian</th><th scope="col" class="p2">Owner</th><th scope="col">Next service</th><th scope="col" class="p3">Insurance</th></tr></thead>
+  <tbody>
+  {% for a in assets %}
+    <tr>
+      <td class="days"><a class="row-link" href="{{ url_for('operator.asset', asset_id=a.id) }}">{{ a.identifier }}</a><span class="sub">{{ a.type_label }}{% if a.status != 'ok' %} · {{ a.status | replace('_', ' ') }}{% endif %}</span></td>
+      <td class="who">{% if a.rider %}{{ a.rider.full_name }}<span class="sub mono">{{ a.rider.code }}{% if a.id in since %} · since {{ (since[a.id] | local).strftime('%d %b %H:%M') }}{% endif %}</span>{% else %}Pool{% endif %}</td>
+      <td class="p2 muted">{{ a.owner | capitalize }}</td>
+      <td>{% if a.next_service_due %}{% set d = (a.next_service_due - today).days %}{% if d < 0 %}{{ word('30', 'Overdue ' ~ (-d) ~ ' d') }}{% else %}{{ a.next_service_due.strftime('%d %b') }}{% endif %}{% else %}—{% endif %}{% if a.km_to_service is not none %}<span class="sub">{{ a.km_to_service }} km to go</span>{% endif %}</td>
+      <td class="p3">{% if a.insurance_expiry %}{% if a.insurance_expiry < today %}{{ word('expired', 'Lapsed') }}{% else %}{{ a.insurance_expiry.strftime('%d %b %Y') }}{% endif %}{% else %}—{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">No vehicles yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="two-col">
+  <section class="panel" id="damage">
+    <div class="panel-head"><h2>Damage</h2><span class="label">Charged after approval, within 5 days' wage</span></div>
+    <ul class="todo-list">
+      {% for d in damage %}<li><span>{{ d.asset.identifier }}: {{ d.description }}<span class="sub">{{ d.event_date.strftime('%d %b') }} · repair {{ '%.2f' % d.repair_cost }} · rider {{ '%.2f' % d.rider_charge }}{% if d.rider %} ({{ d.rider.code }}){% endif %}</span></span>
+        {% if d.state == 'pending' %}<span class="row-actions">{{ post(url_for('operator.damage_action', damage_id=d.id, action='approve'), 'Approve charge', 'btn small') }}{{ post(url_for('operator.damage_action', damage_id=d.id, action='claim'), 'Insurance', 'btn quiet small') }}{{ post(url_for('operator.damage_action', damage_id=d.id, action='waive'), 'Waive', 'btn quiet small') }}</span>{% else %}<span class="label">{{ d.state | replace('_', ' ') | capitalize }}</span>{% endif %}</li>
+      {% else %}<li><span class="muted">No damage logged.</span></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="panel" id="claims">
+    <div class="panel-head"><h2>Insurance claims</h2><span class="label">{{ claims | length }}</span></div>
+    <ul class="todo-list">
+      {% for c in claims %}<li><span><a href="{{ url_for('operator.claim', claim_id=c.id) }}">{{ c.policy_label }}</a><span class="sub">{{ c.incident_date.strftime('%d %b') }} · claimed {{ '%.2f' % c.claimed_amount }} · recovered {{ '%.2f' % c.recovered_amount }}</span></span><span class="label">{{ c.state | replace('_', ' ') | capitalize }}</span></li>
+      {% else %}<li><span class="muted">No claims.</span></li>{% endfor %}
+    </ul>
+  </section>
+</div>
 {% endblock %}

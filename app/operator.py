@@ -9,11 +9,14 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from .auth import issue_temp_password
 from wtforms.fields import SelectChoice
 
-from . import payouts
+from . import compliance, fleet, settings
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
-from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, ReviewForm, RiderForm, ServiceForm
-from .models import MARKET_TZ, OperatorMarket, PayoutPeriod, Asset, Document, DocumentType, MaintenanceEvent, Payout, Rider, User, db, today, utcnow
+from .forms import AssetForm, DocumentForm, IssueLoginForm, NewAssetForm, OperatorForm, OverrideForm, ReviewForm, RiderForm, ServiceForm
+from .models import (MARKET_TZ, TEAMS, Asset, AuditEvent, Client, ClientOrder, ComplianceCase, DailyActivity, DamageRecord, Document,
+                     DocumentType, GateOverride, Grievance, InsuranceClaim, LeaveRequest, LiabilityItem, MaintenanceEvent, OperatorMarket,
+                     Payout, PayoutPeriod, PerformanceFlag, Rider, RiderClient, RosterShift, TrafficFine, User, VehicleAssignment, db,
+                     today, utcnow)
 from .policy import audit, get_rider_or_404, riders_query, role_required, super_required
 
 bp = Blueprint("operator", __name__, url_prefix="/operator")
@@ -84,7 +87,8 @@ def expiring():
     return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window, market=market)
 
 
-FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login"}
+FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "nologin": "No login",
+           "onboarding": "Onboarding"}
 
 
 def _board_query():
@@ -94,7 +98,7 @@ def _board_query():
     if market := _market():
         query = query.where(Rider.market == market)
     if q := request.args.get("q", "").strip()[:80]:
-        query = query.where(Rider.full_name.icontains(q, autoescape=True))
+        query = query.where(sa.or_(Rider.full_name.icontains(q, autoescape=True), Rider.staff_id.icontains(q, autoescape=True)))
     current = sa.select(Document.rider_id).where(Document.state == "current")
     show = request.args.get("show")
     if show == "expired":
@@ -109,6 +113,8 @@ def _board_query():
         query = query.where(have < types)
     elif show == "nologin":
         query = query.where(~Rider.user.has())
+    elif show == "onboarding":
+        query = query.where(Rider.status == "onboarding")
     soonest = (
         sa.select(Document.rider_id, sa.func.min(Document.expiry_date).label("soonest"))
         .where(Document.state == "current")
@@ -132,13 +138,44 @@ def _board_rows(riders):
     return next_doc, missing
 
 
-@bp.get("/")
-def home():
-    """Riders ranked by the date their next document runs out, soonest first."""
+def owed(rider_ids) -> dict:
+    """What each rider still owes on the liability book."""
+    return dict(db.session.execute(sa.select(LiabilityItem.rider_id, sa.func.sum(LiabilityItem.outstanding)).where(
+        LiabilityItem.rider_id.in_(rider_ids), LiabilityItem.status.in_(("active", "frozen"))).group_by(LiabilityItem.rider_id)).all())
+
+
+def funnel() -> list[tuple[str, str, int]]:
+    """Onboarding, step by step (design: Riders and onboarding). A rider counts at the furthest step reached."""
+    riders = db.session.scalars(riders_query(g.user).where(Rider.status.in_(("onboarding", "active")))).all()
+    onboarding = [r for r in riders if r.status == "onboarding"]
+    _, missing = _board_rows(onboarding)
+    unchecked = {d.rider_id for d in db.session.scalars(_to_check())}
+    vehicles = {a.rider_id for a in db.session.scalars(sa.select(Asset).where(Asset.rider_id.in_([r.id for r in onboarding])))}
+    steps = {1: 0, 2: 0, 3: 0, 4: 0}
+    for r in onboarding:
+        step = 1 if r.user else 0
+        if step and not missing[r.id]:
+            step = 2
+            if r.id not in unchecked:
+                step = 3
+                if r.iban and r.iban_verified and (r.mode != "biker" or r.id in vehicles):
+                    step = 4
+        if step:
+            steps[step] += 1
+    gates = compliance.gates_for([r for r in riders if r.status == "active"], today())
+    return [("Invited", "Login sent", steps[1]), ("Documents uploaded", "Every required document", steps[2]),
+            ("Verified", "Uploads checked", steps[3]), ("Bank and vehicle set", "IBAN checked, vehicle assigned", steps[4]),
+            ("Ready to roster", "Active, every gate clear", sum(gt.can_roster for gt in gates.values()))]
+
+
+@bp.get("/riders")
+def riders():
+    """Riders ranked by the date their next document runs out, soonest first, with the gate worked out for today."""
     page = db.paginate(_board_query(), page=request.args.get("page", 1, type=int), per_page=50, max_per_page=50)
     next_doc, missing = _board_rows(page.items)
     show = request.args.get("show") if request.args.get("show") in FILTERS else None
-    return render_template("operator/home.html", page=page, next_doc=next_doc, missing=missing,
+    return render_template("operator/riders.html", page=page, next_doc=next_doc, missing=missing, gates=compliance.gates_for(page.items, today()),
+                           owes=owed([r.id for r in page.items]), funnel=funnel(),
                            filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80], market=_market())
 
 
@@ -198,19 +235,41 @@ def review(doc_id: uuid.UUID):
     return redirect(url_for("operator.uploads"))
 
 
-def _save_rider(form: RiderForm, rider: Rider) -> None:
-    # Only these fields come from the form: no mass assignment.
-    rider.full_name, rider.market, rider.nationality = form.full_name.data, form.market.data, form.nationality.data
+PROFILE = ("full_name", "market", "nationality", "deployment_date", "status", "mode", "manpower_partner", "visa_sponsor",
+           "accommodation", "emergency_contact_name", "bank_name", "iban_verified", "bank_routing_code", "sim_assigned", "bag_assigned",
+           "uniform_assigned")
+
+
+def next_staff_id(market: str) -> str:
+    """FH-0001, FH-0002...: unique, never reused (a migrated sheet keeps its own ids)."""
+    prefix = settings.get(market, "staff_prefix")
+    taken = db.session.scalars(sa.select(Rider.staff_id).where(Rider.staff_id.like(f"{prefix}-%"))).all()
+    numbers = [int(t.rsplit("-", 1)[1]) for t in taken if t.rsplit("-", 1)[1].isdigit()]
+    return f"{prefix}-{max(numbers, default=0) + 1:04d}"
+
+
+def _save_rider(form: RiderForm, rider: Rider) -> bool:
+    """Only these fields come from the form: no mass assignment. False if a unique value is taken."""
+    for name in PROFILE:
+        value = getattr(form, name).data
+        setattr(rider, name, value if value != "" else None)
     rider.phone = form.phone.data or None
+    rider.emergency_contact_phone = form.emergency_contact_phone.data or None
+    rider.iban = form.iban.data or None
+    rider.wps_person_id = form.wps_person_id.data or None
     rider.date_of_birth = form.date_of_birth.data.isoformat() if form.date_of_birth.data else None
-    rider.deployment_date, rider.status = form.deployment_date.data, form.status.data
-    rider.manpower_partner = form.manpower_partner.data or None
-    rider.salary, rider.salary_period = form.salary.data, form.salary_period.data  # a raise: closed months keep the old figure
-    rider.recovery_amount = form.recovery_amount.data or None
-    if rider.recovery_amount is None:
-        rider.recovery_start = None
-    elif rider.recovery_start is None:  # the 12 months start in the month the amount is first entered
-        rider.recovery_start = today(rider.market).replace(day=1)
+    platform_id = form.platform_id.data or None
+    if platform_id and db.session.scalar(sa.select(Rider.id).where(Rider.platform_id == platform_id, Rider.id != rider.id)):
+        form.platform_id.errors.append("Another rider has this platform ID.")
+        return False
+    rider.platform_id = platform_id
+    if rider.staff_id is None:
+        rider.staff_id = next_staff_id(rider.market)
+    keep = {link.client_id: link for link in rider.client_links}
+    rider.client_links = [keep.get(uuid.UUID(c)) or RiderClient(client_id=uuid.UUID(c)) for c in form.clients.data]
+    for link in rider.client_links:
+        link.store = form.store.data or None
+    return True
 
 
 def _rider_form(**prefill) -> RiderForm:
@@ -218,6 +277,8 @@ def _rider_form(**prefill) -> RiderForm:
     form.market.choices = [SelectChoice(m, m) for m in g.user.markets]  # never a market outside the operator's own
     if prefill.get("obj") and prefill["obj"].nationality not in NATIONALITIES:  # a value saved before the list existed stays valid
         form.nationality.choices.append(SelectChoice(prefill["obj"].nationality, prefill["obj"].nationality))
+    clients = db.session.scalars(sa.select(Client).where(Client.market.in_(g.user.markets)).order_by(Client.name)).all()
+    form.clients.choices = [SelectChoice(str(c.id), f"{c.name} ({c.pay_frequency})") for c in clients]
     return form
 
 
@@ -226,12 +287,14 @@ def new_rider():
     form = _rider_form()
     if form.validate_on_submit():
         rider = Rider()
-        _save_rider(form, rider)
         db.session.add(rider)
+        if not _save_rider(form, rider):
+            db.session.rollback()
+            return render_template("operator/rider_form.html", form=form, rider=None, next_id=next_staff_id(form.market.data or g.user.markets[0]))
         db.session.commit()
         audit("rider_created", g.user.id, f"rider={rider.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
-    return render_template("operator/rider_form.html", form=form, rider=None)
+    return render_template("operator/rider_form.html", form=form, rider=None, next_id=next_staff_id(form.market.data or g.user.markets[0]))
 
 
 @bp.route("/riders/<uuid:rider_id>/edit", methods=["GET", "POST"])
@@ -240,51 +303,89 @@ def edit_rider(rider_id: uuid.UUID):
     form = _rider_form(obj=rider)
     if not form.is_submitted():  # stored as ISO text (encrypted); `obj` would hand the field a string
         form.date_of_birth.data = date.fromisoformat(rider.date_of_birth) if rider.date_of_birth else None
+        form.clients.data = [str(link.client_id) for link in rider.client_links]
+        form.store.data = next((link.store for link in rider.client_links if link.store), None)
     if form.validate_on_submit():
-        _save_rider(form, rider)
+        if not _save_rider(form, rider):
+            db.session.rollback()
+            return render_template("operator/rider_form.html", form=form, rider=rider)
         db.session.commit()
         audit("rider_updated", g.user.id, f"rider={rider.id}")
         return redirect(url_for("operator.rider", rider_id=rider.id))
     return render_template("operator/rider_form.html", form=form, rider=rider)
 
 
+HISTORY_WORDS = {
+    "rider_created": "Rider added", "rider_updated": "Profile edited", "document_uploaded": "Document added",
+    "upload_checked": "Upload checked", "upload_rejected": "Upload turned down", "temp_password_issued": "Temporary password issued",  # nosec B105: a history label, not a password
+    "asset_assigned": "Vehicle assigned", "asset_returned": "Vehicle returned", "liability_added": "Liability added",
+    "gate_override": "Gate override granted", "case_opened": "Case opened", "case_advanced": "Case moved on", "case_closed": "Case closed",
+    "fine_matched": "Traffic fine matched", "damage_approved": "Damage charge approved", "leave_decided": "Leave decided",
+    "writeoff_requested": "Write-off requested", "writeoff_approved": "Write-off approved", "grievance_replied": "Grievance answered",
+}
+
+
+def rider_history(rider: Rider) -> list[AuditEvent]:
+    """The rider's audit trail: events naming this rider's id. Audit rows are never edited."""
+    return db.session.scalars(sa.select(AuditEvent).where(
+        AuditEvent.event.in_(list(HISTORY_WORDS)), AuditEvent.detail.like(f"%rider={rider.id}%"))
+        .order_by(AuditEvent.at.desc()).limit(15)).all()
+
+
 @bp.get("/riders/<uuid:rider_id>")
 def rider(rider_id: uuid.UUID):
-    """Everything about one rider in one place."""
+    """Everything about one rider on one page."""
     rider = get_rider_or_404(g.user, rider_id)
     documents = db.session.scalars(
         sa.select(Document).where(Document.rider_id == rider.id).order_by(Document.state != "current", Document.expiry_date.desc())
     ).all()
     assets = db.session.scalars(sa.select(Asset).where(Asset.rider_id == rider.id).order_by(Asset.identifier)).all()
-    events = db.session.scalars(
-        sa.select(MaintenanceEvent)
-        .where(MaintenanceEvent.asset_id.in_([a.id for a in assets]))
-        .order_by(MaintenanceEvent.event_date.desc())
-        .limit(10)
-    ).all()
-    ledger = db.session.scalars(
-        sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id).order_by(PayoutPeriod.start_date.desc()).limit(12)
-    ).all()
+    held_since = {a.asset_id: a.assigned_at for a in db.session.scalars(sa.select(VehicleAssignment).where(
+        VehicleAssignment.rider_id == rider.id, VehicleAssignment.returned_at.is_(None)))}
+    latest = db.session.scalar(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id)
+                               .order_by(PayoutPeriod.start_date.desc()).limit(1))
+    liabilities = db.session.scalars(sa.select(LiabilityItem).where(LiabilityItem.rider_id == rider.id)
+                                     .order_by(LiabilityItem.status != "active", LiabilityItem.created_at.desc())).all()
+    cases = db.session.scalars(sa.select(ComplianceCase).where(ComplianceCase.rider_id == rider.id, ComplianceCase.status == "open")
+                               .order_by(ComplianceCase.due_date)).all()
+    gate = compliance.gate_of(rider)
+    pol = compliance.policy(rider.market)
+    form = OverrideForm(prefix="override")
+    form.condition.choices = [SelectChoice(k, compliance.CONDITIONS[k][0]) for k in gate.conditions
+                              if pol[k].override_team and g.user.in_team(pol[k].override_team)]
     audit("rider_viewed", g.user.id, f"rider={rider.id}")  # the page shows phone numbers: keep a trail
     return render_template(
-        "operator/rider.html",
-        rider=rider,
-        current=[d for d in documents if d.state == "current"],
-        history=[d for d in documents if d.state != "current"],
-        assets=assets,
-        events=events,
-        recovery_part=payouts.monthly_part(rider.recovery_amount) if rider.recovery_amount else None,
-        payouts=ledger,
-        missing=rider.missing_types(),
-        emirates_id=EMIRATES_ID,
+        "operator/rider.html", rider=rider, current=[d for d in documents if d.state == "current"],
+        history=[d for d in documents if d.state != "current"], assets=assets, held_since=held_since, payout=latest,
+        liabilities=liabilities, cases=cases, gate=gate, override_form=form, trail=rider_history(rider), history_words=HISTORY_WORDS,
+        missing=rider.missing_types(), emirates_id=EMIRATES_ID, workflows=compliance.WORKFLOWS,
+        overrides=db.session.scalars(sa.select(GateOverride).where(GateOverride.rider_id == rider.id, GateOverride.until >= today())).all(),
     )
+
+
+@bp.post("/riders/<uuid:rider_id>/override")
+def override(rider_id: uuid.UUID):
+    """A named person lets a rider past one gate for a while; the policy says who may."""
+    rider = get_rider_or_404(g.user, rider_id)
+    gate, pol = compliance.gate_of(rider), compliance.policy(rider.market)
+    form = OverrideForm(prefix="override")
+    form.condition.choices = [SelectChoice(k, k) for k in gate.conditions if pol[k].override_team and g.user.in_team(pol[k].override_team)]
+    if not form.validate_on_submit():
+        flash(next(iter(form.errors.values()))[0] if form.errors else "Nothing to override.")
+        return redirect(url_for("operator.rider", rider_id=rider.id))
+    db.session.add(GateOverride(rider_id=rider.id, condition=form.condition.data, reason=form.reason.data, granted_by=g.user.id,
+                                until=form.until.data))
+    db.session.commit()
+    audit("gate_override", g.user.id, f"rider={rider.id} condition={form.condition.data}")
+    flash(f"{rider.code} may pass “{compliance.CONDITIONS[form.condition.data][0]}” until {form.until.data:%d %b}.")
+    return redirect(url_for("operator.rider", rider_id=rider.id))
 
 
 @bp.route("/riders/<uuid:rider_id>/login", methods=["GET", "POST"])
 def create_login(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
     if rider.user is not None:
-        return redirect(url_for("operator.home"))
+        return redirect(url_for("operator.riders"))
     form = IssueLoginForm()
     if form.validate_on_submit():
         email = form.email.data.strip().lower()
@@ -311,17 +412,20 @@ def delete_rider(rider_id: uuid.UUID):
         return render_template("operator/delete_rider.html", rider=rider, documents=len(documents),
                                payslips=len(payslips), vehicle=vehicle)
     name = rider.full_name
-    for row in [*documents, *payslips]:  # payslips take their deduction lines with them
+    for row in [*documents, *payslips]:  # payslips take their lines with them
         db.session.delete(row)
-    if vehicle:
-        vehicle.rider_id = None
+    for model in (DailyActivity, ClientOrder, LeaveRequest, GateOverride, ComplianceCase, PerformanceFlag, Grievance, LiabilityItem,
+                  VehicleAssignment, RosterShift):
+        db.session.execute(sa.delete(model).where(model.rider_id == rider.id))
+    for model in (TrafficFine, DamageRecord, InsuranceClaim, Asset):
+        db.session.execute(sa.update(model).where(model.rider_id == rider.id).values(rider_id=None))
     if rider.user:
         db.session.delete(rider.user)  # their sessions stop working at the next request
     db.session.delete(rider)
     db.session.commit()
     audit("rider_deleted", g.user.id, f"rider={rider_id}")
     flash(f"{name} was deleted.")
-    return redirect(url_for("operator.home"))
+    return redirect(url_for("operator.riders"))
 
 
 @bp.get("/riders/<uuid:rider_id>/reset-password")
@@ -343,27 +447,18 @@ def reset_password(rider_id: uuid.UUID):
     return render_template("operator/temp_password.html", name=rider.full_name, email=rider.user.email, temp=temp)
 
 
-@bp.get("/fleet")
-def fleet():
-    """Every vehicle in this operator's markets, soonest service first."""
-    assets = db.session.scalars(sa.select(Asset).outerjoin(Rider).where(Asset.market.in_(g.user.markets))).all()
-    # Soonest service first; unknown dates last.
-    assets.sort(key=lambda a: (a.next_service_due is None, a.next_service_due or date.max, a.identifier))
-    by_type = {t: sum(a.type == t for a in assets) for t in ("bike", "cycle", "car")}
-    return render_template("operator/fleet.html", assets=assets, by_type=by_type)
-
-
 EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
-DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False}  # name: locked PDF download
+DEFAULT_TYPES = {"Employment contract": True, "Visa": False, EMIRATES_ID: False, "Driving licence": False}  # name: locked PDF
 OTHER = "other"
 
 
-def _document_types(market: str) -> list[DocumentType]:
+def document_types(market: str) -> list[DocumentType]:
     """The market's document types, creating the defaults on first use (a fresh install has none)."""
     types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
     missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
     if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
-        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n]) for n in missing)
+        db.session.add_all(DocumentType(market=market, name=n, password_protected=DEFAULT_TYPES[n], alert_days=60 if n == 'Visa' else 30)
+                           for n in missing)
         db.session.commit()
         types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
     return list(types)
@@ -412,7 +507,7 @@ def team():
         if db.session.scalar(sa.select(User.id).where(User.email == email)):
             form.email.errors.append("Another login already uses that email.")
         else:
-            user = User(email=email, role="operator")  # issue_temp_password sets the hash below
+            user = User(email=email, role="operator", team=form.team.data)  # issue_temp_password sets the hash below
             user.operator_markets = [OperatorMarket(market=m) for m in form.markets.data]
             temp = issue_temp_password(user)
             db.session.add(user)
@@ -467,7 +562,7 @@ def _resolve_other(form: DocumentForm, market: str, allowed: list[DocumentType])
 @bp.route("/riders/<uuid:rider_id>/upload", methods=["GET", "POST"])
 def upload(rider_id: uuid.UUID):
     rider = get_rider_or_404(g.user, rider_id)
-    allowed = _document_types(rider.market)
+    allowed = document_types(rider.market)
     form = DocumentForm()
     form.document_type.choices = [SelectChoice(str(t.id), t.name) for t in allowed] + [SelectChoice(OTHER, "Other")]
     if request.method == "GET":
@@ -498,63 +593,6 @@ def download(doc_id: uuid.UUID):
     return send(doc.file_data, doc.file_type, doc.file_name)
 
 
-# --- Payouts ---------------------------------------------------------------------------
-
-def _period_or_404(period_id: uuid.UUID) -> PayoutPeriod:
-    period = db.session.scalar(sa.select(PayoutPeriod).where(PayoutPeriod.id == period_id, PayoutPeriod.market.in_(g.user.markets)))
-    return period or abort(404)
-
-
-@bp.route("/pay", methods=["GET", "POST"])
-def pay():
-    """Pay periods, newest first; POST calculates this month from each active rider's salary."""
-    if request.method == "POST":
-        errors = [e for market in g.user.markets if (e := payouts.calculate(payouts.period_for(market, today())))]
-        audit("payouts_calculated", g.user.id)
-        flash(" ".join(errors) or f"{today():%B %Y} calculated from each active rider's salary.")
-        return redirect(url_for("operator.pay"))
-    totals = (
-        sa.select(Payout.period_id, sa.func.count(Payout.id), sa.func.sum(Payout.gross), sa.func.sum(Payout.net))
-        .group_by(Payout.period_id).subquery()
-    )
-    periods = db.session.execute(
-        sa.select(PayoutPeriod, totals.c[1], totals.c[2], totals.c[3])
-        .outerjoin(totals, totals.c.period_id == PayoutPeriod.id)
-        .where(PayoutPeriod.market.in_(g.user.markets)).order_by(PayoutPeriod.start_date.desc())
-    ).all()
-    return render_template("operator/pay.html", periods=periods, month=today())
-
-
-@bp.get("/pay/<uuid:period_id>")
-def period(period_id: uuid.UUID):
-    period = _period_or_404(period_id)
-    rows = db.session.scalars(
-        sa.select(Payout).join(Rider).where(Payout.period_id == period.id).order_by(Rider.full_name)
-    ).all()
-    return render_template("operator/period.html", period=period, rows=rows)
-
-
-@bp.post("/pay/<uuid:period_id>/recalculate")
-def recalculate(period_id: uuid.UUID):
-    period = _period_or_404(period_id)
-    flash(payouts.calculate(period) or "Recalculated from each active rider's salary and recovery amount.")
-    audit("payouts_recalculated", g.user.id, f"period={period.id}")
-    return redirect(url_for("operator.period", period_id=period.id))
-
-
-@bp.route("/pay/<uuid:period_id>/close", methods=["GET", "POST"])
-def close_period(period_id: uuid.UUID):
-    period = _period_or_404(period_id)
-    if period.closed_at:
-        return redirect(url_for("operator.period", period_id=period.id))
-    if request.method == "POST":
-        payouts.close(period)
-        audit("payout_period_closed", g.user.id, f"period={period.id}")
-        flash(f"{period.start_date:%B %Y} is closed. Riders can now see their pay for it.")
-        return redirect(url_for("operator.period", period_id=period.id))
-    return render_template("operator/close_period.html", period=period)
-
-
 # --- Vehicles ----------------------------------------------------------------------------
 
 def _asset_or_404(asset_id: uuid.UUID) -> Asset:
@@ -570,7 +608,7 @@ def _rider_choices(market: str) -> list[SelectChoice]:
 def _assign(asset: Asset, rider_value: str, form_field) -> bool:
     """Point the vehicle at a rider of its market, or the pool. One vehicle per rider: the rider page shows one."""
     if not rider_value:
-        asset.rider_id = None
+        fleet.hand_over(asset, None)
         return True
     rider = db.session.scalar(riders_query(g.user).where(Rider.id == uuid.UUID(rider_value), Rider.market == asset.market))
     if rider is None:
@@ -580,14 +618,17 @@ def _assign(asset: Asset, rider_value: str, form_field) -> bool:
     if other:
         form_field.errors.append(f"{rider.full_name} already rides {other.identifier}. Move that one to the pool first.")
         return False
-    asset.rider_id = rider.id
+    fleet.hand_over(asset, rider.id)
     return True
+
+
+DETAILS = ("owner", "service_interval_days", "odometer_km", "service_due_km", "insurance_expiry", "registration_expiry")
 
 
 def _asset_page(asset: Asset, form: AssetForm | None = None, service_form: ServiceForm | None = None):
     if form is None:
-        form = AssetForm(prefix="asset", data={"rider": str(asset.rider_id) if asset.rider_id else "", "owner": asset.owner,
-                                               "service_interval_days": asset.service_interval_days})
+        form = AssetForm(prefix="asset", data={"rider": str(asset.rider_id) if asset.rider_id else "", "status": asset.status,
+                                               **{k: getattr(asset, k) for k in DETAILS}})
     form.rider.choices = _rider_choices(asset.market)
     events = db.session.scalars(
         sa.select(MaintenanceEvent).where(MaintenanceEvent.asset_id == asset.id).order_by(MaintenanceEvent.event_date.desc())
@@ -604,7 +645,9 @@ def asset(asset_id: uuid.UUID):
     form = AssetForm(prefix="asset")
     form.rider.choices = _rider_choices(asset.market)
     if form.validate_on_submit() and _assign(asset, form.rider.data, form.rider):
-        asset.owner, asset.service_interval_days = form.owner.data, form.service_interval_days.data
+        for k in DETAILS:
+            setattr(asset, k, getattr(form, k).data)
+        asset.status = form.status.data
         db.session.commit()
         audit("asset_updated", g.user.id, f"asset={asset.id}")
         flash(f"{asset.identifier} saved.")
@@ -620,7 +663,11 @@ def record_service(asset_id: uuid.UUID):
     if not form.validate_on_submit():
         return _asset_page(asset, service_form=form)
     db.session.add(MaintenanceEvent(asset_id=asset.id, event_date=form.event_date.data, type=form.type.data,
-                                    notes=form.notes.data or None, cost=form.cost.data))
+                                    notes=form.notes.data or None, cost=form.cost.data, odometer_km=form.odometer_km.data))
+    if form.odometer_km.data:
+        asset.odometer_km = form.odometer_km.data
+    if form.next_due_km.data:
+        asset.service_due_km = form.next_due_km.data
     if form.type.data == "service" and (asset.last_service_date is None or form.event_date.data > asset.last_service_date):
         asset.last_service_date = form.event_date.data  # the next-service date counts from here
     db.session.commit()
@@ -638,8 +685,8 @@ def new_asset():
         if db.session.scalar(sa.select(Asset.id).where(Asset.identifier == identifier)):
             form.plate_number.errors.append("This number plate is already registered.")
         else:
-            asset = Asset(market=market, type=form.type.data, identifier=identifier, owner=form.owner.data,
-                          service_interval_days=form.service_interval_days.data, last_service_date=form.last_service_date.data)
+            asset = Asset(market=market, type=form.type.data, identifier=identifier, last_service_date=form.last_service_date.data,
+                          **{k: getattr(form, k).data for k in DETAILS})
             db.session.add(asset)
             db.session.commit()
             audit("asset_created", g.user.id, f"asset={asset.id}")

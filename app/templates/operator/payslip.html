@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post %}
+{% block title %}Payslip {{ rider.code }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.run', period_id=period.id) }}">← {{ period.title }}</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ rider.full_name }} <span class="mono muted">{{ rider.code }}</span></h1>
+    <p>{{ rider.mode | capitalize }}{% if payout.flag %} · {{ payout.flag }}{% endif %} · Bank: {{ payout.bank_status | capitalize }}{% if rider.masked_iban %} to {{ rider.masked_iban }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn secondary small" href="{{ url_for('operator.rider', rider_id=rider.id) }}">Open rider</a>
+    {% if payout.bank_status in ('exported', 'rejected') %}{{ post(url_for('operator.bank_rejected', payout_id=payout.id), 'Bank row fixed: send again' if payout.bank_status == 'rejected' else 'Bank rejected this row', 'btn secondary small') }}{% endif %}
+  </div>
+</div>
+{% with p = payout %}{% include "_payslip.html" %}{% endwith %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{# One payslip: earnings by client, then each deduction naming its source; what didn't fit is carried, a held one isn't taken. #}
+<section class="panel ledger">
+  <div class="panel-head"><h3>{{ p.period.title }}</h3><span class="label">{{ p.period.state | capitalize }}{% if p.held %} · held{% endif %}</span></div>
+  <dl>
+    {% for line in p.lines %}<div><dt>{{ line.client_name }}: {{ line.label }}</dt><dd>{{ line.amount | aed }}</dd></div>{% endfor %}
+    <div class="net"><dt>Gross</dt><dd>{{ p.gross | aed }}</dd></div>
+    {% for d in p.deductions %}
+    <div class="deduction"><dt>{{ d.name }}{% if d.held %} <span class="muted">— not taken: held until a legal basis is set</span>{% elif d.carried > 0 %} <span class="muted">— {{ d.carried | aed }} carried to next pay (limit reached)</span>{% endif %}{% if d.remaining_after is not none %} <span class="muted">· {{ d.remaining_after | aed }} left after this</span>{% endif %}</dt><dd>{% if d.held %}—{% else %}− {{ d.amount | aed }}{% endif %}</dd></div>
+    {% endfor %}
+    <div class="net"><dt>Net pay</dt><dd>{{ p.net | aed }}</dd></div>
+  </dl>
+</section>

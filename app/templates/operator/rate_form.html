@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% set heading = 'Edit draft v' ~ card.version if card else ('New version of ' ~ base.name ~ ' (v' ~ base.version ~ ')' if base else ('Copy of ' ~ copy.name if copy else 'New rate card')) %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.rate_card', card_id=(card or base or copy).id) if (card or base or copy) else url_for('operator.rates') }}">← Back</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ heading }}</h1>
+    <p>Saved as a draft. Test it on last cycle's work, then submit it: a different Finance user approves it. Cycles before its date keep the version they were paid on.</p>
+  </div>
+</div>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  <div class="two-col form-grid">
+    <section class="panel">
+      <div class="panel-head"><h2>Scope</h2><span class="label">The narrowest card wins</span></div>
+      <div class="panel-body">
+        {% if base %}<p class="small-print muted">A new version keeps its client, mode and store. Use Copy plan to change them.</p>{% endif %}
+        <div class="pair">{{ field(form.client) }}{{ field(form.mode) }}</div>
+        {{ field(form.store, 'off') }}
+        {{ field(form.name, 'off') }}
+        {{ field(form.effective_from) }}
+        {{ field(form.change_note, 'off') }}
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Per order</h2><span class="label">Billable orders only</span></div>
+      <div class="panel-body">
+        {{ field(form.rate_kind) }}
+        {{ field(form.per_order_rate, 'off') }}
+        <fieldset class="buckets">
+          <legend>Buckets (when paying by orders a day): from this many orders a day, this rate. Each runs up to the next one's start; the first starts at 0.</legend>
+          <table class="board compact">
+            <thead><tr><th scope="col">Bucket</th><th scope="col">Orders a day from</th><th scope="col">AED / order</th></tr></thead>
+            <tbody>
+              {% for entry in form.buckets %}
+              <tr><td>{{ loop.index }}</td>
+                <td>{{ entry.start(class_='num-input', autocomplete='off', aria_label='Bucket ' ~ loop.index ~ ', orders a day from') }}</td>
+                <td>{{ entry.rate(class_='num-input', autocomplete='off', aria_label='Bucket ' ~ loop.index ~ ', rate per order') }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </fieldset>
+        <div class="pair">{{ field(form.fuel_percent, 'off') }}{{ field(form.fuel_baseline, 'off') }}</div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Fixed pay and guarantee</h2><span class="label">Per cycle</span></div>
+      <div class="panel-body">
+        {{ field(form.fixed_salary, 'off') }}
+        <div class="pair">{{ field(form.mg_amount, 'off') }}{{ field(form.mg_qualifying_days, 'off') }}</div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>Incentives</h2><span class="label">Conditional</span></div>
+      <div class="panel-body">
+        <div class="pair">{{ field(form.attendance_incentive, 'off') }}{{ field(form.attendance_target_days, 'off') }}</div>
+        <div class="pair">{{ field(form.milestone_bonus, 'off') }}{{ field(form.milestone_orders, 'off') }}</div>
+      </div>
+    </section>
+  </div>
+  <div class="actions"><button type="submit" class="btn">Save draft</button> <a href="{{ url_for('operator.rates') }}">Cancel</a></div>
+</form>
+{% endblock %}

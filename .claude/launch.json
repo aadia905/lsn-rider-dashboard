@@ -1,6 +1,35 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "C:/Program Files/Git/bin/bash.exe", "runtimeArgs": ["scripts/dev-server.sh"], "port": 5050, "url": "http://localhost:5050" }
+    {
+      "name": "dev",
+      "runtimeExecutable": "C:/Program Files/Git/bin/bash.exe",
+      "runtimeArgs": [
+        "scripts/dev-server.sh"
+      ],
+      "port": 5050,
+      "url": "http://localhost:5050"
+    },
+    {
+      "name": "dev-mac",
+      "runtimeExecutable": "/Users/gamershamer905/Documents/GitHub/lsn-rider-dashboard/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "flask",
+        "--app",
+        "app",
+        "run",
+        "--port",
+        "5050"
+      ],
+      "port": 5050,
+      "url": "http://localhost:5050",
+      "env": {
+        "SESSION_COOKIE_SECURE": "false",
+        "DATABASE_URL": "sqlite:////Users/gamershamer905/Documents/GitHub/lsn-rider-dashboard/dev-amnet2.db",
+        "SECRET_KEY": "dev-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "DATA_ENCRYPTION_KEY": "ZGV2LW9ubHkta2V5LWRvLW5vdC11c2UtZm9yLXJlYWw="
+      }
+    }
   ]
 }

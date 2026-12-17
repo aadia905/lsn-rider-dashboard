@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post, word %}
+{% set cycle = 'week' if card.client.pay_frequency == 'weekly' else 'month' %}
+{% set scope = card.client.name ~ ' · ' ~ (card.store or 'every store') ~ ' · ' ~ card.mode ~ 's' %}
+{% block title %}{{ card.client.name }} · {{ card.mode | capitalize }} v{{ card.version }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.rates') }}">← Rate cards</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ card.client.name }} · {{ card.mode | capitalize }}{% if card.store %} · {{ card.store }}{% endif %}</h1>
+    <p>{{ card.name }}, version {{ card.version }}. {{ card.client.pay_frequency | capitalize }} pay.{% if card.store %} Overrides the client card at {{ card.store }}{% if client_card %} ({{ client_card.name }} v{{ client_card.version }}){% endif %}.{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if card.status == 'draft' %}
+      <a class="btn secondary" href="{{ url_for('operator.edit_rate_card', card_id=card.id) }}">Edit draft</a>
+      {{ post(url_for('operator.rate_card_action', card_id=card.id, action='submit'), 'Submit for approval', 'btn') }}
+    {% elif card.status == 'pending_approval' %}
+      {% if can_approve %}
+        {{ post(url_for('operator.rate_card_action', card_id=card.id, action='send_back'), 'Send back', 'btn secondary') }}
+        {{ post(url_for('operator.rate_card_action', card_id=card.id, action='approve'), 'Approve', 'btn') }}
+      {% endif %}
+    {% elif card.status == 'active' %}
+      <a class="btn" href="{{ url_for('operator.new_rate_card', **{'from': card.id}) }}">New version</a>
+    {% endif %}
+    <a class="btn secondary" href="{{ url_for('operator.new_rate_card', copy=card.id) }}">Copy plan</a>
+  </div>
+</div>
+
+<section class="panel">
+  <dl class="segments">
+    {% set key, state = standing(card, today) %}
+    <div><dt class="label">State</dt><dd>{{ word(key, state) }}</dd></div>
+    <div><dt class="label">In force from</dt><dd>{{ card.effective_from.strftime('%d %b %Y') }}</dd></div>
+    <div><dt class="label">Prepared by</dt><dd class="small-print">{{ people.get(card.submitted_by, 'Not submitted') }}</dd></div>
+    <div><dt class="label">Approved by</dt><dd class="small-print">{{ people.get(card.approved_by, '—') }}</dd></div>
+  </dl>
+  {% if card.status == 'pending_approval' and not can_approve %}<p class="panel-body notice">A different Finance user approves this version: you prepared it, or you aren't in Finance.</p>{% endif %}
+  {% if card.change_note %}<p class="panel-body"><strong>Why this version:</strong> {{ card.change_note }}</p>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Components</h2><span class="label">Applies to {{ scope }}</span></div>
+  <div class="scroll" role="region" aria-label="Components" tabindex="0">
+  <table class="board compact">
+    <thead><tr><th scope="col">Component</th><th scope="col">Basis</th><th scope="col" class="num">Value (AED)</th></tr></thead>
+    <tbody>
+      {% if card.fixed_salary %}
+      <tr><td class="who">Fixed salary</td><td class="basis">Per {{ cycle }}, pro-rated by days present for {{ card.client.name }} ({{ card.client.working_days_week if cycle == 'week' else card.client.working_days_month }} working days)</td><td class="num">{{ '%.2f' % card.fixed_salary }}</td></tr>
+      {% endif %}
+      {% if card.rate_kind == 'buckets' %}
+      <tr><td class="who">Per order, by bucket</td><td class="basis">Each billable order (completed or RTO-delivered) delivered as a {{ card.mode }}; the rate is the bucket the store's average {{ card.mode }} orders a day land in over the {{ cycle }}</td><td class="num">{% if buckets %}{{ '%.2f' % buckets[0][3] }} → {{ '%.2f' % buckets[-1][3] }}{% endif %}</td></tr>
+      {% elif card.per_order_rate %}
+      <tr><td class="who">Per order</td><td class="basis">Each billable order (completed or RTO-delivered) delivered as a {{ card.mode }}; cancelled and unassigned orders are never paid</td><td class="num">{{ '%.2f' % card.per_order_rate }}</td></tr>
+      {% endif %}
+      {% if card.fuel_percent %}
+      <tr><td class="who">Fuel surcharge</td><td class="basis">Per order: rate × {{ '%g' % card.fuel_percent }}% × (Special 95 − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }}; nil at or below {{ '%.2f' % card.fuel_baseline }}</td><td class="num">{% if fuel %}{{ '%.2f' % fuel[0].applied }}<span class="sub">{{ fuel[0].month.strftime('%b %Y') }}</span>{% else %}<span class="muted">No price set</span>{% endif %}</td></tr>
+      {% endif %}
+      {% if card.mg_amount %}
+      <tr><td class="who">Minimum guarantee</td><td class="basis">Top-up when order pay (with fuel) is below it, once the rider is present {{ card.mg_qualifying_days }} days in the {{ cycle }}; never below zero</td><td class="num">{{ '%.2f' % card.mg_amount }}<span class="sub">a {{ cycle }}</span></td></tr>
+      {% endif %}
+      {% if card.attendance_incentive %}
+      <tr><td class="who">Attendance incentive</td><td class="basis">Present {{ card.attendance_target_days }} days in the {{ cycle }} (paid leave counts)</td><td class="num">{{ '%.2f' % card.attendance_incentive }}</td></tr>
+      {% endif %}
+      {% if card.milestone_bonus %}
+      <tr><td class="who">Order milestone</td><td class="basis">{{ card.milestone_orders }} billable orders in the {{ cycle }}, every mode counted</td><td class="num">{{ '%.2f' % card.milestone_bonus }}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+  </div>
+  <p class="panel-body small-print muted">Orders delivered in another mode are paid on that mode's card. One rider's pay from several clients is summed into one payout, keeping the split.</p>
+</section>
+
+<div class="two-col">
+{% if card.rate_kind == 'buckets' %}
+<section class="panel">
+  <div class="panel-head"><h2>Buckets</h2><span class="label">Average {{ card.mode }} orders a day</span></div>
+  <table class="board compact">
+    <thead><tr><th scope="col">Bucket</th><th scope="col" class="num">From</th><th scope="col" class="num">To</th><th scope="col" class="num">AED / order</th></tr></thead>
+    <tbody>
+      {% for n, low, high, rate in buckets %}
+      <tr><td>Bucket {{ n }}{% if n == 1 %} (base){% endif %}</td><td class="num">{{ '{:,}'.format(low) }}</td><td class="num">{{ '{:,}'.format(high) if high is not none else 'and up' }}</td><td class="num">{{ '%.2f' % rate }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <ul class="todo-list">
+    {% for store, opd, n, rate in now %}
+    <li><span>{{ store or 'All stores' }}, last {{ cycle }}: {{ opd }} orders a day</span><span>{% if n %}{{ word('later', 'Bucket ' ~ n ~ ' · ' ~ '%.2f' % rate) }}{% else %}{{ word('60', 'No bucket') }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="panel-body small-print muted">Each mode is bucketed on its own average over the whole cycle: orders ÷ days in the cycle.</p>
+</section>
+{% endif %}
+
+{% if card.fuel_percent %}
+<section class="panel">
+  <div class="panel-head"><h2>Fuel surcharge, worked</h2><span class="label">Per order</span></div>
+  {% if fuel %}
+  <table class="board compact">
+    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Special 95</th><th scope="col" class="num">Change</th><th scope="col" class="num">Unrounded</th><th scope="col" class="num">Applied</th></tr></thead>
+    <tbody>
+      {% for f in fuel %}
+      <tr><td>{{ f.month.strftime('%b %Y') }}</td><td class="num">{{ '%.2f' % f.price }}</td><td class="num">{{ f.variation_pct }}%</td><td class="num">{{ f.unrounded }}</td><td class="num">{{ '%.2f' % f.applied }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% set f = fuel[0] %}
+  <p class="panel-body small-print">{{ f.month.strftime('%B') }}: {{ '%.2f' % f.base }} × {{ '%g' % card.fuel_percent }}% × ({{ '%.2f' % f.price }} − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }} = {{ f.unrounded }} → <strong>AED {{ '%.2f' % f.applied }}</strong> an order.</p>
+  {% else %}
+  <p class="panel-body muted">No Special 95 price is set, so the surcharge is nil. <a href="{{ url_for('operator.rates') }}">Set this month's price</a>.</p>
+  {% endif %}
+</section>
+{% endif %}
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Test on last {{ cycle }}</h2><span class="label">{{ test_start.strftime('%d %b') }} – {{ test_end.strftime('%d %b %Y') }} · nothing is saved</span></div>
+  {% if tests %}
+  {% set before, after = test_total %}
+  <dl class="segments">
+    <div><dt class="label">Riders</dt><dd>{{ tests | length }}</dd></div>
+    <div><dt class="label">Paid on cards in force</dt><dd>{{ '{:,.2f}'.format(before) }}</dd></div>
+    <div><dt class="label">With this version</dt><dd>{{ '{:,.2f}'.format(after) }}</dd></div>
+    <div><dt class="label">Change</dt><dd>{{ '{:+,.2f}'.format(after - before) }}</dd></div>
+  </dl>
+  <div class="scroll" role="region" aria-label="Test on last cycle" tabindex="0">
+  <table class="board compact">
+    <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Orders</th><th scope="col" class="num p3">Days</th><th scope="col" class="num">Now</th><th scope="col" class="num">With this</th><th scope="col" class="num">Change</th></tr></thead>
+    <tbody>
+      {% for t in tests %}
+      <tr><td class="who"><a href="{{ url_for('operator.rider', rider_id=t.rider.id) }}">{{ t.rider.staff_id }}</a><span class="sub">{{ t.store or '' }}{% for fl in t.flags %} · {{ fl }}{% endfor %}</span></td>
+        <td class="num">{{ t.orders }}</td><td class="num p3">{{ t.present }}</td><td class="num">{{ '{:,.2f}'.format(t.now) }}</td><td class="num">{{ '{:,.2f}'.format(t.with_card) }}</td>
+        <td class="num">{% if t.change < 0 %}{{ word('60', '{:,.2f}'.format(t.change)) }}{% elif t.change > 0 %}{{ '{:+,.2f}'.format(t.change) }}{% else %}0.00{% endif %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="panel-body small-print muted">Earnings before deductions, for {{ card.client.name }} only. Riders who would earn less are listed first.</p>
+  {% else %}
+  <p class="panel-body muted">Nobody worked for {{ card.client.name }}{% if card.store %} at {{ card.store }}{% endif %} as a {{ card.mode }} last {{ cycle }}, so there is nothing to test against.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Versions</h2><span class="label">Past cycles keep the version they were paid on</span></div>
+  <ul class="steps">
+    {% for v in history %}
+    {% set vkey, vstate = standing(v, today) %}
+    <li><span>{% if v.id == card.id %}<strong>v{{ v.version }} · {{ v.name }}</strong>{% else %}<a href="{{ url_for('operator.rate_card', card_id=v.id) }}">v{{ v.version }} · {{ v.name }}</a>{% endif %}
+        <span class="sub">From {{ v.effective_from.strftime('%d %b %Y') }}{% if v.change_note %}. {{ v.change_note }}{% endif %}</span>
+        {% for label, was, now_ in diffs[v.id] %}<span class="sub">{{ label }}: {{ was }} → {{ now_ }}</span>{% endfor %}</span>
+      {{ word(vkey, vstate) }}</li>
+    {% endfor %}
+  </ul>
+  {% if card.status in ('draft', 'active') %}
+  <div class="panel-body">{{ post(url_for('operator.rate_card_action', card_id=card.id, action='archive'), 'Archive this version', 'btn quiet small') }}</div>
+  {% endif %}
+</section>
+{% endblock %}

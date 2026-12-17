@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, check, post, word %}
+{% block title %}Rate cards{% endblock %}
+{% macro per_order(card) -%}
+  {%- if card.rate_kind == 'buckets' -%}
+    {{ '%.2f' % card.buckets[0].rate if card.buckets else '—' }}{% if card.buckets | length > 1 %} → {{ '%.2f' % card.buckets[-1].rate }}{% endif %}
+    <span class="sub">{{ card.buckets | length }} buckets by orders a day</span>
+  {%- elif card.per_order_rate -%}
+    {{ '%.2f' % card.per_order_rate }}<span class="sub">flat{% if card.fuel_percent %} + fuel surcharge{% endif %}</span>
+  {%- else -%}<span class="muted">None</span>{%- endif -%}
+{%- endmacro %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+<div class="page-head">
+  <div>
+    <h1>Rate cards · {{ market }}</h1>
+    <p>What each rider earns, by client and mode. A store card overrides the client card. A change is a new dated version; past cycles keep the version they were paid on, and a second Finance user approves every version.</p>
+  </div>
+  <dl class="counts">
+    <div><dd>{{ lines | length }}</dd><dt>Pay plans</dt></div>
+    <div{% if pending %} class="is-30"{% endif %}><dd>{{ pending }}</dd><dt>To approve</dt></div>
+    <div{% if missing %} class="is-expired"{% endif %}><dd>{{ missing | length }}</dd><dt>No rate set</dt></div>
+  </dl>
+</div>
+
+<div class="board-tools">
+  <a class="btn" href="{{ url_for('operator.new_rate_card') }}">New rate card</a>
+  <a class="btn secondary" href="{{ url_for('operator.rules') }}">How pay is worked out</a>
+</div>
+
+{% if missing %}
+<section class="panel">
+  <div class="panel-head"><h2>No rate set</h2><span class="label">Orders show as unpaid</span></div>
+  <ul class="todo-list">
+    {% for client, store, mode, orders in missing %}
+    <li><span>{{ client.name }} · {{ mode | capitalize }} · {{ store or 'every store' }}{% if orders %}<span class="sub">{{ orders }} orders in the last 35 days</span>{% endif %}</span>
+      <a class="btn small" href="{{ url_for('operator.new_rate_card', client=client.id, mode=mode, store=store or '') }}">Add rate</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="scroll" role="region" aria-label="Pay plans" tabindex="0">
+<table class="board list linked">
+  <thead><tr><th scope="col">Pay plan</th><th scope="col" class="num">Per order (AED)</th><th scope="col" class="p2">Also pays</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {% for card, live, waiting in lines %}
+    <tr>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.rate_card', card_id=card.id) }}">{{ card.client.name }} · {{ card.mode | capitalize }}</a>
+        <span class="sub">{{ card.store ~ ' (overrides client card)' if card.store else 'Every store' }} · {{ card.name }} v{{ card.version }}</span></td>
+      <td class="num">{{ per_order(card) }}</td>
+      <td class="p2 small-print">
+        {%- set parts = [] -%}
+        {%- if card.fixed_salary %}{% set _ = parts.append('Fixed ' ~ '%.2f' % card.fixed_salary) %}{% endif -%}
+        {%- if card.mg_amount %}{% set _ = parts.append('Guarantee ' ~ '%.2f' % card.mg_amount) %}{% endif -%}
+        {%- if card.attendance_incentive %}{% set _ = parts.append('Attendance ' ~ '%.2f' % card.attendance_incentive) %}{% endif -%}
+        {%- if card.milestone_bonus %}{% set _ = parts.append('Milestone ' ~ '%.2f' % card.milestone_bonus) %}{% endif -%}
+        {{ parts | join(' · ') if parts else '—' }}</td>
+      <td class="p3 date">{{ card.effective_from.strftime('%d %b %Y') }}</td>
+      <td class="state">{% if live %}{{ word('later', 'In force') }}{% endif %}
+        {% for w in waiting %}<span class="sub">{% if w.status == 'pending_approval' %}{{ word('30', 'v' ~ w.version ~ ' to approve') }}{% elif w.status == 'draft' %}v{{ w.version }} draft{% else %}v{{ w.version }} from {{ w.effective_from.strftime('%d %b') }}{% endif %}</span>{% endfor %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="empty">No rate cards yet. Add one per client and mode.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Fuel price</h2><span class="label">Special 95, AED a litre</span></div>
+    <p class="panel-body small-print">Drives every card with a fuel component: base rate × fuel % × (price − baseline) ÷ baseline, rounded to fils, nil at or below the baseline.</p>
+    <ul class="todo-list">
+      {% for p in prices %}<li><span>{{ p.month.strftime('%B %Y') }}</span><span class="mono">{{ '%.2f' % p.price }}</span></li>{% else %}<li><span class="muted">No prices yet: fuel surcharges are nil until one is set.</span></li>{% endfor %}
+    </ul>
+    <form class="panel-body inline-form" method="post" action="{{ url_for('operator.fuel_price') }}" novalidate>
+      {{ fuel_form.hidden_tag() }}{{ field(fuel_form.month) }}{{ field(fuel_form.price, 'off') }}
+      <button type="submit" class="btn secondary small">Set price</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Clients</h2><span class="label">{{ clients | length }}</span></div>
+    <ul class="todo-list">
+      {% for c in clients %}<li><span>{{ c.name }}</span><span class="label">{{ c.pay_frequency | capitalize }} · {{ 'orders automatic' if c.orders_automatic else 'orders uploaded' }}</span></li>{% endfor %}
+    </ul>
+    <form class="panel-body" method="post" novalidate>
+      {{ form.hidden_tag() }}
+      {{ field(form.name, 'off') }}{{ field(form.pay_frequency) }}{{ check(form.orders_automatic) }}
+      <div class="pair">{{ field(form.working_days_week) }}{{ field(form.working_days_month) }}</div>
+      <button type="submit" class="btn secondary small">Add client</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

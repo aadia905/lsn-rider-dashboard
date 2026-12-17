@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_macros.html" import word %}
+{% block title %}How pay is worked out{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+<h1>How pay is worked out</h1>
+<section class="panel">
+  <div class="panel-head"><h2>Every rider, every cycle</h2><span class="label">In order</span></div>
+  <ol class="steps numbered">
+    <li><span><strong>Present days.</strong> A day counts when the rider logged in or delivered for that client. Paid leave counts; unpaid leave doesn't.</span></li>
+    <li><span><strong>Fixed pay.</strong> The card's fixed amount × days present ÷ the client's working days.</span></li>
+    <li><span><strong>Orders.</strong> Billable orders only (completed or returned to origin) × the rate. A bucket card picks its rate from the store's average orders a day for that mode over the cycle.</span></li>
+    <li><span><strong>Fuel.</strong> Rate × fuel % × (this month's price − baseline) ÷ baseline, per order, rounded to fils; nil at or below baseline.</span></li>
+    <li><span><strong>Guarantee.</strong> If present on enough days and earnings fall short, a top-up to the guarantee.</span></li>
+    <li><span><strong>Incentives.</strong> Attendance and order milestones, when reached.</span></li>
+    <li><span><strong>Deductions.</strong> Taken in the order below, each within its limit; what doesn't fit is carried to the next pay.</span></li>
+    <li><span><strong>Approve and pay.</strong> A second Finance user approves; marking paid updates the liability book and publishes payslips.</span></li>
+  </ol>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Try the deduction rules</h2><span class="label">Monthly</span></div>
+  <form class="panel-body inline-form" method="get">
+    <div class="field"><label for="wage">Wage</label><input id="wage" name="wage" value="{{ '%g' % values.wage }}" inputmode="decimal"></div>
+    <div class="field"><label for="floor">Net-pay floor</label><input id="floor" name="floor" value="{{ '%g' % values.floor }}" inputmode="decimal"></div>
+    {% for code, name in heads %}<div class="field"><label for="{{ code }}">{{ name }}</label><input id="{{ code }}" name="{{ code }}" value="{{ '%g' % values[code] }}" inputmode="decimal"></div>{% endfor %}
+    <button type="submit" class="btn secondary">Work it out</button>
+  </form>
+  <div class="scroll" role="region" aria-label="Result" tabindex="0">
+  <table class="board list compact">
+    <thead><tr><th scope="col">Head</th><th scope="col" class="num">Asked</th><th scope="col" class="num">Limit</th><th scope="col" class="num">Taken</th><th scope="col" class="num">Carried</th></tr></thead>
+    <tbody>
+    {% for t in rows %}
+      <tr><td>{{ t.ask.name }}</td><td class="num">{{ '%.2f' % t.ask.asked }}</td>
+        <td class="num">{{ '%.2f' % limits[t.ask.head.code] if limits[t.ask.head.code] is not none else 'total only' }}</td>
+        <td class="num">{{ '%.2f' % t.taken }}</td><td class="num">{% if t.carried > 0 %}{{ word('60', '%.2f' % t.carried) }}{% else %}0.00{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="ledger"><dl>
+    <div><dt>Wage</dt><dd>{{ values.wage | aed }}</dd></div>
+    <div class="deduction"><dt>Taken</dt><dd>− {{ total | aed }}</dd></div>
+    <div class="net"><dt>Net pay</dt><dd>{{ (values.wage - total) | aed }}</dd></div>
+    <div><dt>Carried to next pay</dt><dd>{{ carried | aed }}</dd></div>
+  </dl></div>
+</section>
+{% endblock %}

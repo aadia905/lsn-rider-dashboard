@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import word %}
+{% block title %}Grievances{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.compliance_page') }}">← Compliance</a></p>
+<h1>Grievances</h1>
+<p>Questions riders raised in their app. Reply within two days.</p>
+<table class="board list linked">
+  <thead><tr><th scope="col">Question</th><th scope="col" class="p2">About</th><th scope="col">Raised</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {% for q in rows %}
+    <tr>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.grievance', grievance_id=q.id) }}">{{ q.subject }}</a><span class="sub mono">{{ q.rider.code }}</span></td>
+      <td class="p2">{{ q.category | capitalize }}</td>
+      <td class="date">{{ q.created_at.strftime('%d %b') }}</td>
+      <td class="state">{% if q.status == 'open' %}{{ word('60', 'Open') }}{% else %}{{ word('later', 'Answered') }}{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">No grievances.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

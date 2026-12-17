@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}My pay{% endblock %}
+{% block content %}
+<h1>My pay</h1>
+<p>What you have earned so far, what you owe, and every paid payslip. A question about a figure? <a href="{{ url_for('rider.help') }}">Ask here</a>.</p>
+
+{% for s in so_far %}
+{% set cycle = 'week' if s.client.pay_frequency == 'weekly' else 'month' %}
+<h2>{{ s.client.name }}: this {{ cycle }} so far</h2>
+<section class="panel ledger">
+  <div class="panel-head"><span>{{ s.start.strftime('%d %b') }} – {{ s.end.strftime('%d %b') }}</span><span class="label">Not final until paid</span></div>
+  <dl>
+    {% for kind, label, amount in s.earned.lines %}<div><dt>{{ label }}</dt><dd>{{ amount | aed }}</dd></div>{% else %}<div><dt class="muted">Nothing yet this {{ cycle }}.</dt><dd>0.00</dd></div>{% endfor %}
+    <div class="net"><dt>Earned so far</dt><dd>{{ s.earned.total | aed }}</dd></div>
+  </dl>
+  {% if s.card %}
+  <ul class="todo-list progress">
+    {% if s.card.attendance_incentive %}<li><span>Attendance bonus {{ s.card.attendance_incentive | aed }}: {{ s.present }} of {{ s.card.attendance_target_days }} days</span>{% if s.present >= s.card.attendance_target_days %}<span class="status is-later">Earned</span>{% else %}<span class="status is-90">{{ s.card.attendance_target_days - s.present }} to go</span>{% endif %}</li>{% endif %}
+    {% if s.card.milestone_bonus %}<li><span>Order bonus {{ s.card.milestone_bonus | aed }}: {{ s.orders }} of {{ s.card.milestone_orders }} orders</span>{% if s.orders >= s.card.milestone_orders %}<span class="status is-later">Earned</span>{% else %}<span class="status is-90">{{ s.card.milestone_orders - s.orders }} to go</span>{% endif %}</li>{% endif %}
+    {% if s.card.mg_amount %}<li><span>Minimum guarantee {{ s.card.mg_amount | aed }}: {{ s.present }} of {{ s.card.mg_qualifying_days }} days to qualify</span>{% if s.present >= s.card.mg_qualifying_days %}<span class="status is-later">Qualified</span>{% else %}<span class="status is-90">{{ s.card.mg_qualifying_days - s.present }} to go</span>{% endif %}</li>{% endif %}
+  </ul>
+  {% endif %}
+</section>
+{% endfor %}
+
+{% if so_far %}
+<h2>Draw some now</h2>
+<section class="panel">
+  <div class="panel-body">
+    {% if available > 0 %}
+    <p>You can draw up to <strong>{{ available | aed }}</strong> of what you have earned this cycle. It comes off your next pay.</p>
+    <form method="post" class="inline-form" novalidate>
+      {{ form.hidden_tag() }}{{ field(form.amount, 'off') }}
+      <button type="submit" class="btn">Draw</button>
+    </form>
+    {% else %}
+    <p class="muted">Nothing to draw right now. As you earn this cycle, part of it becomes available here.</p>
+    {% for e in form.amount.errors %}<p class="error">{{ e }}</p>{% endfor %}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% if owed %}
+<h2>What you owe</h2>
+<section class="panel ledger">
+  <dl>
+    {% for item in owed %}<div><dt>{{ item.description }}{% if item.monthly_instalment %} <span class="muted">· {{ item.monthly_instalment | aed }} a month</span>{% endif %}{% if item.status == 'frozen' %} <span class="muted">· paused</span>{% endif %}</dt><dd>{{ item.outstanding | aed }}</dd></div>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+<h2>Payslips</h2>
+{% for p in payslips %}{% include "_payslip.html" %}{% else %}<p class="muted">No pay to show yet. Each week appears here once it is paid.</p>{% endfor %}
+{% endblock %}

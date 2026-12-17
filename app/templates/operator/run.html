@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field, post, word %}
+{% block title %}{{ period.title }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← All runs</a></p>
+<div class="page-head">
+  <div>
+    <h1>{{ period.title }}</h1>
+    <p>{{ period.start_date.strftime('%d %b') }} to {{ period.end_date.strftime('%d %b %Y') }}.
+      {% if period.prepared_by %}Prepared by {{ users.get(period.prepared_by, 'someone') }}.{% endif %}
+      {% if period.approved_by %}Approved by {{ users.get(period.approved_by, 'someone') }}.{% endif %}</p>
+  </div>
+  <dl class="counts" aria-label="Totals">
+    <div><dt>Riders</dt><dd>{{ count }}</dd></div>
+    <div><dt>Gross</dt><dd>{{ '{:,.0f}'.format(totals.gross) }}</dd></div>
+    <div><dt>Deductions</dt><dd>{{ '{:,.0f}'.format(totals.deductions) }}</dd></div>
+    <div><dt>Net</dt><dd>{{ '{:,.0f}'.format(totals.net) }}</dd></div>
+  </dl>
+</div>
+
+{% if period.send_back_note %}<p class="notice" role="status">Sent back: {{ period.send_back_note }}</p>{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Steps</h2><span class="label">Two people</span></div>
+  <ol class="steps">
+    {% for step, state, key in steps %}<li><span>{{ loop.index }}. {{ step }}</span>{{ word(key, state) }}</li>{% endfor %}
+  </ol>
+  <div class="panel-body row-actions">
+    {% if period.state in ('draft', 'calculated') %}{{ post(url_for('operator.calculate', period_id=period.id), 'Recalculate' if period.state == 'calculated' else 'Calculate', 'btn small' if period.state == 'draft' or period.stale else 'btn secondary small') }}{% endif %}
+    {% if period.state == 'calculated' and not period.stale %}{{ post(url_for('operator.approve', period_id=period.id), 'Approve run', 'btn small') }}{% endif %}
+    {% if period.state in ('approved', 'paid') %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>
+    <a class="btn secondary small" href="{{ url_for('operator.bank_file', period_id=period.id) }}">Bank file (CSV)</a>{% endif %}
+    {% if period.state == 'approved' %}{{ post(url_for('operator.mark_paid', period_id=period.id), 'Mark paid and publish payslips', 'btn small') }}{% endif %}
+  </div>
+  {% if wps and (wps[0] or wps[1]) %}
+  <div class="panel-body notice">
+    {% if wps[0] %}<p>Before the WPS file: add {{ wps[0] | join(' and ') }} under <a href="{{ url_for('operator.deductions') }}">Deduction rules</a>.</p>{% endif %}
+    {% if wps[1] %}<p>The WPS file leaves out {{ wps[1] | length }} rider{{ 's' if wps[1] | length > 1 }} ({{ wps[2] | aed }}); pay them another way or fill in their details:</p>
+    <ul class="todo-list">{% for p, why in wps[1] %}<li><a href="{{ url_for('operator.edit_rider', rider_id=p.rider_id) }}">{{ p.rider.code }} · {{ p.rider.full_name }}</a><span class="sub">{{ why }}</span></li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+  {% if period.state == 'calculated' %}
+  <details class="history">
+    <summary>Send back to the maker</summary>
+    <form class="panel-body" method="post" action="{{ url_for('operator.send_back', period_id=period.id) }}" novalidate>
+      {{ note_form.hidden_tag() }}{{ field(note_form.note, 'off') }}
+      <button type="submit" class="btn secondary small">Send back</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Inputs</h2><a class="label" href="{{ url_for('operator.attendance') }}">Attendance and imports</a></div>
+    <ul class="todo-list">
+      {% for name, automatic, days, orders in activity %}<li><span>{{ name }}: {{ '{:,}'.format(orders or 0) }} orders over {{ days }} rider-days</span><span class="label">{{ 'Automatic' if automatic else 'Uploaded' }}</span></li>
+      {% else %}<li><span class="muted">No orders or timesheets for these dates yet.</span></li>{% endfor %}
+      <li><span>{{ scheduled }} deductions scheduled from the liability book</span><a class="label" href="{{ url_for('operator.liabilities') }}">Book</a></li>
+    </ul>
+  </section>
+  <section class="panel ledger">
+    <div class="panel-head"><h2>Where the money goes</h2></div>
+    <dl>
+      <div><dt>Fixed pay</dt><dd>{{ totals.fixed | aed }}</dd></div>
+      <div><dt>Orders and fuel</dt><dd>{{ totals.orders | aed }}</dd></div>
+      <div><dt>Guarantee top-ups and incentives</dt><dd>{{ totals.extra | aed }}</dd></div>
+      <div class="deduction"><dt>Deductions</dt><dd>− {{ totals.deductions | aed }}</dd></div>
+      <div class="net"><dt>Net to the bank</dt><dd>{{ totals.net | aed }}</dd></div>
+    </dl>
+  </section>
+</div>
+
+<div class="board-tools">
+  <h2>Riders</h2>
+  <nav class="chips" aria-label="Show">
+    <a href="{{ url_for('operator.run', period_id=period.id) }}"{% if not flags_only %} aria-current="page"{% endif %}>All</a>
+    <a href="{{ url_for('operator.run', period_id=period.id, flags=1) }}"{% if flags_only %} aria-current="page"{% endif %}>Flagged only</a>
+  </nav>
+  {% if count %}<a class="export" href="{{ url_for('operator.register_file', period_id=period.id) }}">Export register (CSV)</a>{% endif %}
+</div>
+<div class="scroll" role="region" aria-label="Payslips" tabindex="0">
+<table class="board list linked">
+  <thead><tr><th scope="col">Rider</th><th scope="col" class="num p2">Orders pay</th><th scope="col" class="num p3">Fixed</th><th scope="col" class="num p3">Extra</th><th scope="col" class="num p2">Gross</th><th scope="col" class="num p2">Deducted</th><th scope="col" class="num">Net</th><th scope="col">Check</th></tr></thead>
+  <tbody>
+  {% for p in rows %}
+    <tr>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.payslip', payout_id=p.id) }}">{{ p.rider.full_name }}</a><span class="sub mono">{{ p.rider.code }} · {{ p.rider.mode }}</span></td>
+      <td class="num p2">{{ '{:,.2f}'.format(p.total('orders', 'fuel')) }}</td>
+      <td class="num p3">{{ '{:,.2f}'.format(p.total('fixed')) }}</td>
+      <td class="num p3">{{ '{:,.2f}'.format(p.total('mg', 'incentive')) }}</td>
+      <td class="num p2">{{ '{:,.2f}'.format(p.gross) }}</td>
+      <td class="num p2">{{ '{:,.2f}'.format(p.gross - p.net) }}</td>
+      <td class="num">{{ '{:,.2f}'.format(p.net) }}</td>
+      <td class="state">{% if p.held %}{{ word('30', 'Held') }}{% elif p.flag %}{{ word('60', p.flag) }}{% elif p.bank_status == 'rejected' %}{{ word('expired', 'Bank rejected') }}{% else %}{{ word('later', 'Clear') }}{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="8" class="empty">{{ 'No flagged payslips.' if flags_only else 'Not calculated yet.' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

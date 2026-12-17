@@ -2,14 +2,15 @@ import uuid
 from datetime import timedelta
 
 import sqlalchemy as sa
-from flask import Blueprint, abort, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from wtforms.fields import SelectChoice
 
-from . import limiter
+from . import fleet, limiter
+from . import pay as earn
 from .auth import check_password
 from .files import accept_upload, birthday_password, lock_pdf, send
-from .forms import PLATE_RE, UnlockForm, UploadForm, VehicleForm
-from .models import Asset, Document, DocumentType, Payout, PayoutPeriod, Rider, db, today
+from .forms import PLATE_RE, AdvanceForm, GrievanceForm, LeaveForm, UnlockForm, UploadForm, VehicleForm
+from .models import Asset, Document, DocumentType, Grievance, LeaveRequest, LiabilityItem, Payout, PayoutPeriod, Rider, db, today
 from .policy import audit, riders_query, role_required
 
 bp = Blueprint("rider", __name__, url_prefix="/me")
@@ -81,11 +82,7 @@ def home():
     ).all()
     vehicle = _my_vehicle(rider)
     now = today(rider.market)
-    pay = db.session.scalars(  # closed months only: open ones can still change (open question 1)
-        sa.select(Payout).join(PayoutPeriod)
-        .where(Payout.rider_id == rider.id, PayoutPeriod.closed_at.is_not(None))
-        .order_by(PayoutPeriod.start_date.desc()).limit(6)
-    ).all()
+    pay = _payslips(rider, 1)
     return render_template(
         "rider/home.html",
         rider=rider,
@@ -95,6 +92,63 @@ def home():
         vehicle=vehicle,
         today=now,
     )
+
+
+def _payslips(rider: Rider, limit: int) -> list[Payout]:
+    """Paid runs only: a calculated run can still change before the second Finance user approves it."""
+    return db.session.scalars(sa.select(Payout).join(PayoutPeriod).where(Payout.rider_id == rider.id, PayoutPeriod.state == "paid")
+                              .order_by(PayoutPeriod.start_date.desc()).limit(limit)).all()
+
+
+@bp.route("/pay", methods=["GET", "POST"])
+def pay():
+    """Earnings so far this cycle with incentive progress, instant withdrawal, what they owe, and paid payslips."""
+    rider = _me()
+    day = today()
+    so_far = earn.earnings_so_far(rider, day)
+    available = earn.advance_available(rider, so_far)
+    form = AdvanceForm()
+    if form.validate_on_submit():
+        amount = form.amount.data
+        if amount <= 0 or amount > available:
+            form.amount.errors.append(f"You can draw up to AED {available:,.2f} now." if available else "Nothing to draw yet this cycle.")
+        else:
+            db.session.add(LiabilityItem(market=rider.market, rider_id=rider.id, head_code="advance", consent_on_file=True,
+                                         description=f"Earnings advance, {day:%d %b}", original_amount=amount, outstanding=amount,
+                                         start_date=day))
+            db.session.commit()
+            audit("advance_drawn", g.user.id, f"rider={rider.id}")
+            flash(f"AED {amount:,.2f} requested. Finance sends it to your bank; it comes off your next pay.")
+            return redirect(url_for("rider.pay"))
+    owed = db.session.scalars(sa.select(LiabilityItem).where(LiabilityItem.rider_id == rider.id,
+                              LiabilityItem.status.in_(("active", "frozen"))).order_by(LiabilityItem.start_date)).all()
+    return render_template("rider/pay.html", payslips=_payslips(rider, 8), owed=owed, so_far=so_far, available=available,
+                           form=form), 422 if form.errors else 200
+
+
+@bp.route("/help", methods=["GET", "POST"])
+def help():
+    """Raise a question about pay (it goes to Support's queue) or ask for leave (it goes to Ops)."""
+    rider = _me()
+    question, leave = GrievanceForm(prefix="q"), LeaveForm(prefix="leave")
+    if request.method == "POST":
+        if request.form.get("kind") == "question" and question.validate_on_submit():
+            db.session.add(Grievance(rider_id=rider.id, category=question.category.data, subject=question.subject.data,
+                                     message=question.message.data))
+        elif request.form.get("kind") == "leave" and leave.validate_on_submit():
+            db.session.add(LeaveRequest(rider_id=rider.id, start_date=leave.start_date.data, end_date=leave.end_date.data,
+                                        notes=leave.notes.data or None))
+        else:
+            return render_template("rider/help.html", question=question, leave=leave, **_requests(rider)), 422
+        db.session.commit()
+        audit("rider_request", g.user.id, f"rider={rider.id} kind={request.form.get('kind')}")
+        return redirect(url_for("rider.help"))
+    return render_template("rider/help.html", question=question, leave=leave, **_requests(rider))
+
+
+def _requests(rider: Rider) -> dict:
+    return {"asked": db.session.scalars(sa.select(Grievance).where(Grievance.rider_id == rider.id).order_by(Grievance.created_at.desc()).limit(10)).all(),
+            "leaves": db.session.scalars(sa.select(LeaveRequest).where(LeaveRequest.rider_id == rider.id).order_by(LeaveRequest.start_date.desc()).limit(5)).all()}
 
 
 @bp.route("/vehicle", methods=["GET", "POST"])
@@ -115,11 +169,15 @@ def vehicle():
         if taken:
             form.plate_number.errors.append("This number plate is already registered. Ask your operator.")
         else:
-            if asset is None:
-                asset = Asset(market=rider.market, rider_id=rider.id, owner="unknown")
+            new = asset is None
+            if new:
+                asset = Asset(market=rider.market, owner="unknown")
                 db.session.add(asset)
             # Only these two fields come from the form: no mass assignment.
             asset.type, asset.identifier = form.type.data, identifier
+            if new:
+                db.session.flush()
+                fleet.hand_over(asset, rider.id)  # the handover log starts now
             db.session.commit()
             audit("vehicle_saved", g.user.id, f"asset={asset.id}")
             return redirect(url_for("rider.home"))

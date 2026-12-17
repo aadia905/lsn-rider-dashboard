@@ -13,7 +13,7 @@ from werkzeug.exceptions import HTTPException, InternalServerError
 
 limiter = Limiter(get_remote_address, storage_uri="memory://")
 csrf = CSRFProtect()
-migrate = Migrate()
+migrate = Migrate(render_as_batch=True)  # SQLite dev databases can alter tables too
 
 CSP = {
     "default-src": "'self'",
@@ -25,7 +25,8 @@ CSP = {
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    from . import auth, operator, rider
+    from . import auth, operator, ops_compliance, ops_fleet, ops_home, ops_pay, ops_people, rider  # noqa: F401 (routes on operator.bp)
+    from .compliance import run_daily_command
     from .bootstrap import ensure_super_operator
     from .crypto import load_key
     from .expiry import bucket, days_left_text
@@ -79,14 +80,18 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.cli.add_command(seed_command)
     app.cli.add_command(ensure_super_operator)
     app.cli.add_command(send_alerts_command)
+    app.cli.add_command(run_daily_command)
     app.add_template_global(bucket)
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
     app.add_template_filter(lambda v: f"AED {v:,.2f}".replace("AED -", "−AED "), "aed")
+    from .fleet import to_local
+    app.add_template_filter(lambda utc: to_local(utc, "UAE"), "local")  # shortcut: UAE time for display; per market when KSA goes live
 
     @app.context_processor
     def dubai_date():
-        return {"dubai_today": today()}
+        now = today()
+        return {"dubai_today": now, "today": now, "timedelta": timedelta}  # pages may pass their own today
 
     @app.get("/health")
     @limiter.exempt

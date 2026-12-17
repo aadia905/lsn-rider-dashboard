@@ -1,30 +1,24 @@
-"""`flask seed`: a synthetic UAE data set. Fake names, fake ID formats, printed dummy logins."""
+"""`flask seed`: a synthetic UAE data set. Fake names, fake ID formats, fake stores, printed dummy logins.
+
+The rate cards follow the vendor billing convention (flat biker rate plus fuel surcharge; cyclist and walker buckets by
+orders per day). No order or rider data from any real file is used: every order count here comes from a seeded random.
+"""
 
 import random
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import click
 import sqlalchemy as sa
 from flask.cli import with_appcontext
 
-from . import payouts
+from . import compliance, fleet, pay, settings
 from .bootstrap import ensure_super_operator
 from .files import fake_pdf
-from .models import (
-    Asset,
-    Document,
-    DocumentType,
-    MaintenanceEvent,
-    OperatorMarket,
-    Rider,
-    Setting,
-    User,
-    db,
-    today,
-    utcnow,
-)
+from .models import (Asset, Client, DailyActivity, Document, DocumentType, FuelPrice, Grievance, LeaveRequest, LiabilityItem,
+                     MaintenanceEvent, OperatorMarket, PerformanceFlag, RateBucket, RateCard, Rider, RiderClient, RosterShift,
+                     TrafficFine, User, db, today, utcnow)
 
 MARKET = "UAE"
 FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imran", "Jomon", "Kiran",
@@ -32,21 +26,20 @@ FIRST = ["Arjun", "Bilal", "Chamath", "Deepak", "Faisal", "Gopal", "Hamid", "Imr
 LAST = ["Testwala", "Sampleton", "Demoraj", "Fakhri", "Placeholder", "Mockett", "Dummyar", "Fixture"]
 NATIONALITIES = ["India", "Pakistan", "Nepal", "Sri Lanka", "Bangladesh"]
 PARTNERS = ["Partner A (fake)", "Partner B (fake)"]
-DOCUMENT_TYPES = ["Visa", "Medical test", "Emirates ID", "Driving licence", "Employment contract"]
+DOCUMENT_TYPES = {"Visa": 60, "Medical test": 30, "Emirates ID": 30, "Driving licence": 30, "Employment contract": 30}
 RIDER_UPLOADS = {"Medical test", "Driving licence"}  # riders upload these themselves
 MISSING = {(5, "Visa"), (11, "Medical test"), (17, "Driving licence")}  # (rider number, type) never recorded
 PENDING = {1, 2}  # these riders' medical tests are fresh uploads waiting for an operator
 PASSWORD_PROTECTED = {"Employment contract"}  # downloaded as a PDF locked with the rider's birthday
-# Where each document's expiry lands, in days from today, and how often: most papers are
-# fine, a few need attention, so the demo looks like a real roster rather than a fire.
+# Where each document's expiry lands, in days from today: most papers are fine, a few need attention.
 EXPIRY_OFFSETS = [-20, -3, 5, 12, 25, 40, 55, 70, 85, 150, 240, 330, 420, 510]
-EXPIRY_WEIGHTS = [2, 3, 3, 3, 4, 4, 4, 4, 4, 15, 15, 15, 12, 12]
-SETTINGS = {
-    "payout_period": "calendar_month",  # placeholder: unconfirmed, see docs/open-questions.md
-}
-RECOVERY = Decimal("6120.00")  # fake onboarding cost (visa, medical, Emirates ID, licence) to win back
+EXPIRY_WEIGHTS = [1, 1, 2, 3, 4, 4, 4, 4, 4, 18, 18, 15, 12, 12]
 RIDERS = 25
 WITHOUT_LOGIN = 2  # left without a login to demo "create login"
+STORES = ["DXB-01", "DXB-02"]  # fake store codes
+CYCLIST_BUCKETS = [(0, "9.50"), (100, "8.15"), (500, "8.00"), (700, "7.85"), (1000, "7.70")]
+WALKER_BUCKETS = [(0, "9.00"), (100, "7.65"), (500, "7.50"), (700, "7.35"), (1000, "7.20")]
+ORDERS_A_DAY = {"biker": (16, 30), "cyclist": (10, 20), "walker": (7, 14)}
 
 
 @click.command("seed")
@@ -66,85 +59,199 @@ def seed_command(reset: bool) -> None:
     now = today(MARKET)
     logins: list[tuple[str, str, str]] = []
 
-    def add_login(email: str, role: str, **fields) -> None:
+    def add_login(email: str, role: str, **fields) -> User:
         password = secrets.token_urlsafe(9)
-        db.session.add(User(email=email, role=role, password_hash=hasher.hash(password), must_change_password=False, **fields))
-        logins.append((role, email, password))
+        user = User(email=email, role=role, password_hash=hasher.hash(password), must_change_password=False, **fields)
+        db.session.add(user)
+        logins.append((fields.get("team", role), email, password))
+        return user
 
-    types = [  # renewal cycles and timing: unknown
-        DocumentType(market=MARKET, name=name, rider_uploads=name in RIDER_UPLOADS, password_protected=name in PASSWORD_PROTECTED)
-        for name in DOCUMENT_TYPES
-    ]
+    types = [DocumentType(market=MARKET, name=name, alert_days=alert, rider_uploads=name in RIDER_UPLOADS,
+                          password_protected=name in PASSWORD_PROTECTED) for name, alert in DOCUMENT_TYPES.items()]
+    db.session.add_all(types)
     contract_pdf = fake_pdf("FAKE EMPLOYMENT CONTRACT - TEST DATA ONLY")
     medical_pdf = fake_pdf("FAKE MEDICAL TEST - TEST DATA ONLY")
-    db.session.add_all(types)
-    db.session.add_all(Setting(key=k, market=MARKET, value=v) for k, v in SETTINGS.items())
 
-    add_login("operator@example.com", "operator", operator_markets=[OperatorMarket(market=MARKET)])
+    def operator(email: str, team: str) -> User:
+        return add_login(email, "operator", team=team, operator_markets=[OperatorMarket(market=MARKET)])
 
+    operator("operator@example.com", "admin")
+    finance_maker = operator("finance1@example.com", "finance")
+    finance_checker = operator("finance2@example.com", "finance")
+    operator("fleet@example.com", "fleet")
+
+    # Clients and their pay plans
+    amazon = Client(market=MARKET, name="Amazon Now", pay_frequency="weekly", orders_automatic=True, working_days_week=6)
+    client_b = Client(market=MARKET, name="Client B", pay_frequency="monthly", working_days_month=26)
+    db.session.add_all([amazon, client_b])
+    db.session.flush()
+    start = now.replace(day=1) - timedelta(days=90)
+    two = {"submitted_by": finance_maker.id, "approved_by": finance_checker.id}  # every active card had two people
+    cards = [
+        RateCard(market=MARKET, client=amazon, name="Biker per order", mode="biker", effective_from=start, status="active",
+                 per_order_rate=Decimal("10.00"), fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"),
+                 change_note="First Amazon Now biker card.", **two),
+        RateCard(market=MARKET, client=amazon, name="Biker per order", version=2, mode="biker", effective_from=start + timedelta(days=42),
+                 status="active", per_order_rate=Decimal("10.50"), fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"),
+                 attendance_incentive=Decimal("50"), attendance_target_days=6,
+                 change_note="New client terms: 10.50 an order, and 50 for six days present.", **two),
+        RateCard(market=MARKET, client=amazon, name="Cyclist buckets", mode="cyclist", effective_from=start, status="active",
+                 rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r)) for m, r in CYCLIST_BUCKETS], **two),
+        RateCard(market=MARKET, client=amazon, name="Walker buckets", mode="walker", effective_from=start, status="active",
+                 rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r)) for m, r in WALKER_BUCKETS], **two),
+        RateCard(market=MARKET, client=client_b, name="Biker salary plus orders", mode="biker", effective_from=start, status="active",
+                 fixed_salary=Decimal("1800"), per_order_rate=Decimal("3.00"), mg_amount=Decimal("120"), mg_qualifying_days=4,
+                 milestone_orders=500, milestone_bonus=Decimal("150"), **two),
+        RateCard(market=MARKET, client=amazon, name="Biker, busy store", version=1, mode="biker", store=STORES[1],
+                 effective_from=now + timedelta(days=7), status="pending_approval", per_order_rate=Decimal("10.75"),
+                 fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"), attendance_incentive=Decimal("50"), attendance_target_days=6,
+                 submitted_by=finance_maker.id, change_note=f"{STORES[1]} is busier: 0.25 more an order from next week."),
+    ]
+    db.session.add_all(cards)
+    month = now.replace(day=1)
+    for back, price in enumerate(["4.04", "4.28", "4.15", "3.98"]):  # fake monthly Special 95 prices
+        first = (month - timedelta(days=28 * back)).replace(day=1)
+        db.session.merge(FuelPrice(market=MARKET, month=first, price=Decimal(price)))
+
+    riders = []
     names = rng.sample([f"{first} {last}" for first in FIRST for last in LAST], RIDERS)
     for n, name in enumerate(names, start=1):
+        mode = "walker" if n % 7 == 0 else "cyclist" if n % 4 == 0 else "biker"
         rider = Rider(
-            full_name=name,
-            market=MARKET,
-            nationality=rng.choice(NATIONALITIES),
-            phone=f"+971 50 000 {n:04d}",
+            staff_id=f"FH-{1030 + n}", platform_id=f"TEST-DA-{n:04d}", full_name=name, market=MARKET, mode=mode,
+            nationality=rng.choice(NATIONALITIES), phone=f"+971 50 000 {n:04d}",
             date_of_birth=(now - timedelta(days=rng.randint(21 * 365, 45 * 365))).isoformat(),
-            deployment_date=now - timedelta(days=rng.randint(10, 600)),
-            status="onboarding" if n % 8 == 0 else "active",
-            manpower_partner=rng.choice(PARTNERS),
+            deployment_date=now - timedelta(days=rng.randint(40, 600)),
+            status="onboarding" if n % 8 == 0 else "active", manpower_partner=rng.choice(PARTNERS),
+            visa_sponsor="Fountainhead (fake)" if n % 3 else "Partner A (fake)", accommodation=f"Fake Camp {1 + n % 3}",
+            emergency_contact_name=None if n % 9 == 0 else f"Contact of {name.split()[0]}",
+            emergency_contact_phone=None if n % 9 == 0 else f"+91 90000 {n:05d}",
+            bank_name="Test Bank", iban=None if n % 10 == 0 else f"AE07 0331 2345 6789 0{n:03d} 456",
+            iban_verified=n % 6 != 0, sim_assigned=True, bag_assigned=True, uniform_assigned=n % 5 != 0,
+            wps_person_id=None if n % 7 == 0 else f"{99_000_000_000_000 + n}", bank_routing_code="000000001",  # fake WPS codes
         )
+        rider.client_links = [RiderClient(client_id=amazon.id, store=STORES[n % 2])]
+        if n % 6 == 0 and mode == "biker":
+            rider.client_links.append(RiderClient(client_id=client_b.id))
         db.session.add(rider)
+        riders.append(rider)
         for doc_type in types:
-            expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
-            if (n, doc_type.name) in MISSING:
+            if (n, doc_type.name) in MISSING or (mode != "biker" and doc_type.name == "Driving licence"):
                 continue
+            expiry = now + timedelta(days=rng.choices(EXPIRY_OFFSETS, EXPIRY_WEIGHTS)[0])
             contract = contract_pdf if doc_type.password_protected else None
             if n in PENDING and doc_type.name == "Medical test":
                 db.session.add(Document(
                     rider=rider, document_type=doc_type, document_number=f"TEST-MED-{n:03d}NEW",
                     issue_date=now - timedelta(days=3), expiry_date=now + timedelta(days=362),
-                    file_data=medical_pdf, file_type="application/pdf", file_name="medical-test.pdf", file_uploaded_at=utcnow(),
-                ))
+                    file_data=medical_pdf, file_type="application/pdf", file_name="medical-test.pdf", file_uploaded_at=utcnow()))
                 continue
             db.session.add(Document(
-                rider=rider,
-                document_type=doc_type,
+                rider=rider, document_type=doc_type, issue_date=expiry - timedelta(days=730), expiry_date=expiry,
                 document_number=f"TEST-{doc_type.name[:3].upper()}-{n:03d}{rng.randint(100, 999)}",
-                issue_date=expiry - timedelta(days=730),
-                expiry_date=expiry,
-                file_data=contract,
-                file_type="application/pdf" if contract else None,
-                file_name="employment-contract.pdf" if contract else None,
-            ))
-        # Fake pay: most monthly, every fifth yearly; recovery runs from the deployment month.
-        rider.salary, rider.salary_period = (Decimal(rng.randrange(36000, 55200, 600)), "yearly") if n % 5 == 0 else (Decimal(rng.randrange(3000, 4600, 50)), "monthly")
-        rider.recovery_amount, rider.recovery_start = RECOVERY, rider.deployment_date.replace(day=1)
-        if n <= RIDERS - 3:  # the last three riders have no asset yet
-            interval = rng.choice([30, 60, 90])
-            last = now - timedelta(days=rng.randint(0, interval + 20))
-            asset = Asset(
-                market=MARKET,
-                type="bike" if n % 4 else "cycle",
-                identifier=f"TEST-{'BK' if n % 4 else 'CY'}-{n:03d}",
-                owner="unknown",
-                rider=rider,
-                service_interval_days=interval,
-                last_service_date=last,
-            )
-            db.session.add_all([asset, MaintenanceEvent(asset=asset, event_date=last, type="service", notes="Seed data")])
+                file_data=contract, file_type="application/pdf" if contract else None,
+                file_name="employment-contract.pdf" if contract else None))
         if n <= RIDERS - WITHOUT_LOGIN:
             add_login(f"rider{n:02d}@example.com", "rider", rider=rider)
+    db.session.flush()
 
-    for n in range(RIDERS - 2, RIDERS + 1):  # three spare bikes in the pool
-        db.session.add(Asset(market=MARKET, type="bike", identifier=f"TEST-BK-P{n:02d}", service_interval_days=60, last_service_date=now))
+    # Vehicles, handed over a month ago so traffic fines match by plate and minute
+    assets = []
+    for n, rider in enumerate(riders, start=1):
+        if n > RIDERS - 3:
+            continue  # the last three riders have no vehicle yet
+        interval = rng.choice([30, 60, 90])
+        last = now - timedelta(days=rng.randint(0, interval + 10))
+        asset = Asset(market=MARKET, type="bike" if rider.mode == "biker" else "cycle", owner="operator",
+                      identifier=f"TEST-{'BK' if rider.mode == 'biker' else 'CY'}-{n:03d}", service_interval_days=interval,
+                      last_service_date=last, odometer_km=rng.randint(4000, 30000) if rider.mode == "biker" else None,
+                      insurance_expiry=now + timedelta(days=rng.choice([12, 200, 300])) if rider.mode == "biker" else None)
+        db.session.add_all([asset, MaintenanceEvent(asset=asset, event_date=last, type="service", notes="Seed data")])
+        db.session.flush()
+        fleet.hand_over(asset, rider.id)
+        assets.append(asset)
+    for n in range(1, 4):  # spare bikes in the pool
+        db.session.add(Asset(market=MARKET, type="bike", identifier=f"TEST-BK-P{n:02d}", owner="leased", service_interval_days=60,
+                             last_service_date=now))
+    db.session.flush()
+    month_ago = datetime.combine(now - timedelta(days=30), datetime.min.time())
+    db.session.execute(sa.text("UPDATE vehicle_assignment SET assigned_at = :at"), {"at": month_ago})
 
+    # Five weeks of work: orders, logins, idle; a few days where the client's hours disagree
+    for rider in riders:
+        if rider.status != "active":
+            continue
+        low, high = ORDERS_A_DAY[rider.mode]
+        quiet = rider is riders[2]  # one rider has stopped logging in: an absconding case
+        for back in range(1, 36):
+            day = now - timedelta(days=back)
+            if day.weekday() == int(rider.staff_id[-2:]) % 7 or (quiet and back < 7):
+                continue  # their day off
+            login = rng.randint(480, 600)
+            client_minutes = login + (rng.choice([-95, 80]) if rng.random() < 0.02 else rng.randint(-15, 15))
+            for k, link in enumerate(rider.client_links):
+                db.session.add(DailyActivity(
+                    rider_id=rider.id, client_id=link.client_id, store=link.store, work_date=day,
+                    orders_count=rng.randint(low, high) if k == 0 else rng.randint(4, 10), rostered_minutes=540,
+                    login_minutes=login if k == 0 else 0, idle_minutes=int(login * rng.uniform(0.06, 0.2)) if k == 0 else 0,
+                    client_minutes=client_minutes if k == 0 else None,
+                    reconciliation="flagged" if k == 0 and abs(client_minutes - login) > 60 else "matched"))
+
+    # This week's roster at the first store
+    monday = now - timedelta(days=now.weekday())
+    for rider in riders[:12]:
+        if rider.client_links[0].store != STORES[0] or rider.status != "active":
+            continue
+        for d in range(6):
+            db.session.add(RosterShift(market=MARKET, rider_id=rider.id, store=STORES[0], mode=rider.mode,
+                                       shift_date=monday + timedelta(days=d), start="08:00", end="17:00", break_at="13:00"))
+    db.session.add(RosterShift(market=MARKET, store=STORES[0], mode="biker", shift_date=monday + timedelta(days=5), start="12:00", end="21:00"))
+
+    # The liability book
+    def owe(rider, head, text, amount, monthly=None, **extra):
+        db.session.add(LiabilityItem(market=MARKET, rider_id=rider.id, head_code=head, description=text, original_amount=Decimal(amount),
+                                     outstanding=Decimal(extra.pop("left", amount)), monthly_instalment=Decimal(monthly) if monthly else None,
+                                     start_date=extra.pop("since", now - timedelta(days=60)), **extra))
+    owe(riders[0], "loan", "Licence loan, 12 months", "3000", "250", left="2250", consent_on_file=True, moratorium_days=30)
+    owe(riders[3], "loan", "Salary advance", "1000", "500", consent_on_file=True)
+    owe(riders[5], "loan", "Licence loan (consent form missing)", "2400", "200")
+    owe(riders[1], "damage", "Damage: broken mirror", "180", since=now - timedelta(days=10))
+    owe(riders[6], "penalty", "Late return of bag", "100", since=now - timedelta(days=10))
+    owe(riders[8], "sim", "SIM top-up recovery", "60", since=now - timedelta(days=10))
+
+    # Traffic fines: two match a handover, one falls outside any
+    fines = [("TEST-FINE-001", assets[0].identifier, now - timedelta(days=12), "400"),
+             ("TEST-FINE-002", assets[4].identifier, now - timedelta(days=4), "300"),
+             ("TEST-FINE-003", "TEST-BK-999", now - timedelta(days=6), "600")]
+    for number, plate, day, amount in fines:
+        fine = TrafficFine(market=MARKET, fine_number=number, plate=plate, fine_at=datetime.combine(day, datetime.min.time()).replace(hour=14),
+                           amount=Decimal(amount))
+        db.session.add(fine)
+        fleet.match(fine)
+
+    # Leave, performance, grievances, a manual accident case
+    db.session.add(LeaveRequest(rider_id=riders[9].id, start_date=now + timedelta(days=10), end_date=now + timedelta(days=16), notes="Family visit"))
+    db.session.add(PerformanceFlag(rider_id=riders[10].id, flag="Idle share above 25% for two weeks", intervention="Coaching call",
+                                   action_plan="Ride along with a lead", review_date=now + timedelta(days=7)))
+    db.session.add(Grievance(rider_id=riders[0].id, category="deduction", subject="Loan instalment taken twice?",
+                             message="I think the licence loan came out twice this month."))
+    db.session.add(Grievance(rider_id=riders[4].id, category="incentive", subject="Attendance bonus missing",
+                             message="I worked six days last week but got no bonus."))
+    db.session.flush()
+    compliance.open_case(MARKET, "acc", f"Minor accident · {riders[7].code}", rider=riders[7], due=now + timedelta(days=3))
+    compliance.sync(MARKET)
+    settings.put(MARKET, "wps_employer_id", "0000000000001")  # fake: a real MOHRE ID never goes in the seed
+    settings.put(MARKET, "wps_bank_code", "000000001")
     db.session.commit()
-    # Last month is calculated and closed so riders see a final ledger; this month stays open.
-    last_month = payouts.period_for(MARKET, now.replace(day=1) - timedelta(days=1))
-    payouts.calculate(last_month)
-    payouts.close(last_month)
-    payouts.calculate(payouts.period_for(MARKET, now))
+
+    # Two paid weeks, so riders see payslips; this week is calculated and waits for the second Finance user
+    for back in (3, 2):
+        run = pay.period_for(MARKET, "weekly", now - timedelta(days=7 * back))
+        pay.calculate(run, finance_maker.id)
+        pay.approve(run, finance_checker)
+        pay.mark_paid(run)
+    pay.calculate(pay.period_for(MARKET, "weekly", now - timedelta(days=7)), finance_maker.id)
+
     click.echo("Seeded fake UAE data. Dummy logins (shown once, not stored anywhere):")
     for role, email, password in logins:
         click.echo(f"  {role:<8} {email:<26} {password}")

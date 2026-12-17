@@ -1,6 +1,6 @@
-# Rider Compliance (prototype)
+# AMNET (prototype)
 
-Tracks UAE delivery riders' documents (visa, medical test, Emirates ID, driving licence, employment contract), their expiry dates, assigned bikes and cycles, and payouts. Built in a five-day internship at Loadshare (14–18 Dec 2026). **All data is fake.**
+Rider compliance and payout for UAE delivery operators: riders and their documents, the roster with compliance gates, attendance and client orders, fleet handovers and traffic fines, rate cards, the deduction rules, a liability book, and two-person payroll runs with payslips and a bank file. Built in a five-day internship at Loadshare (14–18 Dec 2026). **All data is fake.**
 
 ## Run it
 
@@ -35,10 +35,26 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
 
 ### What's in it
 
-- **Operators**: Expiring (every document expired or due within 90 days, by bucket and market), Riders (search, filters, missing documents, add and edit riders, CSV export), Fleet (vehicles soonest service first; assign, record maintenance, add pool vehicles), To check (rider uploads), Emirates ID, Pay (orders CSV import, monthly payouts, close a month).
-- **Riders** (phone-first): things to do, documents with upload and the locked contract download, their vehicle, and their pay for closed months (gross, each deduction named, net).
-- **Pay**: the operator types each rider's salary as monthly or yearly (a yearly one is paid in twelfths) and, optionally, an onboarding cost to recover: it is taken off in 12 equal monthly deductions, named on the payslip, starting the month it was entered. Pay → Calculate builds this month from active riders' salaries; a raise is just an edit, and closed months keep their figures. The seed gives every rider a fake salary and closes last month.
-- **Email alerts**: `docker compose exec app flask send-alerts` (run it daily from cron if wanted). Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending; no email provider is configured.
+- **Home**: the work queue (only what blocks riders, pay or payout, most urgent first, with owner, due date and next step), today's counts, this cycle's payroll steps, and documents by expiry.
+- **Riders**: the board (roster gate, what each rider owes, the onboarding funnel), a rider's page (gates with overrides, open cases, document vault, loans, earnings by client, vehicle, history), add and edit with the UAE profile, bulk onboarding from the sheets with a dry run.
+- **Roster**: a week per store; blocked riders can't take a slot; copy last week (blocked riders' slots become open shifts), publish. **Attendance**: client orders files (only completed and RTO-delivered orders count; duplicates and cancelled or unassigned orders are left out) and timesheets; days where the client's hours and the logins disagree wait for a person. **Leave**: approve as paid or unpaid.
+- **Compliance**: eight workflows (visa, licence, insurance, accident, leave, absconding, exit, servicing) with step-by-step cases that open and close by themselves (`flask run-daily`), the gate policy (Block, Warn or Off per condition, and who may override), performance flags, grievances.
+- **Fleet**: who held which vehicle, minute by minute; traffic fines matched by plate and time; damage charged after approval; insurance claims.
+- **WPS salary file**: an approved run downloads as a MOHRE SIF file (an EDR line per rider with fixed and variable pay and leave days, then the SCR control line). The company's establishment ID and bank routing code are set under Deduction rules; riders missing a person code, routing code or IBAN are listed on the run and left out.
+- **Rate cards**: per client, mode and store, following the vendor billing convention.
+  - Each order is paid on the card for the mode that delivered it.
+  - Per-order pay is flat, or set by buckets of orders a day; each mode is bucketed on its own average over the cycle.
+  - A card can also carry a fuel surcharge, fixed pay, a minimum guarantee, and attendance and milestone incentives.
+  - Each card's page shows its components, its buckets with both ends and the bucket each store is in now, the fuel surcharge worked out, and every version with what changed.
+  - **Test on last week** shows what last cycle's riders would have earned on the card.
+  - Drafts can be edited freely. A second Finance user approves each version, and approving marks unpaid runs from its date out of date.
+- **Pay**: the deduction rules (each head within its legal limit, at most half the wage, never below the net-pay floor), the liability book (loans need written consent; write-offs need two people), and payroll runs: calculate, review flags, a second Finance user approves, bank file, mark paid (payslips publish, the book updates).
+- **Riders' app** (phone-first): things to do, documents and vehicle; this cycle's earnings so far with incentive progress; instant withdrawal of up to half of that (taken first, in full, from the next run); payslips and what they owe; questions about pay; leave requests.
+- **Email alerts**: `docker compose exec app flask send-alerts`. Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending.
+
+The seed (`flask seed`) makes 25 fake riders on two fake clients, five weeks of activity, two paid weekly runs and one waiting for approval, and logins for an admin, two Finance users (to try the two-person approval) and Fleet.
+
+Local preview without Docker: `DEV_DB=dev-amnet2 bash scripts/dev-server.sh` (SQLite, port 5050; `DEV_DB` keeps a database per branch).
 
 ## Develop and test
 

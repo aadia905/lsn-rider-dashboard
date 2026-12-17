@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_macros.html" import post %}
+{% block title %}Leave{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.roster') }}">← Roster</a></p>
+<h1>Leave</h1>
+<p>Approving takes the rider off the roster for those dates; their shifts become open shifts to cover.</p>
+<table class="board list">
+  <thead><tr><th scope="col">Rider</th><th scope="col">Dates</th><th scope="col" class="p2">Notes</th><th scope="col" class="action">Decision</th></tr></thead>
+  <tbody>
+  {% for l in rows %}
+    <tr>
+      <td class="who"><a href="{{ url_for('operator.rider', rider_id=l.rider_id) }}">{{ l.rider.full_name }}</a><span class="sub mono">{{ l.rider.code }}</span></td>
+      <td class="date">{{ l.start_date.strftime('%d %b') }} to {{ l.end_date.strftime('%d %b') }}<span class="sub">{{ (l.end_date - l.start_date).days + 1 }} days</span></td>
+      <td class="p2 notes">{{ l.notes or '—' }}</td>
+      <td class="action row-actions">{% if l.status == 'pending' %}
+        {{ post(url_for('operator.decide_leave', leave_id=l.id, decision='paid'), 'Approve paid', 'btn small') }}
+        {{ post(url_for('operator.decide_leave', leave_id=l.id, decision='unpaid'), 'Approve unpaid', 'btn secondary small') }}
+        {{ post(url_for('operator.decide_leave', leave_id=l.id, decision='reject'), 'Turn down', 'btn quiet small') }}
+      {% else %}{{ l.status | capitalize }}{% if l.status == 'approved' %}, {{ 'paid' if l.paid else 'unpaid' }}{% endif %}{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">No leave asked for or coming up.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

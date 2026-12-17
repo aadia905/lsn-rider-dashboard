@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field %}
+{% block title %}Help{% endblock %}
+{% block content %}
+<h1>Help</h1>
+<div class="two-col">
+  <section class="panel">
+    <div class="panel-head"><h2>Ask about pay</h2><span class="label">Reply in 2 days</span></div>
+    <form class="panel-body" method="post" novalidate>
+      {{ question.hidden_tag() }}<input type="hidden" name="kind" value="question">
+      {{ field(question.category) }}{{ field(question.subject, 'off') }}{{ field(question.message, 'off') }}
+      <button type="submit" class="btn">Send question</button>
+    </form>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Ask for leave</h2><span class="label">Your operator approves it</span></div>
+    <form class="panel-body" method="post" novalidate>
+      {{ leave.hidden_tag() }}<input type="hidden" name="kind" value="leave">
+      <div class="pair">{{ field(leave.start_date) }}{{ field(leave.end_date) }}</div>{{ field(leave.notes, 'off') }}
+      <button type="submit" class="btn">Ask for leave</button>
+    </form>
+  </section>
+</div>
+{% if asked or leaves %}
+<h2>What you asked</h2>
+<ul class="todo-list panel">
+  {% for q in asked %}<li><span><strong>{{ q.subject }}</strong>{% if q.reply %}<br>Reply: {{ q.reply }}{% endif %}</span><span class="label">{{ 'Answered' if q.reply else 'Waiting' }}</span></li>{% endfor %}
+  {% for l in leaves %}<li><span>Leave {{ l.start_date.strftime('%d %b') }} to {{ l.end_date.strftime('%d %b') }}</span><span class="label">{{ l.status | capitalize }}{% if l.status == 'approved' %}, {{ 'paid' if l.paid else 'unpaid' }}{% endif %}</span></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
