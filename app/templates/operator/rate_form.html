@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import field %}
-{% set heading = 'Edit draft v' ~ card.version if card else ('New version of ' ~ base.name ~ ' (v' ~ base.version ~ ')' if base else ('Copy of ' ~ copy.name if copy else 'New rate card')) %}
+{% set heading = 'Edit draft v' ~ card.version if card else ('New version of ' ~ base.name ~ ' (v' ~ base.version ~ ')' if base else ('Copy of ' ~ copy.name if copy else ('New billing card' if form.side.data == 'bill' else 'New rate card'))) %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
 <p class="crumb"><a href="{{ url_for('operator.rate_card', card_id=(card or base or copy).id) if (card or base or copy) else url_for('operator.rates') }}">← Back</a></p>
@@ -57,7 +57,7 @@
       <div class="panel-head"><h2>Incentives</h2><span class="label">Conditional</span></div>
       <div class="panel-body">
         <div class="pair">{{ field(form.attendance_incentive, 'off') }}{{ field(form.attendance_target_days, 'off') }}</div>
-        <div class="pair">{{ field(form.milestone_bonus, 'off') }}{{ field(form.milestone_orders, 'off') }}</div>
+        <div class="pair">{{ field(form.milestone_orders, 'off') }}{{ field(form.milestone_bonus, 'off') }}</div>
       </div>
     </section>
   </div>

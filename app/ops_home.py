@@ -46,7 +46,7 @@ def work_queue(now) -> list[Item]:
         .group_by(ComplianceCase.workflow)).all()
     for wf, n, due, owned in soon:
         name, *_, team, _stages = compliance.WORKFLOWS[wf]
-        unowned = f"; {n - owned} have no owner" if n > owned else ""
+        unowned = f"; {n - owned} {'has' if n - owned == 1 else 'have'} no owner" if n > owned else ""
         items.append(Item("soon", f"{name} · {n} open", f"Next due {due:%d %b}{unowned}", TEAMS[team], f"{due:%d %b}",
                           url_for("operator.compliance_page", wf=wf), "Assign" if unowned else "Open"))
     unmatched = db.session.scalar(sa.select(sa.func.count(TrafficFine.id)).where(

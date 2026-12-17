@@ -28,7 +28,7 @@
   <div class="panel-body row-actions">
     {% if period.state in ('draft', 'calculated') %}{{ post(url_for('operator.calculate', period_id=period.id), 'Recalculate' if period.state == 'calculated' else 'Calculate', 'btn small' if period.state == 'draft' or period.stale else 'btn secondary small') }}{% endif %}
     {% if period.state == 'calculated' and not period.stale %}{{ post(url_for('operator.approve', period_id=period.id), 'Approve run', 'btn small') }}{% endif %}
-    {% if period.state in ('approved', 'paid') %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>
+    {% if period.state in ('approved', 'paid') and g.user.in_team('finance') %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>
     <a class="btn secondary small" href="{{ url_for('operator.bank_file', period_id=period.id) }}">Bank file (CSV)</a>{% endif %}
     {% if period.state == 'approved' %}{{ post(url_for('operator.mark_paid', period_id=period.id), 'Mark paid', 'btn small') }}{% endif %}
   </div>

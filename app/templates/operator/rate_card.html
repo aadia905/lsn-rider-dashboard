@@ -67,7 +67,7 @@
     </tbody>
   </table>
   </div>
-  <p class="panel-body small-print muted">Orders delivered in another mode are paid on that mode's card. One rider's pay from several clients is summed into one payout, keeping the split.</p>
+  <p class="panel-body small-print muted">{% if card.side == 'bill' %}Orders delivered in another mode or at another store are billed on that mode's and that store's card.{% else %}Orders delivered in another mode or at another store are paid on that mode's and that store's card; fixed pay, the guarantee and incentives come from the store the rider worked at most. One rider's pay from several clients is summed into one payout, keeping the split.{% endif %}</p>
 </section>
 
 <div class="two-col">
@@ -84,7 +84,7 @@
   </table>
   <ul class="todo-list">
     {% for store, opd, n, rate in now %}
-    <li><span>{{ store or 'All stores' }}, last {{ cycle }}: {{ opd }} orders a day</span><span>{% if n %}{{ word('later', 'Bucket ' ~ n ~ ' · ' ~ '%.2f' % rate) }}{% else %}{{ word('60', 'No bucket') }}{% endif %}</span></li>
+    <li><span>{{ store or 'All stores' }}, last {{ cycle }}: {% if opd %}{{ '{:,.2f}'.format(opd) }} {{ card.mode }} orders a day{% else %}no {{ card.mode }} orders{% endif %}</span><span>{% if n %}{{ word('later', 'Bucket ' ~ n ~ ' · ' ~ '%.2f' % rate) }}{% else %}{{ word('60', 'No bucket') }}{% endif %}</span></li>
     {% endfor %}
   </ul>
   <p class="panel-body small-print muted">Each mode is bucketed on its own average over the whole cycle: orders ÷ days in the cycle.</p>
@@ -120,7 +120,7 @@
     <div><dt class="label">Riders</dt><dd>{{ tests | length }}</dd></div>
     <div><dt class="label">{{ 'Billed' if card.side == 'bill' else 'Paid' }} on cards in force</dt><dd>{{ '{:,.2f}'.format(before) }}</dd></div>
     <div><dt class="label">With this version</dt><dd>{{ '{:,.2f}'.format(after) }}</dd></div>
-    <div><dt class="label">Change</dt><dd>{{ '{:+,.2f}'.format(after - before) }}</dd></div>
+    <div><dt class="label">Change</dt><dd>{{ '{:+,.2f}'.format(after - before) if after != before else 'No change' }}</dd></div>
   </dl>
   <div class="scroll" role="region" aria-label="Test on last cycle" tabindex="0">
   <table class="board compact">

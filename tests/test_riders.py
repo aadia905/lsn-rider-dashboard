@@ -111,3 +111,15 @@ def test_an_operator_cannot_delete_in_another_market(client):
     login(client, "op@example.com")
     assert client.post(f"/operator/riders/{ksa.id}/delete").status_code == 404
     assert db.session.get(Rider, ksa.id) is not None
+
+
+def test_former_riders_leave_the_board_and_show_under_left(client):
+    make_rider("Working Rider").status = "active"
+    gone = make_rider("Former Rider")
+    gone.status = "exited"
+    db.session.commit()
+    operator(client)
+    board = client.get("/operator/riders").get_data(as_text=True)
+    assert "Working Rider" in board and "Former Rider" not in board and "No documents" in board
+    left = client.get("/operator/riders?show=left").get_data(as_text=True)
+    assert "Former Rider" in left and "Working Rider" not in left

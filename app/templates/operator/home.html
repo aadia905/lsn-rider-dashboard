@@ -54,7 +54,7 @@
     <div class="panel-head"><h2>Documents by expiry</h2><a class="label" href="{{ url_for('operator.expiring') }}">Expiring</a></div>
     <div class="scroll" role="region" aria-label="Documents by expiry" tabindex="0">
     <table class="board list compact">
-      <thead><tr><th scope="col">Document</th><th scope="col" class="num">Expired</th><th scope="col" class="num">≤30 d</th><th scope="col" class="num">31–60 d</th><th scope="col" class="num">None</th></tr></thead>
+      <thead><tr><th scope="col">Document</th><th scope="col" class="num">Expired</th><th scope="col" class="num">≤30 d</th><th scope="col" class="num">31–60 d</th><th scope="col" class="num">None on file</th></tr></thead>
       <tbody>
       {% for name, n in matrix %}
         <tr><td>{{ name }}</td>

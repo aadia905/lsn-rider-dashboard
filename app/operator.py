@@ -80,7 +80,9 @@ def expiring():
     return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window, market=market)
 
 
-FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "onboarding": "Onboarding"}
+FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "onboarding": "Onboarding",
+           "left": "Left"}
+LEFT = ("exited", "absconded")
 
 
 def _board_query():
@@ -93,6 +95,7 @@ def _board_query():
         query = query.where(sa.or_(Rider.full_name.icontains(q, autoescape=True), Rider.staff_id.icontains(q, autoescape=True)))
     current = sa.select(Document.rider_id).where(Document.state == "current")
     show = request.args.get("show")
+    query = query.where(Rider.status.in_(LEFT) if show == "left" else Rider.status.not_in(LEFT))  # former riders only under Left
     if show == "expired":
         query = query.where(Rider.id.in_(current.where(Document.expiry_date < now)))
     elif show == "30":

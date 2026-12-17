@@ -9,8 +9,11 @@
     {{ '%.2f' % card.per_order_rate }}<span class="sub">flat{% if card.fuel_percent %} + fuel surcharge{% endif %}</span>
   {%- else -%}<span class="muted">None</span>{%- endif -%}
 {%- endmacro %}
-{% macro card_table(rows, label, head, also, empty) %}
-<div class="scroll" role="region" aria-label="{{ label }}" tabindex="0">
+{% macro card_table(rows, label, head, also, empty, note) %}
+<section class="panel">
+  <div class="panel-head"><h2>{{ label }}</h2><span class="label">{{ rows | length }} {{ 'plan' if rows | length == 1 else 'plans' }}</span></div>
+  {% if note %}<p class="panel-body small-print">{{ note }}</p>{% endif %}
+<div class="scroll" role="region" aria-label="{{ label }} cards" tabindex="0">
 <table class="board list linked">
   <thead><tr><th scope="col">{{ head }}</th><th scope="col" class="num">Per order (AED)</th><th scope="col" class="p2">{{ also }}</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
   <tbody>
@@ -36,6 +39,7 @@
   </tbody>
 </table>
 </div>
+</section>
 {% endmacro %}
 {% block content %}
 <p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
@@ -69,13 +73,9 @@
 </section>
 {% endif %}
 
-{{ card_table(lines, 'Pay plans', 'Pay plan', 'Also pays', 'No rate cards yet. Add one per client and mode.') }}
-
-<section class="panel">
-  <div class="panel-head"><h2>Client billing</h2><span class="label">What each client is billed for the same work</span></div>
-  <p class="panel-body small-print">Billing cards work like pay cards: per order, buckets, fuel, a fixed fee per rider. They never change what riders are paid.{% if g.user.in_team('finance') %} <a href="{{ url_for('operator.margin') }}">See the margin by store</a>.{% endif %}</p>
-</section>
-{{ card_table(bill_lines, 'Billing cards', 'Billing card', 'Also bills', 'No billing cards yet. Add one per client and mode to see the margin.') }}
+{{ card_table(lines, 'Rider pay', 'Pay plan', 'Also pays', 'No rate cards yet. Add one per client and mode.', none) }}
+{% set note %}Billing cards work like pay cards: per order, buckets, fuel, a fixed fee per rider. They never change what riders are paid.{% if g.user.in_team('finance') %} <a href="{{ url_for('operator.margin') }}">See the margin by store</a>.{% endif %}{% endset %}
+{{ card_table(bill_lines, 'Client billing', 'Billing card', 'Also bills', 'No billing cards yet. Add one per client and mode to see the margin.', note) }}
 
 
 <div class="two-col">
