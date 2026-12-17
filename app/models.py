@@ -472,7 +472,8 @@ class Grievance(db.Model):
 # --- Pay: rate cards ------------------------------------------------------------------------
 
 class RateCard(db.Model):
-    """A pay plan for one client and mode. A store card overrides the client card; the narrowest wins.
+    """A pay plan for one client and mode (`side` pay: what riders earn; bill: what the client is billed for the same work).
+    A store card overrides the client card; the narrowest wins.
 
     Per-order pay is a flat rate, or a bucket picked by the store's average orders per day for that mode over the cycle
     (the vendor billing convention). A fuel component adds base x fuel% x (price now - baseline) / baseline per order.
@@ -485,6 +486,7 @@ class RateCard(db.Model):
     name: Mapped[str] = mapped_column(sa.String(80))
     version: Mapped[int] = mapped_column(default=1)
     mode: Mapped[str] = mapped_column(choice("card_mode", *MODES))
+    side: Mapped[str] = mapped_column(choice("card_side", "pay", "bill"), default="pay", server_default="pay")
     store: Mapped[str | None] = mapped_column(sa.String(32))  # None: every store of the client
     effective_from: Mapped[date]
     status: Mapped[str] = mapped_column(choice("card_status", "draft", "pending_approval", "active", "archived"), default="draft")
@@ -550,7 +552,7 @@ class DeductionHead(db.Model):
 
 
 class LiabilityItem(db.Model):
-    """The liability book: loans (with moratorium), advances, damage, penalties, fines, carried balances."""
+    """The liability book: loans (with moratorium), damage, penalties, fines, carried balances."""
 
     id: Mapped[uuid.UUID] = uuid_pk()
     market: Mapped[str] = mapped_column(sa.String(8), index=True)

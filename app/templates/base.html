@@ -21,12 +21,14 @@
         ('Roster', 'operator.roster', ['operator.roster', 'operator.attendance', 'operator.leave']),
         ('Compliance', 'operator.compliance_page', ['operator.compliance_page', 'operator.cards', 'operator.grievances', 'operator.grievance']),
         ('Fleet', 'operator.fleet', ['operator.fleet', 'operator.asset', 'operator.new_asset', 'operator.fine', 'operator.new_damage', 'operator.claim']),
-        ('Pay', 'operator.pay_runs', ['operator.pay_runs', 'operator.run', 'operator.payslip', 'operator.rates', 'operator.new_rate_card', 'operator.deductions', 'operator.rules', 'operator.liabilities']),
+        ('Pay', 'operator.pay_runs', ['operator.pay_runs', 'operator.run', 'operator.payslip', 'operator.rates', 'operator.new_rate_card', 'operator.margin', 'operator.deductions', 'operator.rules', 'operator.liabilities']),
+        ('Reports', 'operator.reports', ['operator.reports']),
       ] %}
       {% for label, target, endpoints in sections %}
       <a href="{{ url_for(target) }}"{% if ep in endpoints %} aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
       {% if g.user.is_super %}<a href="{{ url_for('operator.team') }}"{% if ep == 'operator.team' %} aria-current="page"{% endif %}>Team</a>{% endif %}
+      {% if g.user.is_super %}<a href="{{ url_for('operator.audit_log') }}"{% if ep == 'operator.audit_log' %} aria-current="page"{% endif %}>Audit log</a>{% endif %}
     </nav>
     {% endif %}
     {% if g.user %}

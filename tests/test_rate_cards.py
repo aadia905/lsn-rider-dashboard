@@ -7,7 +7,7 @@ from decimal import Decimal as D
 import sqlalchemy as sa
 
 from app import pay, rates
-from app.models import (Client, ClientOrder, DailyActivity, FuelPrice, PayoutPeriod, RateBucket, RateCard, RiderClient, db, today)
+from app.models import (Client, ClientOrder, DailyActivity, FuelPrice, Payout, PayoutPeriod, RateBucket, RateCard, RiderClient, db, today)
 
 from .conftest import login, make_rider, make_user
 
@@ -171,8 +171,11 @@ def test_test_on_last_cycle_compares_without_saving(app):
     assert pay.card_for(c.id, "biker", "S1", today()) is live and draft.status == "draft"
 
 
-def test_a_rider_at_two_stores_is_priced_on_the_main_one_and_flagged(app):
+def test_a_rider_at_two_stores_is_paid_on_each_stores_card(app):
+    """Each store's orders use that store's card and its own orders a day; fixed pay and the guarantee stay on the main store."""
     c = shop()
+    card(c, store="S1", per_order_rate=D("10"), fixed_salary=D("600"), mg_amount=D("400"), mg_qualifying_days=1)
+    card(c, store="S2", per_order_rate=D("12"), fixed_salary=D("999"))  # S2's fixed pay must not be paid on top
     rider = rider_at(c, store="S1")
     start = date(2026, 12, 7)
     for i, (store, n) in enumerate([("S2", 5), ("S1", 20), ("S1", 18)]):
@@ -182,3 +185,43 @@ def test_a_rider_at_two_stores_is_priced_on_the_main_one_and_flagged(app):
     rows = db.session.scalars(sa.select(DailyActivity).where(DailyActivity.rider_id == rider.id)).all()
     assert pay.main_store(rows, None) == ("S1", ["S2"])
     assert pay.main_store([], rider.client_links[0]) == ("S1", [])
+
+    end = start + timedelta(days=6)
+    earned, flags = pay.client_earnings(rider, c, "S1", start, end, end, 3, 6, None)
+    labels = {label: amount for _, label, amount in earned.lines}
+    assert labels["38 orders × 10.00"] == D("380.00")
+    assert labels["At S2: 5 orders × 12.00"] == D("60.00")
+    assert labels["Fixed salary, 3 of 6 days"] == D("300.00")  # S1's 600, not S2's 999
+    assert "Minimum guarantee top-up to 400.00" not in labels  # 380 + 60 from both stores clears the 400 guarantee
+    assert earned.total == D("740.00") and flags == []
+
+    period = pay.period_for("UAE", "weekly", start)
+    assert pay.calculate(period) is None
+    payout = db.session.scalar(sa.select(Payout).where(Payout.rider_id == rider.id))
+    assert payout.gross == D("740.00") and "At S2: 5 orders × 12.00" in [ln.label for ln in payout.lines]
+
+def test_billing_cards_bill_the_client_without_touching_pay_and_show_the_margin(client, app):
+    c = shop()
+    card(c, per_order_rate=D("10"))
+    bill = card(c, per_order_rate=D("13"), side="bill")
+    rider = rider_at(c, store="S1")
+    monday = date(2026, 11, 2)
+    db.session.add(DailyActivity(rider_id=rider.id, client_id=c.id, store="S1", work_date=monday, orders_count=20, login_minutes=400))
+    db.session.commit()
+    end = monday + timedelta(days=6)
+    assert pay.card_for(c.id, "biker", "S1", monday).per_order_rate == D("10")  # payroll never picks a billing card
+    assert pay.card_for(c.id, "biker", "S1", monday, "bill") == bill
+    [row] = rates.margin(c, monday, end)
+    assert (row.store, row.riders, row.orders, row.paid, row.billed, row.margin, row.percent) == \
+        ("S1", 1, 20, D("200.00"), D("260.00"), D("60.00"), D("23.1"))
+    assert rates.next_version(c.id, "biker", None, "UAE", "bill") == 2 and rates.next_version(c.id, "biker", None, "UAE") == 2
+
+    login(client, finance("money@example.com").email)
+    page = client.get("/operator/pay/margin?back=0").get_data(as_text=True)
+    assert "Margin · UAE" in page
+    assert "Billing card" in client.get("/operator/pay/rates").get_data(as_text=True)
+    other = app.test_client()
+    make_user("ops@example.com").team = "ops"
+    db.session.commit()
+    login(other, "ops@example.com")
+    assert other.get("/operator/pay/margin").status_code == 403  # Finance only

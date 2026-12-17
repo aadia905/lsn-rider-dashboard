@@ -25,7 +25,7 @@ CSP = {
 
 
 def create_app(test_config: dict | None = None) -> Flask:
-    from . import auth, operator, ops_compliance, ops_fleet, ops_home, ops_pay, ops_people  # noqa: F401 (routes on operator.bp)
+    from . import auth, operator, ops_compliance, ops_fleet, ops_home, ops_pay, ops_people, reports  # noqa: F401 (routes on operator.bp)
     from .compliance import run_daily_command
     from .bootstrap import ensure_super_operator
     from .crypto import load_key

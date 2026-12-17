@@ -44,7 +44,7 @@ def show(card: RateCard, key: str) -> str:
 def versions(card: RateCard) -> list[RateCard]:
     """Every version for the card's client and mode, newest first (a store card and the client card are separate lines)."""
     return db.session.scalars(sa.select(RateCard).where(
-        RateCard.market == card.market, RateCard.client_id == card.client_id, RateCard.mode == card.mode,
+        RateCard.market == card.market, RateCard.client_id == card.client_id, RateCard.mode == card.mode, RateCard.side == card.side,
         RateCard.store.is_(None) if card.store is None else RateCard.store == card.store,
     ).order_by(RateCard.version.desc(), RateCard.created_at.desc())).all()
 
@@ -56,9 +56,9 @@ def changes(old: RateCard | None, new: RateCard) -> list[tuple[str, str, str]]:
     return [(label, show(old, key), show(new, key)) for key, label in FIELDS if show(old, key) != show(new, key)]
 
 
-def next_version(client_id, mode: str, store: str | None, market: str) -> int:
+def next_version(client_id, mode: str, store: str | None, market: str, side: str = "pay") -> int:
     top = db.session.scalar(sa.select(sa.func.max(RateCard.version)).where(
-        RateCard.market == market, RateCard.client_id == client_id, RateCard.mode == mode,
+        RateCard.market == market, RateCard.client_id == client_id, RateCard.mode == mode, RateCard.side == side,
         RateCard.store.is_(None) if store is None else RateCard.store == store))
     return (top or 0) + 1
 
@@ -178,26 +178,69 @@ def test_on_last_cycle(card: RateCard, day: date) -> tuple[date, date, list[Test
     working = client.working_days_week if client.pay_frequency == "weekly" else client.working_days_month
     price = pay.fuel_price(card.market, start)
     out = []
-    for rider_id, store, orders, present in _activity_totals(client.id, start, end):
-        if card.store is not None and store != card.store:
+    for rider_id, rows in _activity_by_rider(client.id, start, end).items():
+        stores = {a.store for a in rows}
+        if card.store is not None and card.store not in stores:
             continue
         rider = db.session.get(Rider, rider_id)
-        by_mode = pay.orders_by_mode(rider, client.id, start, end, orders)
-        if rider.mode != card.mode and card.mode not in by_mode:
+        counts = pay.orders_by_store_mode(rider, client.id, start, end)
+        if rider.mode != card.mode and not any(m == card.mode for _, m in counts):
             continue
-        now, _ = pay.client_earnings(rider, client, store, start, end, end, present, working, price)
-        new, flags = pay.client_earnings(rider, client, store, start, end, end, present, working, price, override=card)
+        store, _ = pay.main_store(rows, None)  # the same main store payroll uses
+        orders, present = sum(a.orders_count for a in rows), sum(int(a.present) for a in rows)
+        now, _ = pay.client_earnings(rider, client, store, start, end, end, present, working, price, side=card.side)
+        new, flags = pay.client_earnings(rider, client, store, start, end, end, present, working, price, override=card, side=card.side)
         out.append(TestRow(rider, store, orders, present, now.total, new.total, flags))
     out.sort(key=lambda r: (r.change, r.rider.staff_id))
     return start, end, out
 
 
-def _activity_totals(client_id, start: date, end: date) -> list[tuple]:
-    """(rider id, store, orders, days present) per rider and store in the cycle; `present` is a Python property, so sum here."""
-    totals: dict[tuple, list[int]] = {}
+def _activity_by_rider(client_id, start: date, end: date) -> dict:
+    """Each rider's activity rows for the client in the cycle, at every store."""
+    out: dict = {}
     for a in db.session.scalars(sa.select(DailyActivity).where(DailyActivity.client_id == client_id,
                                                                DailyActivity.work_date.between(start, end))):
-        t = totals.setdefault((a.rider_id, a.store), [0, 0])
-        t[0] += a.orders_count
-        t[1] += int(a.present)
-    return [(rid, store, o, p) for (rid, store), (o, p) in totals.items()]
+        out.setdefault(a.rider_id, []).append(a)
+    return out
+
+
+@dataclass
+class MarginRow:
+    client: Client
+    store: str | None
+    start: date
+    end: date
+    riders: int = 0
+    orders: int = 0
+    billed: Decimal = ZERO
+    paid: Decimal = ZERO
+    unbilled: int = 0  # riders with work but no billing card in force
+
+    @property
+    def margin(self) -> Decimal:
+        return self.billed - self.paid
+
+    @property
+    def percent(self) -> Decimal | None:
+        return (self.margin * 100 / self.billed).quantize(Decimal("0.1")) if self.billed else None
+
+
+def margin(client: Client, start: date, end: date) -> list[MarginRow]:
+    """Billed against rider pay for one client's cycle, by store: the same engine and work, billing cards then pay cards.
+    Pay is earnings before deductions; employer costs (visa, insurance, the vehicle) are not in it."""
+    working = client.working_days_week if client.pay_frequency == "weekly" else client.working_days_month
+    price = pay.fuel_price(client.market, start)
+    rows: dict = {}
+    for rider_id, acts in _activity_by_rider(client.id, start, end).items():
+        rider = db.session.get(Rider, rider_id)
+        store, _ = pay.main_store(acts, None)  # shortcut: a rider at two stores counts at their main store; split per store if that's common
+        present = sum(int(a.present) for a in acts)
+        paid, _ = pay.client_earnings(rider, client, store, start, end, end, present, working, price)
+        billed, _ = pay.client_earnings(rider, client, store, start, end, end, present, working, price, side="bill")
+        row = rows.setdefault(store, MarginRow(client, store, start, end))
+        row.riders += 1
+        row.orders += sum(a.orders_count for a in acts)
+        row.paid += paid.total
+        row.billed += billed.total
+        row.unbilled += int(not billed.lines and bool(paid.lines))
+    return [rows[k] for k in sorted(rows, key=lambda s: s or "")]

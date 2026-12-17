@@ -405,6 +405,49 @@ def card(doc_id: uuid.UUID):
     return redirect(url_for("operator.cards"))
 
 
+# --- Audit log: every recorded event, for the mega operator ---------------------------------
+
+AUDIT_LINKS = {"rider": ("operator.rider", "rider_id"), "card": ("operator.rate_card", "card_id"),
+               "period": ("operator.run", "period_id"), "payout": ("operator.payslip", "payout_id")}
+
+
+def audit_detail(detail: str | None) -> list[tuple[str, str | None]]:
+    """The detail's `key=value` parts, each with a link where the key names a page (rider, card, run, payslip)."""
+    out = []
+    for part in (detail or "").split():
+        key, _, value = part.partition("=")
+        link = None
+        if key in AUDIT_LINKS and value:
+            endpoint, arg = AUDIT_LINKS[key]
+            try:
+                link = url_for(endpoint, **{arg: uuid.UUID(value)})
+            except ValueError:
+                pass
+        out.append((part, link))
+    return out
+
+
+@bp.get("/audit")
+def audit_log():
+    """Every audit event, newest first, filtered by event and operator. Ids only: the log never holds names or emails."""
+    super_required()
+    page = max(1, request.args.get("page", 1, type=int))
+    query = sa.select(AuditEvent).order_by(AuditEvent.id.desc())
+    event, who = request.args.get("event") or "", request.args.get("user") or ""
+    if event:
+        query = query.where(AuditEvent.event == event)
+    if who:
+        try:
+            query = query.where(AuditEvent.user_id == uuid.UUID(who))
+        except ValueError:
+            abort(404)
+    rows = db.session.scalars(query.offset((page - 1) * 100).limit(101)).all()
+    users = {u.id: u.email for u in db.session.scalars(sa.select(User))}
+    events = db.session.scalars(sa.select(AuditEvent.event).distinct().order_by(AuditEvent.event)).all()
+    return render_template("operator/audit.html", rows=rows[:100], more=len(rows) > 100, page=page, users=users, events=events,
+                           event=event, who=who, words=HISTORY_WORDS, detail=audit_detail)
+
+
 # --- Team: the mega operator manages operators ---------------------------------------
 
 def _operator_or_404(user_id: uuid.UUID) -> User:

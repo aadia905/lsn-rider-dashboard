@@ -197,12 +197,14 @@ class RateCardForm(FlaskForm):
     client = SelectField("Client")
     name = _text("Name, e.g. Weekly Biker", 80, "Name the card.")
     mode = SelectField("Mode", choices=MODE_CHOICES)
+    side = SelectField("For", default="pay", choices=[SelectChoice("pay", "Rider pay: what riders earn"),
+                                       SelectChoice("bill", "Client billing: what the client is billed for the same work")])
     store = StringField("Store (leave empty for every store of the client; a store card overrides the client card)",
                         filters=[lambda v: v.strip().upper() if v else v], validators=[Optional(), Length(max=32)])
     effective_from = DateField("In force from", validators=[DataRequired(message="Enter the date it starts.")])
     change_note = StringField("What changed and why (shown in the version history)", filters=[_strip],
                               validators=[Optional(), Length(max=200)])
-    fixed_salary = _money("Fixed salary per cycle (pro-rated by days present)")
+    fixed_salary = _money("Fixed amount per cycle: a salary, or the client's fee per rider (pro-rated by days present)")
     rate_kind = SelectField("Per-order rate", choices=[SelectChoice("flat", "One flat rate"),
                                                        SelectChoice("buckets", "Buckets by the store's average orders a day, for this mode")])
     per_order_rate = _money("Flat rate per order")

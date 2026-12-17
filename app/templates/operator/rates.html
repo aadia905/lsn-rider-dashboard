@@ -9,42 +9,12 @@
     {{ '%.2f' % card.per_order_rate }}<span class="sub">flat{% if card.fuel_percent %} + fuel surcharge{% endif %}</span>
   {%- else -%}<span class="muted">None</span>{%- endif -%}
 {%- endmacro %}
-{% block content %}
-<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
-<div class="page-head">
-  <div>
-    <h1>Rate cards · {{ market }}</h1>
-    <p>What each rider earns, by client and mode. A store card overrides the client card. A change is a new dated version; past cycles keep the version they were paid on, and a second Finance user approves every version.</p>
-  </div>
-  <dl class="counts">
-    <div><dd>{{ lines | length }}</dd><dt>Pay plans</dt></div>
-    <div{% if pending %} class="is-30"{% endif %}><dd>{{ pending }}</dd><dt>To approve</dt></div>
-    <div{% if missing %} class="is-expired"{% endif %}><dd>{{ missing | length }}</dd><dt>No rate set</dt></div>
-  </dl>
-</div>
-
-<div class="board-tools">
-  <a class="btn" href="{{ url_for('operator.new_rate_card') }}">New rate card</a>
-  <a class="btn secondary" href="{{ url_for('operator.rules') }}">How pay is worked out</a>
-</div>
-
-{% if missing %}
-<section class="panel">
-  <div class="panel-head"><h2>No rate set</h2><span class="label">Orders show as unpaid</span></div>
-  <ul class="todo-list">
-    {% for client, store, mode, orders in missing %}
-    <li><span>{{ client.name }} · {{ mode | capitalize }} · {{ store or 'every store' }}{% if orders %}<span class="sub">{{ orders }} orders in the last 35 days</span>{% endif %}</span>
-      <a class="btn small" href="{{ url_for('operator.new_rate_card', client=client.id, mode=mode, store=store or '') }}">Add rate</a></li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-
-<div class="scroll" role="region" aria-label="Pay plans" tabindex="0">
+{% macro card_table(rows, label, head, also, empty) %}
+<div class="scroll" role="region" aria-label="{{ label }}" tabindex="0">
 <table class="board list linked">
-  <thead><tr><th scope="col">Pay plan</th><th scope="col" class="num">Per order (AED)</th><th scope="col" class="p2">Also pays</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
+  <thead><tr><th scope="col">{{ head }}</th><th scope="col" class="num">Per order (AED)</th><th scope="col" class="p2">{{ also }}</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
   <tbody>
-  {% for card, live, waiting in lines %}
+  {% for card, live, waiting in rows %}
     <tr>
       <td class="who"><a class="row-link" href="{{ url_for('operator.rate_card', card_id=card.id) }}">{{ card.client.name }} · {{ card.mode | capitalize }}</a>
         <span class="sub">{{ card.store ~ ' (overrides client card)' if card.store else 'Every store' }} · {{ card.name }} v{{ card.version }}</span></td>
@@ -61,11 +31,52 @@
         {% for w in waiting %}<span class="sub">{% if w.status == 'pending_approval' %}{{ word('30', 'v' ~ w.version ~ ' to approve') }}{% elif w.status == 'draft' %}v{{ w.version }} draft{% else %}v{{ w.version }} from {{ w.effective_from.strftime('%d %b') }}{% endif %}</span>{% endfor %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="5" class="empty">No rate cards yet. Add one per client and mode.</td></tr>
+    <tr><td colspan="5" class="empty">{{ empty }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+{% endmacro %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+<div class="page-head">
+  <div>
+    <h1>Rate cards · {{ market }}</h1>
+    <p>What each rider earns, and what each client is billed, by client and mode. A store card overrides the client card. A change is a new dated version; past cycles keep the version they were paid on, and a second Finance user approves every version.</p>
+  </div>
+  <dl class="counts">
+    <div><dd>{{ lines | length }}</dd><dt>Pay plans</dt></div>
+    <div{% if pending %} class="is-30"{% endif %}><dd>{{ pending }}</dd><dt>To approve</dt></div>
+    <div{% if missing %} class="is-expired"{% endif %}><dd>{{ missing | length }}</dd><dt>No rate set</dt></div>
+  </dl>
+</div>
+
+<div class="board-tools">
+  <a class="btn" href="{{ url_for('operator.new_rate_card') }}">New rate card</a>
+  <a class="btn secondary" href="{{ url_for('operator.new_rate_card', side='bill') }}">New billing card</a>
+  <a class="btn secondary" href="{{ url_for('operator.rules') }}">How pay is worked out</a>
+</div>
+
+{% if missing %}
+<section class="panel">
+  <div class="panel-head"><h2>No rate set</h2><span class="label">Orders show as unpaid</span></div>
+  <ul class="todo-list">
+    {% for client, store, mode, orders in missing %}
+    <li><span>{{ client.name }} · {{ mode | capitalize }} · {{ store or 'every store' }}{% if orders %}<span class="sub">{{ orders }} orders in the last 35 days</span>{% endif %}</span>
+      <a class="btn small" href="{{ url_for('operator.new_rate_card', client=client.id, mode=mode, store=store or '') }}">Add rate</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{{ card_table(lines, 'Pay plans', 'Pay plan', 'Also pays', 'No rate cards yet. Add one per client and mode.') }}
+
+<section class="panel">
+  <div class="panel-head"><h2>Client billing</h2><span class="label">What each client is billed for the same work</span></div>
+  <p class="panel-body small-print">Billing cards work like pay cards: per order, buckets, fuel, a fixed fee per rider. They never change what riders are paid.{% if g.user.in_team('finance') %} <a href="{{ url_for('operator.margin') }}">See the margin by store</a>.{% endif %}</p>
+</section>
+{{ card_table(bill_lines, 'Billing cards', 'Billing card', 'Also bills', 'No billing cards yet. Add one per client and mode to see the margin.') }}
+
 
 <div class="two-col">
   <section class="panel">

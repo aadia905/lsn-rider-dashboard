@@ -99,10 +99,11 @@ def price_card(card: RateCard, orders: int, days_present: int, working_days: int
     return out
 
 
-def card_for(client_id, mode: str, store: str | None, day: date) -> RateCard | None:
+def card_for(client_id, mode: str, store: str | None, day: date, side: str = "pay") -> RateCard | None:
     """The active card in force on `day`: a card for the rider's store beats the client-wide card; the latest version wins."""
     cards = db.session.scalars(sa.select(RateCard).where(
-        RateCard.client_id == client_id, RateCard.mode == mode, RateCard.status == "active", RateCard.effective_from <= day,
+        RateCard.client_id == client_id, RateCard.mode == mode, RateCard.side == side, RateCard.status == "active",
+        RateCard.effective_from <= day,
         sa.or_(RateCard.store.is_(None), RateCard.store == store),
     )).all()
     return max(cards, key=lambda c: (c.store is not None, c.effective_from, c.version), default=None)
@@ -135,56 +136,66 @@ def _has_order_file(client_id, start: date, end: date) -> bool:
                                                              ClientOrder.order_date.between(start, end)).limit(1)) is not None
 
 
-def orders_by_mode(rider: Rider, client_id, start: date, end: date, fallback: int) -> dict[str, int]:
-    """The rider's billable orders in the cycle by the mode that delivered them; timesheet-only clients: all in the rider's mode."""
+def orders_by_store_mode(rider: Rider, client_id, start: date, end: date) -> dict[tuple[str | None, str], int]:
+    """The rider's billable orders in the cycle by the store and the mode that delivered them; timesheet-only clients: the
+    timesheet's orders per store, all in the rider's own mode."""
     if not _has_order_file(client_id, start, end):
-        return {rider.mode: fallback} if fallback else {}
-    rows = db.session.execute(sa.select(ClientOrder.mode, sa.func.count(ClientOrder.id)).where(
+        rows = db.session.execute(sa.select(DailyActivity.store, sa.func.sum(DailyActivity.orders_count)).where(
+            DailyActivity.rider_id == rider.id, DailyActivity.client_id == client_id, DailyActivity.work_date.between(start, end))
+            .group_by(DailyActivity.store)).all()
+        return {(s, rider.mode): int(n) for s, n in rows if n}
+    rows = db.session.execute(sa.select(ClientOrder.store, ClientOrder.mode, sa.func.count(ClientOrder.id)).where(
         ClientOrder.rider_id == rider.id, ClientOrder.client_id == client_id, ClientOrder.order_date.between(start, end))
-        .group_by(ClientOrder.mode)).all()
-    return {m: n for m, n in rows}
+        .group_by(ClientOrder.store, ClientOrder.mode)).all()
+    return {(s, m): n for s, m, n in rows}
 
 
 def client_earnings(rider: Rider, client: Client, store: str | None, start: date, end: date, cycle_end: date, present: int,
-                    working: int, price: Decimal | None, override: RateCard | None = None) -> tuple[Earned, list[str]]:
+                    working: int, price: Decimal | None, override: RateCard | None = None,
+                    side: str = "pay") -> tuple[Earned, list[str]]:
     """Steps 2 to 5 for one rider and one client: the engine payroll uses and "Test on last week" previews with.
 
-    `override` stands in for the card in force for its own mode and scope (a draft being tested)."""
+    `store` is the rider's main store: its card for the rider's own mode carries fixed pay, the guarantee and incentives.
+    Every other order is priced on the card for the store and mode that delivered it, bucketed on that store's own
+    orders a day, and counts towards the guarantee and the milestone.
+    `override` stands in for the card in force for its own mode and scope (a draft being tested). `side` bill prices the same
+    work on the client's billing cards instead."""
     flags: list[str] = []
-    fallback = db.session.scalar(sa.select(sa.func.coalesce(sa.func.sum(DailyActivity.orders_count), 0)).where(
-        DailyActivity.rider_id == rider.id, DailyActivity.client_id == client.id, DailyActivity.work_date.between(start, end)))
 
-    def card_of(mode: str) -> RateCard | None:
-        if override is not None and override.client_id == client.id and override.mode == mode and override.store in (None, store):
-            current = card_for(client.id, mode, store, start)
+    def card_of(mode: str, at: str | None) -> RateCard | None:
+        if (override is not None and override.client_id == client.id and override.side == side and override.mode == mode
+                and override.store in (None, at)):
+            current = card_for(client.id, mode, at, start, side)
             if override.store is not None or current is None or current.store is None:
                 return override  # a store card always wins; a client card wins unless a store card is in force
             return current
-        return card_for(client.id, mode, store, start)
+        return card_for(client.id, mode, at, start, side)
 
-    by_mode = orders_by_mode(rider, client.id, start, end, fallback)
+    counts = orders_by_store_mode(rider, client.id, start, end)
     other, other_orders = [], 0
-    for mode, n in sorted(by_mode.items()):
-        if mode == rider.mode:
+    for (at, mode), n in sorted(counts.items(), key=lambda kv: (kv[0][0] != store, kv[0][0] or "", kv[0][1])):
+        if (at, mode) == (store, rider.mode):
             continue
-        card = card_of(mode)
+        where = f" at {at or 'no store'}" if at != store else ""
+        card = card_of(mode, at)
         if card is None:
-            flags.append(f"No {mode} rate set for {client.name}")
+            flags.append(f"No {mode} rate set for {client.name}{where}")
             continue
-        other += order_lines(card, n, store_opd(client.id, store, mode, start, cycle_end), price, prefix=f"As {mode}: ")
+        prefix = (f"At {at or 'no store'}: " if at != store else "") + (f"As {mode}: " if mode != rider.mode else "")
+        other += order_lines(card, n, store_opd(client.id, at, mode, start, cycle_end), price, prefix=prefix)
         other_orders += n
-    own = card_of(rider.mode)
+    own = card_of(rider.mode, store)
+    own_orders = counts.get((store, rider.mode), 0)
     if own is None:
-        if by_mode.get(rider.mode) or present:
+        if own_orders or present:
             flags.append(f"No {rider.mode} rate set for {client.name}")
         return Earned(lines=other), flags
-    own_orders = by_mode.get(rider.mode, 0)
     return price_card(own, own_orders, present, working, store_opd(client.id, store, rider.mode, start, cycle_end), price,
                       other, other_orders), flags
 
 
 def main_store(rows: list[DailyActivity], link) -> tuple[str | None, list[str]]:
-    """The store the rider worked most in the cycle, and the others (a flag: the whole cycle is priced on the main store's card)."""
+    """The store the rider worked most in the cycle (its card carries fixed pay, the guarantee and incentives), and the others."""
     counts = Counter(r.store for r in rows if r.present or r.orders_count)
     if not counts:
         return (rows[0].store if rows else link.store if link else None), []
@@ -361,9 +372,7 @@ def pay_rider(rider: Rider, period: PayoutPeriod, by_code: dict[str, DeductionHe
             DailyActivity.work_date.between(period.start_date, last_day))).all()
         if not rows and client.id not in links:
             continue
-        store, others = main_store(rows, links.get(client.id))
-        if others:
-            flags.append(f"Also worked at {', '.join(others)}: priced on {store or 'the client'}'s card")
+        store, _ = main_store(rows, links.get(client.id))
         present = sum(r.present for r in rows) + (paid_leave if client.id in links else 0)
         if any(r.reconciliation == "disputed" for r in rows):
             flags.append("Hours disputed")

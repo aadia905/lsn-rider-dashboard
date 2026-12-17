@@ -16,7 +16,8 @@
     <section class="panel">
       <div class="panel-head"><h2>Scope</h2><span class="label">The narrowest card wins</span></div>
       <div class="panel-body">
-        {% if base %}<p class="small-print muted">A new version keeps its client, mode and store. Use Copy plan to change them.</p>{% endif %}
+        {% if base %}<p class="small-print muted">A new version keeps its client, mode, store and whether it is for pay or billing. Use Copy plan to change them.</p>{% endif %}
+        {{ field(form.side) }}
         <div class="pair">{{ field(form.client) }}{{ field(form.mode) }}</div>
         {{ field(form.store, 'off') }}
         {{ field(form.name, 'off') }}

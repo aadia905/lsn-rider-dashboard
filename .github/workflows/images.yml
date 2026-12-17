@@ -25,8 +25,35 @@ jobs:
       - run: pip install --require-hashes -r requirements.txt && pip install -r requirements-dev.txt
       - run: python -m pytest -q
 
+  migrations:  # the tests use SQLite; this runs every migration, the seed, then two steps back and forward on real Postgres
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: amnet
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: amnet
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U amnet" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      FLASK_APP: app
+      DATABASE_URL: postgresql+psycopg://amnet:ci-only-not-a-secret@localhost:5432/amnet
+      SECRET_KEY: ci-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+      DATA_ENCRYPTION_KEY: Y2ktb25seS1rZXktZG8tbm90LXVzZS1mb3ItcmVhbC0=
+      SESSION_COOKIE_SECURE: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install --require-hashes -r requirements.txt
+      - run: flask db upgrade && flask db check
+      - run: flask seed > /dev/null
+      - run: flask db downgrade -- -2 && flask db upgrade  # the last two steps back and forward, with data in the tables
+
   publish:
-    needs: test
+    needs: [test, migrations]
     runs-on: ubuntu-latest
     permissions:
       contents: read

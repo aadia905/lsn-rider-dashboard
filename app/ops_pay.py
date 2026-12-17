@@ -258,18 +258,19 @@ def rates():
     # One line per pay plan (client, mode, store): the version in force, plus anything waiting or coming.
     plans: dict[tuple, list[RateCard]] = {}
     for card in cards:
-        plans.setdefault((card.client.name, ratebook.MODES_ORDER.get(card.mode, 9), card.store or ""), []).append(card)
+        plans.setdefault((card.side != "pay", card.client.name, ratebook.MODES_ORDER.get(card.mode, 9), card.store or ""), []).append(card)
     lines = []
     for key in sorted(plans):
         group = sorted(plans[key], key=lambda c: (c.version, c.created_at), reverse=True)
-        live = pay.card_for(group[0].client_id, group[0].mode, group[0].store, day)
+        live = pay.card_for(group[0].client_id, group[0].mode, group[0].store, day, group[0].side)
         live = live if live in group else None
         waiting = [c for c in group if c.status in ("draft", "pending_approval") or (c.status == "active" and c.effective_from > day)]
         if live is None and not waiting:
             continue  # only archived or superseded versions: kept in the history, not on the board
         lines.append((live or waiting[0], live, waiting))
     pending = sum(1 for c in cards if c.status == "pending_approval")
-    return render_template("operator/rates.html", lines=lines, clients=clients, form=form, market=market, pending=pending,
+    return render_template("operator/rates.html", lines=[ln for ln in lines if ln[0].side == "pay"],
+                           bill_lines=[ln for ln in lines if ln[0].side == "bill"], clients=clients, form=form, market=market, pending=pending,
                            missing=ratebook.missing([market], day),
                            prices=db.session.scalars(sa.select(FuelPrice).where(FuelPrice.market == market)
                                                      .order_by(FuelPrice.month.desc()).limit(6)).all(),
@@ -293,7 +294,7 @@ def fuel_price():
     return redirect(url_for("operator.rates"))
 
 
-CARD_FIELDS = ("name", "mode", "effective_from", "rate_kind", "mg_qualifying_days", "attendance_target_days", "milestone_orders",
+CARD_FIELDS = ("name", "mode", "side", "effective_from", "rate_kind", "mg_qualifying_days", "attendance_target_days", "milestone_orders",
                "fixed_salary", "per_order_rate", "mg_amount", "attendance_incentive", "milestone_bonus")  # empty numbers mean 0
 
 
@@ -361,14 +362,15 @@ def new_rate_card():
         else:
             form.client.data = request.args.get("client") or form.client.choices[0].value
             form.mode.data = request.args.get("mode") or "biker"
+            form.side.data = request.args.get("side") if request.args.get("side") in ("pay", "bill") else "pay"
             form.store.data = request.args.get("store") or None
             form.effective_from.data = _this_cycle(form.client.data)
     if base:  # a new version keeps its scope: change the scope by copying instead
-        form.client.data, form.mode.data, form.store.data = str(base.client_id), base.mode, base.store
+        form.client.data, form.mode.data, form.store.data, form.side.data = str(base.client_id), base.mode, base.store, base.side
     if form.validate_on_submit() and _starts_a_cycle(form):
         card = RateCard(market=market, status="draft", submitted_by=None)
         _fill_card(card, form)
-        card.version = ratebook.next_version(card.client_id, card.mode, card.store, market)
+        card.version = ratebook.next_version(card.client_id, card.mode, card.store, market, card.side)
         db.session.add(card)
         db.session.commit()
         audit("rate_card_drafted", g.user.id, f"card={card.id}")
@@ -389,10 +391,10 @@ def edit_rate_card(card_id: uuid.UUID):
     if not form.is_submitted():
         _load_card(form, card)
     if form.validate_on_submit() and _starts_a_cycle(form):
-        scope = (card.client_id, card.mode, card.store)
+        scope = (card.client_id, card.mode, card.store, card.side)
         _fill_card(card, form)
-        if (card.client_id, card.mode, card.store) != scope:
-            card.version = ratebook.next_version(card.client_id, card.mode, card.store, card.market)
+        if (card.client_id, card.mode, card.store, card.side) != scope:
+            card.version = ratebook.next_version(card.client_id, card.mode, card.store, card.market, card.side)
         db.session.commit()
         audit("rate_card_edited", g.user.id, f"card={card.id}")
         flash("Draft saved.")
@@ -407,7 +409,7 @@ def rate_card(card_id: uuid.UUID):
     day = today()
     history = ratebook.versions(card)
     diffs = {v.id: ratebook.changes(history[i + 1] if i + 1 < len(history) else None, v) for i, v in enumerate(history)}
-    store_card = pay.card_for(card.client_id, card.mode, None, day) if card.store else None
+    store_card = pay.card_for(card.client_id, card.mode, None, day, card.side) if card.store else None
     people = {u.id: u.email for u in db.session.scalars(sa.select(User).where(User.id.in_(
         [i for i in (card.submitted_by, card.approved_by) if i])))}
     start, end, tests = ratebook.test_on_last_cycle(card, day)
@@ -416,6 +418,24 @@ def rate_card(card_id: uuid.UUID):
                            client_card=store_card, people=people, test_start=start, test_end=end, tests=tests,
                            test_total=(sum((t.now for t in tests), ZERO), sum((t.with_card for t in tests), ZERO)),
                            can_approve=g.user.in_team("finance") and card.submitted_by != g.user.id)
+
+
+@bp.get("/pay/margin")
+def margin():
+    """What each client is billed against what its riders earn, by store, for a complete cycle. Finance only."""
+    if not g.user.in_team("finance"):
+        abort(403)
+    market = _market()
+    back = max(0, min(52, request.args.get("back", 0, type=int)))  # cycles before the last complete one
+    day = today()
+    rows = []
+    for client in db.session.scalars(sa.select(Client).where(Client.market == market).order_by(Client.name)):
+        start, end = ratebook.last_cycle(client, day)
+        for _ in range(back):
+            start, end = ratebook.last_cycle(client, start)
+        rows += ratebook.margin(client, start, end)
+    total = (sum((r.billed for r in rows), ZERO), sum((r.paid for r in rows), ZERO))
+    return render_template("operator/margin.html", rows=rows, total=total, back=back, market=market)
 
 
 @bp.post("/pay/rates/<uuid:card_id>/<any(submit, approve, send_back, archive):action>")
@@ -429,8 +449,11 @@ def rate_card_action(card_id: uuid.UUID, action: str):
             flash("A different Finance user approves a rate card.")
             return redirect(url_for("operator.rate_card", card_id=card.id))
         card.status, card.approved_by = "active", g.user.id
-        pay.mark_stale(card.market, card.effective_from, date.max)  # unpaid runs from its date need recalculating
-        flash(f"Approved: in force from {card.effective_from:%d %b %Y}. Calculated runs from then are marked out of date.")
+        if card.side == "pay":
+            pay.mark_stale(card.market, card.effective_from, date.max)  # unpaid runs from its date need recalculating
+            flash(f"Approved: in force from {card.effective_from:%d %b %Y}. Calculated runs from then are marked out of date.")
+        else:
+            flash(f"Approved: the client is billed on it from {card.effective_from:%d %b %Y}. Rider pay is unchanged.")
     elif action == "send_back" and card.status == "pending_approval":
         if not g.user.in_team("finance"):
             abort(403)

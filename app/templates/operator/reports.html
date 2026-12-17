@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Reports</h1>
+    <p>Who left and after how long, and how old the open cases and the money riders owe are. Your markets only.</p>
+  </div>
+  <dl class="counts">
+    <div><dd>{{ left }}</dd><dt>Left in 12 months</dt></div>
+    <div><dd>{{ '%d%%' % rate if rate is not none else '—' }}</dd><dt>Of everyone</dt></div>
+    <div><dd>{{ median_served if median_served is not none else '—' }}</dd><dt>Median days served</dt></div>
+    <div{% if overdue %} class="is-30"{% endif %}><dd>{{ overdue }}</dd><dt>Cases overdue</dt></div>
+  </dl>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Attrition</h2><span class="label">{{ working }} riders working now · {{ left }} left in 12 months</span></div>
+  <div class="scroll" role="region" aria-label="Attrition by month" tabindex="0">
+  <table class="board compact">
+    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Left</th><th scope="col" class="num">Absconded</th><th scope="col" class="num">Median days served</th></tr></thead>
+    <tbody>
+    {% for m in months %}
+      <tr><td>{{ m.first.strftime('%B %Y') }}</td><td class="num">{{ m.left or '—' }}</td><td class="num">{{ m.absconded or '—' }}</td><td class="num">{{ m.median_days if m.median_days is not none else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="panel-body small-print muted">"Of everyone" is the leavers over the leavers plus the riders working now. Days served run from the deployment date to the exit date.</p>
+</section>
+
+<div class="two-col">
+<section class="panel">
+  <div class="panel-head"><h2>Open cases by age</h2><span class="label">Since opened</span></div>
+  <div class="scroll" role="region" aria-label="Open cases by age" tabindex="0">
+  <table class="board compact">
+    <thead><tr><th scope="col">Workflow</th>{% for label, _ in ages %}<th scope="col" class="num">{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for wf, counts in cases.items() %}
+      <tr><td><a href="{{ url_for('operator.compliance_page', wf=wf) }}">{{ workflows[wf][0] }}</a></td>{% for n in counts %}<td class="num">{{ n or '—' }}</td>{% endfor %}</tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No open cases.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h2>Money owed by age</h2><span class="label">Since it started, AED</span></div>
+  <div class="scroll" role="region" aria-label="Money owed by age" tabindex="0">
+  <table class="board compact">
+    <thead><tr><th scope="col">Age</th><th scope="col" class="num">Items</th><th scope="col" class="num">Outstanding</th></tr></thead>
+    <tbody>
+    {% for (label, _), (n, amount) in money %}
+      <tr><td>{{ label }}</td><td class="num">{{ n or '—' }}</td><td class="num">{{ '{:,.2f}'.format(amount) if n else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="panel-body small-print"><a href="{{ url_for('operator.liabilities') }}">Open the liability book</a></p>
+</section>
+</div>
+{% endblock %}

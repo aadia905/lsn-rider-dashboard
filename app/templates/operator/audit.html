@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Audit log</h1>
+    <p>Every login, download, approval and change, newest first. It holds ids only, never names or document numbers, and is never edited. Only you, the mega operator, can see it.</p>
+  </div>
+</div>
+
+<form class="panel inline-form board-tools" method="get" novalidate>
+  <div class="field"><label for="event">Event</label><select id="event" name="event"><option value="">Every event</option>{% for e in events %}<option value="{{ e }}"{% if e == event %} selected{% endif %}>{{ words.get(e, e | replace('_', ' ') | capitalize) }}</option>{% endfor %}</select></div>
+  <div class="field"><label for="user">Operator</label><select id="user" name="user"><option value="">Everyone</option>{% for id, email in users | dictsort(by='value') %}<option value="{{ id }}"{% if id | string == who %} selected{% endif %}>{{ email }}</option>{% endfor %}</select></div>
+  <button type="submit" class="btn secondary">Filter</button>
+  {% if event or who %}<a href="{{ url_for('operator.audit_log') }}">Clear</a>{% endif %}
+</form>
+
+<div class="scroll" role="region" aria-label="Audit events" tabindex="0">
+<table class="board list compact">
+  <thead><tr><th scope="col">When (Dubai)</th><th scope="col">Event</th><th scope="col">Operator</th><th scope="col">Detail</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="date">{{ (r.at | local).strftime('%d %b %Y %H:%M:%S') }}</td>
+      <td>{{ words.get(r.event, r.event | replace('_', ' ') | capitalize) }}</td>
+      <td>{{ users.get(r.user_id, '—') if r.user_id else '—' }}</td>
+      <td class="mono small-print">{% for text, link in detail(r.detail) %}{% if link %}<a href="{{ link }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{{ ' ' if not loop.last }}{% else %}—{% endfor %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="4" class="empty">No events match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<nav class="chips" aria-label="Pages">
+  {% if page > 1 %}<a href="{{ url_for('operator.audit_log', event=event or None, user=who or None, page=page - 1) }}">← Newer</a>{% endif %}
+  {% if more %}<a href="{{ url_for('operator.audit_log', event=event or None, user=who or None, page=page + 1) }}">Older →</a>{% endif %}
+</nav>
+{% endblock %}

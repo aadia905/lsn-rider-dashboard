@@ -8,7 +8,7 @@
 <div class="page-head">
   <div>
     <h1>{{ card.client.name }} · {{ card.mode | capitalize }}{% if card.store %} · {{ card.store }}{% endif %}</h1>
-    <p>{{ card.name }}, version {{ card.version }}. {{ card.client.pay_frequency | capitalize }} pay.{% if card.store %} Overrides the client card at {{ card.store }}{% if client_card %} ({{ client_card.name }} v{{ client_card.version }}){% endif %}.{% endif %}</p>
+    <p>{% if card.side == 'bill' %}<strong>Client billing.</strong> {% endif %}{{ card.name }}, version {{ card.version }}. {{ card.client.pay_frequency | capitalize }} {{ 'billing' if card.side == 'bill' else 'pay' }}.{% if card.store %} Overrides the client card at {{ card.store }}{% if client_card %} ({{ client_card.name }} v{{ client_card.version }}){% endif %}.{% endif %}</p>
   </div>
   <div class="actions">
     {% if card.status == 'draft' %}
@@ -118,7 +118,7 @@
   {% set before, after = test_total %}
   <dl class="segments">
     <div><dt class="label">Riders</dt><dd>{{ tests | length }}</dd></div>
-    <div><dt class="label">Paid on cards in force</dt><dd>{{ '{:,.2f}'.format(before) }}</dd></div>
+    <div><dt class="label">{{ 'Billed' if card.side == 'bill' else 'Paid' }} on cards in force</dt><dd>{{ '{:,.2f}'.format(before) }}</dd></div>
     <div><dt class="label">With this version</dt><dd>{{ '{:,.2f}'.format(after) }}</dd></div>
     <div><dt class="label">Change</dt><dd>{{ '{:+,.2f}'.format(after - before) }}</dd></div>
   </dl>
@@ -134,7 +134,7 @@
     </tbody>
   </table>
   </div>
-  <p class="panel-body small-print muted">Earnings before deductions, for {{ card.client.name }} only. Riders who would earn less are listed first.</p>
+  <p class="panel-body small-print muted">{% if card.side == 'bill' %}What {{ card.client.name }} is billed for each rider's work. Riders who would bill less are listed first.{% else %}Earnings before deductions, for {{ card.client.name }} only. Riders who would earn less are listed first.{% endif %}</p>
   {% else %}
   <p class="panel-body muted">Nobody worked for {{ card.client.name }}{% if card.store %} at {{ card.store }}{% endif %} as a {{ card.mode }} last {{ cycle }}, so there is nothing to test against.</p>
   {% endif %}

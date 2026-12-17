@@ -12,6 +12,7 @@
     <a href="{{ url_for('operator.deductions') }}">Deduction rules</a>
     <a href="{{ url_for('operator.rules') }}">How pay is worked out</a>
     <a href="{{ url_for('operator.liabilities') }}">Liability book</a>
+    {% if g.user.in_team('finance') %}<a href="{{ url_for('operator.margin') }}">Margin</a>{% endif %}
   </nav>
 </div>
 

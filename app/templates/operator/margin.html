@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_macros.html" import word %}
+{% block title %}Margin{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{{ url_for('operator.pay_runs') }}">← Pay</a></p>
+{% set billed, paid = total %}
+<div class="page-head">
+  <div>
+    <h1>Margin · {{ market }}</h1>
+    <p>What each client is billed on its billing cards, against what its riders earn on the pay cards, for {{ 'the last complete cycle' if back == 0 else back ~ ' cycle' ~ ('s' if back > 1 else '') ~ ' before it' }}. Pay is before deductions and leaves out employer costs such as visas, insurance and vehicles.</p>
+  </div>
+  <dl class="counts">
+    <div><dd>{{ '{:,.0f}'.format(billed) }}</dd><dt>Billed</dt></div>
+    <div><dd>{{ '{:,.0f}'.format(paid) }}</dd><dt>Rider pay</dt></div>
+    <div{% if billed - paid < 0 %} class="is-expired"{% endif %}><dd>{{ '{:,.0f}'.format(billed - paid) }}</dd><dt>Margin</dt></div>
+  </dl>
+</div>
+
+<nav class="chips" aria-label="Cycle">
+  <a href="{{ url_for('operator.margin', back=back + 1) }}">← Earlier cycle</a>
+  {% if back %}<a href="{{ url_for('operator.margin', back=back - 1) }}">Later cycle →</a>{% endif %}
+</nav>
+
+<div class="scroll" role="region" aria-label="Margin by store" tabindex="0">
+<table class="board list">
+  <thead><tr><th scope="col">Client · store</th><th scope="col" class="p3">Cycle</th><th scope="col" class="num p2">Riders</th><th scope="col" class="num p2">Orders</th><th scope="col" class="num">Billed</th><th scope="col" class="num">Rider pay</th><th scope="col" class="num">Margin</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="who">{{ r.client.name }} · {{ r.store or 'no store' }}{% if r.unbilled %}<span class="sub">{{ word('30', r.unbilled ~ ' rider' ~ ('s' if r.unbilled > 1 else '') ~ ' with no billing card') }} <a href="{{ url_for('operator.new_rate_card', client=r.client.id, side='bill', store=r.store or '') }}">Add one</a></span>{% endif %}</td>
+      <td class="p3 date">{{ r.start.strftime('%d %b') }} – {{ r.end.strftime('%d %b') }}</td>
+      <td class="num p2">{{ r.riders }}</td>
+      <td class="num p2">{{ '{:,}'.format(r.orders) }}</td>
+      <td class="num">{{ '{:,.2f}'.format(r.billed) }}</td>
+      <td class="num">{{ '{:,.2f}'.format(r.paid) }}</td>
+      <td class="num">{% if r.margin < 0 %}{{ word('expired', '{:,.2f}'.format(r.margin)) }}{% else %}{{ '{:,.2f}'.format(r.margin) }}{% endif %}{% if r.percent is not none %}<span class="sub">{{ r.percent }}%</span>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="empty">Nobody worked in this cycle.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="small-print muted">A rider who worked at two stores is counted at the store where they worked most.</p>
+{% endblock %}

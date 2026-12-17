@@ -6,7 +6,7 @@ import sqlalchemy as sa
 
 from app.models import User, db
 
-from .conftest import PASSWORD, login, make_user
+from .conftest import PASSWORD, login, make_rider, make_user
 
 MEGA_PW = "mega password from env"
 
@@ -94,3 +94,19 @@ def test_seed_reset_keeps_the_mega_operator(app, client, monkeypatch):
     assert result.exit_code == 0, result.output
     assert "Mega operator ready." in result.output
     assert login(client, "mega@example.com", MEGA_PW).headers["Location"] == "/operator/"
+
+
+def test_only_the_mega_operator_reads_the_audit_log_with_links_and_filters(app, client, monkeypatch):
+    mega = make_mega(app, monkeypatch)
+    rider = make_rider()
+    op = make_user("op@example.com")
+    other = app.test_client()
+    login(other, "op@example.com")
+    other.get(f"/operator/riders/{rider.id}")  # logs rider_viewed with rider=<id>
+    assert other.get("/operator/audit").status_code == 403
+    login(client, mega.email, MEGA_PW)
+    page = client.get("/operator/audit").get_data(as_text=True)
+    assert f'href="/operator/riders/{rider.id}"' in page and "op@example.com" in page and "Audit log" in page
+    only = client.get(f"/operator/audit?event=denied&user={op.id}").get_data(as_text=True)
+    assert "Denied" in only and f"rider={rider.id}" not in only
+    assert client.get("/operator/audit?user=not-an-id").status_code == 404

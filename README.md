@@ -42,12 +42,15 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
 - **Fleet**: who held which vehicle, minute by minute; traffic fines matched by plate and time; damage charged after approval; insurance claims.
 - **WPS salary file**: an approved run downloads as a MOHRE SIF file (an EDR line per rider with fixed and variable pay and leave days, then the SCR control line). The company's establishment ID and bank routing code are set under Deduction rules; riders missing a person code, routing code or IBAN are listed on the run and left out.
 - **Rate cards**: per client, mode and store, following the vendor billing convention.
-  - Each order is paid on the card for the mode that delivered it.
+  - Each order is paid on the card for the mode and store that delivered it. A rider at two stores gets each store's rate; fixed pay, the guarantee and incentives come from the store they worked at most.
   - Per-order pay is flat, or set by buckets of orders a day; each mode is bucketed on its own average over the cycle.
   - A card can also carry a fuel surcharge, fixed pay, a minimum guarantee, and attendance and milestone incentives.
   - Each card's page shows its components, its buckets with both ends and the bucket each store is in now, the fuel surcharge worked out, and every version with what changed.
   - **Test on last week** shows what last cycle's riders would have earned on the card.
   - Drafts can be edited freely. A second Finance user approves each version, and approving marks unpaid runs from its date out of date.
+- **Client billing and margin**: billing cards work like pay cards (per order, buckets, fuel, a fixed fee per rider) and price the same work at the client's rates. The Margin page (Finance) shows billed against rider pay by client and store, a cycle at a time.
+- **Reports**: attrition (who left each month, how many absconded, median days served) and the age of open cases and of money riders owe.
+- **Audit log** (mega operator only): every recorded event, filtered by event and operator, with links to the rider, card, run or payslip it names.
 - **Pay**: the deduction rules (each head within its legal limit, at most half the wage, never below the net-pay floor), the liability book (loans need written consent; write-offs need two people), and payroll runs: calculate, review flags, a second Finance user approves, WPS or bank file, mark paid (the figures are final, the book updates).
 - **Email alerts** to operators about expiring documents: `docker compose exec app flask send-alerts`. Off unless `ALERTS_EMAIL_ENABLED=true`, and even then a stub logs user ids instead of sending.
 
@@ -60,7 +63,7 @@ Local preview without Docker: `DEV_DB=dev-amnet2 bash scripts/dev-server.sh` (SQ
 ```bash
 py -3.13 -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # Windows
 .venv/Scripts/pre-commit install             # gitleaks on every commit
-.venv/Scripts/python -m pytest               # tests use SQLite in memory
+.venv/Scripts/python -m pytest               # tests use SQLite in memory; CI also runs every migration and the seed on Postgres
 .venv/Scripts/pip-audit -r requirements.txt --require-hashes
 .venv/Scripts/bandit -q -r app
 ```

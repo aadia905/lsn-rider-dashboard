@@ -101,6 +101,17 @@ def seed_command(reset: bool) -> None:
                  fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"), attendance_incentive=Decimal("50"), attendance_target_days=6,
                  submitted_by=finance_maker.id, change_note=f"{STORES[1]} is busier: 0.25 more an order from next week."),
     ]
+    bill = {"side": "bill", "change_note": "Client contract rates (fake).", **two}
+    cards += [  # what each client is billed for the same work, for the margin page
+        RateCard(market=MARKET, client=amazon, name="Biker billing", mode="biker", effective_from=start, status="active",
+                 per_order_rate=Decimal("13.25"), fuel_percent=Decimal("7"), fuel_baseline=Decimal("2.40"), **bill),
+        RateCard(market=MARKET, client=amazon, name="Cyclist billing", mode="cyclist", effective_from=start, status="active",
+                 rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r) + 2) for m, r in CYCLIST_BUCKETS], **bill),
+        RateCard(market=MARKET, client=amazon, name="Walker billing", mode="walker", effective_from=start, status="active",
+                 rate_kind="buckets", buckets=[RateBucket(min_opd=m, rate=Decimal(r) + Decimal("1.50")) for m, r in WALKER_BUCKETS], **bill),
+        RateCard(market=MARKET, client=client_b, name="Biker monthly fee", mode="biker", effective_from=pay.period_bounds("monthly", start)[0],
+                 status="active", fixed_salary=Decimal("2600"), per_order_rate=Decimal("4.00"), **bill),
+    ]
     db.session.add_all(cards)
     month = now.replace(day=1)
     for back, price in enumerate(["4.04", "4.28", "4.15", "3.98"]):  # fake monthly Special 95 prices
@@ -139,6 +150,11 @@ def seed_command(reset: bool) -> None:
                 document_number=f"TEST-{doc_type.name[:3].upper()}-{n:03d}{rng.randint(100, 999)}",
                 file_data=contract, file_type="application/pdf" if contract else None,
                 file_name="employment-contract.pdf" if contract else None))
+    for n, (months, served, status) in enumerate([(1, 140, "exited"), (2, 45, "absconded"), (4, 400, "exited"), (7, 95, "exited")], 1):
+        left = now - timedelta(days=30 * months)  # former riders, for the attrition report
+        db.session.add(Rider(staff_id=f"FH-{1000 + n}", full_name=f"Former Rider {n}", market=MARKET, mode="biker", status=status,
+                             nationality=rng.choice(NATIONALITIES), deployment_date=left - timedelta(days=served), exit_date=left,
+                             manpower_partner=rng.choice(PARTNERS)))
     db.session.flush()
 
     # Vehicles, handed over a month ago so traffic fines match by plate and minute
@@ -230,7 +246,7 @@ def seed_command(reset: bool) -> None:
     settings.put(MARKET, "wps_bank_code", "000000001")
     db.session.commit()
 
-    # Two paid weeks, so riders see payslips; this week is calculated and waits for the second Finance user
+    # Two paid weeks with payslips; this week is calculated and waits for the second Finance user
     for back in (3, 2):
         run = pay.period_for(MARKET, "weekly", now - timedelta(days=7 * back))
         pay.calculate(run, finance_maker.id)
