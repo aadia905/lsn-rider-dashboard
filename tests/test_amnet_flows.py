@@ -107,6 +107,25 @@ def test_an_expired_visa_keeps_a_rider_off_the_roster_until_overridden(client):
     assert admin.team == "admin"
 
 
+def test_the_gate_names_the_condition_that_blocks_or_warns_not_just_the_first_one(app):
+    from app import compliance
+    from app.models import ComplianceCase, PerformanceFlag
+    _, rider = setup_pay()  # a biker
+    eid, licence = DocumentType(market="UAE", name="Emirates ID"), DocumentType(market="UAE", name="Driving licence")
+    for kind in (eid, licence):
+        db.session.add(Document(rider=rider, document_type=kind, document_number="TEST-1", issue_date=date(2024, 1, 1),
+                                expiry_date=today() - timedelta(days=1)))
+    db.session.add(PerformanceFlag(rider_id=rider.id, flag="Slow"))
+    db.session.commit()
+    gate = compliance.gate_of(rider)  # Emirates ID warns, licence closes vehicle slots only, low performance warns
+    assert gate.roster == "warn" and gate.vehicle == "block" and gate.label == "Blocked from vehicle"
+    assert gate.warn_why == "Emirates ID expired" and gate.block_why == "Driving licence expired"
+    db.session.add(ComplianceCase(market="UAE", workflow="acc", title="Accident", rider=rider, status="open"))
+    db.session.commit()
+    gate = compliance.gate_of(rider)
+    assert gate.label == "Blocked: accident open"  # the accident blocks; the Emirates ID before it only warns
+
+
 def test_a_fine_matches_whoever_held_the_plate_that_minute(app):
     from app.models import VehicleAssignment, utcnow
     a, b = make_rider("First"), make_rider("Second")

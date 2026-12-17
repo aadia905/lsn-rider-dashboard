@@ -97,6 +97,8 @@ class Gate:
     status_reason: str | None = None  # onboarding, on leave, exited...
     payout_reason: str = ""
     conditions: list[str] = field(default_factory=list)
+    block_why: str = ""  # the first condition that closes the roster, or else vehicle slots
+    warn_why: str = ""  # the first condition that only warns on the roster
 
     @property
     def label(self) -> str:
@@ -104,7 +106,7 @@ class Gate:
         if self.status_reason:
             return self.status_reason
         if self.roster == "block":
-            return f"Blocked: {self.reasons[0].lower()}"
+            return f"Blocked: {self.block_why.lower()}"
         if self.vehicle == "block":
             return "Blocked from vehicle"
         return "Eligible"
@@ -171,7 +173,14 @@ def gates_for(riders: list[Rider], day: date) -> dict:
             if key in overrides.get(rider.id, ()):
                 continue  # a named person let this rider past this gate
             p = pol[key]
-            gate.reasons.append(CONDITIONS[key][0])
+            name = CONDITIONS[key][0]
+            gate.reasons.append(name)
+            if p.roster == "block" and gate.roster != "block":  # a roster block outranks a vehicle block named earlier
+                gate.block_why = name
+            elif rider.mode == "biker" and p.vehicle == "block" and not gate.block_why:
+                gate.block_why = name
+            if p.roster == "warn" and not gate.warn_why:
+                gate.warn_why = name
             gate.roster = max(gate.roster, p.roster if p.roster != "off" else "ok", key=order.get)
             if rider.mode == "biker":  # vehicle slots are for riders on a vehicle
                 gate.vehicle = max(gate.vehicle, p.vehicle if p.vehicle != "off" else "ok", key=order.get)

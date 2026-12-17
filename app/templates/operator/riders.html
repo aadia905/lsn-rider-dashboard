@@ -53,7 +53,7 @@
       <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="mono">{{ rider.code }}</span>{% for link in rider.client_links %} · {{ link.client.name }}{% if link.store and loop.first %} {{ link.store }}{% endif %}{% endfor %} · </span><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>
       <td class="p2">{{ doc.document_type.name if doc else '—' }}</td>
       <td class="state">{% if doc %}{{ status(doc.expiry_date, today) }}{% else %}<span class="status is-none">No documents</span>{% endif %}</td>
-      <td class="state">{% if gate.status_reason %}<span class="muted">{{ gate.label }}</span>{% elif gate.roster == 'block' or gate.vehicle == 'block' %}{{ word('30', gate.label) }}{% elif gate.roster == 'warn' %}{{ word('60', 'Warn: ' ~ gate.reasons[0]) }}{% else %}{{ word('later', 'Eligible') }}{% endif %}</td>
+      <td class="state">{% if gate.status_reason %}<span class="muted">{{ gate.label }}</span>{% elif gate.roster == 'block' or gate.vehicle == 'block' %}{{ word('30', gate.label) }}{% elif gate.roster == 'warn' %}{{ word('60', 'Warn: ' ~ gate.warn_why) }}{% else %}{{ word('later', 'Eligible') }}{% endif %}</td>
       <td class="p3 num">{{ '{:,.2f}'.format(owes.get(rider.id, 0)) }}</td>
     </tr>
   {% else %}

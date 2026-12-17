@@ -38,7 +38,7 @@ def work_queue(now) -> list[Item]:
         if gate.roster == "block" or gate.vehicle == "block" or gate.payout == "held":
             effect = ("Removed from roster" if gate.roster == "block" else "Removed from vehicle slots") + \
                      ("; payout held" if gate.payout == "held" else "; payout protected" if gate.payout == "protected" else "")
-            items.append(Item("block", f"{gate.reasons[0]} · {r.code}", effect, "Ops", "Today",
+            items.append(Item("block", f"{gate.block_why or gate.reasons[0]} · {r.code}", effect, "Ops", "Today",
                               url_for("operator.rider", rider_id=r.id), "Open rider"))
     soon = db.session.execute(sa.select(ComplianceCase.workflow, sa.func.count(), sa.func.min(ComplianceCase.due_date),
                                         sa.func.count(ComplianceCase.owner_user)).where(
