@@ -4,7 +4,7 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 
 | # | Question | How the prototype handles it now |
 |---|---|---|
-| 1 | Is a payout period a calendar month, and when is a ledger final? | **Answered (AMNET v2):** each client is paid weekly (Monday to Sunday) or monthly. A run is final once a second Finance user approves it; riders see paid runs only. |
+| 1 | Is a payout period a calendar month, and when is a ledger final? | **Answered (version 2):** each client is paid weekly (Monday to Sunday) or monthly. A run is final once a second Finance user approves it; riders see paid runs only. |
 | 2 | When does the 12-month recovery start? | Superseded: onboarding costs are no longer recovered (visa and recruitment costs can't be deducted). Loans start after their moratorium. |
 | 3 | Is the instalment fixed, or does it vary with earnings? | Fixed per liability; a weekly run takes the monthly amount × 7 ÷ days in the month, within the limits. |
 | 4 | What if deductions exceed gross pay? | **Answered:** each head within its legal cap, all together at most 50% of the wage and never below the net-pay floor (500 a month); the rest is carried to the next pay. |
@@ -17,7 +17,7 @@ Things the prototype could not settle. Each is built as a setting or left as `un
 | 11 | Who uses the dashboard day to day? | Operator screens designed for desktop and phone equally. |
 | 12 | Most common onboarding failure | Not modelled. |
 | 13 | What does LSN deploy on, and which database does it standardise on? | Host-agnostic 12-factor app; Postgres. |
-| 14 | Real rate card and term sheet | **Answered (AMNET v2):** rate cards per client and mode, following the vendor billing convention: biker flat per order plus fuel surcharge, cyclist and walker by store orders-a-day buckets. Rider rates are typed per card. |
+| 14 | Real rate card and term sheet | **Answered (version 2):** rate cards per client and mode, following the vendor billing convention: biker flat per order plus fuel surcharge, cyclist and walker by store orders-a-day buckets. Rider rates are typed per card. |
 | 15 | Should inactive riders still be able to log in? | They can; no rule yet. |
 | 16 | Can a rider run more than one vehicle, and should rider-entered plates be checked by an operator? | One vehicle per rider; riders enter type and plate themselves; no operator check yet. |
 | 17 | How does an Emirates ID card reach the rider (operator collects, courier, rider collects)? | Operator marks "card received", tells the rider, then marks "handed over". |

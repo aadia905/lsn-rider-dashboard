@@ -26,7 +26,7 @@
       "url": "http://localhost:5050",
       "env": {
         "SESSION_COOKIE_SECURE": "false",
-        "DATABASE_URL": "sqlite:////Users/gamershamer905/Documents/GitHub/lsn-rider-dashboard/dev-amnet2.db",
+        "DATABASE_URL": "sqlite:////Users/gamershamer905/Documents/GitHub/lsn-rider-dashboard/dev-relay.db",
         "SECRET_KEY": "dev-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
         "DATA_ENCRYPTION_KEY": "ZGV2LW9ubHkta2V5LWRvLW5vdC11c2UtZm9yLXJlYWw="
       }

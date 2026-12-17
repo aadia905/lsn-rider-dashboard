@@ -42,7 +42,7 @@ Built around the rider lifecycle after landing in the UAE (documents → renewal
 
 ## Brand Commitments
 
-Named AMNET, clearly marked as a prototype on fake data, in the LoadShare brand (Brand Guideline, July 2026; see DESIGN.md): the logo, its colours, Clash Display and Satoshi. Light mode only.
+Named LoadShare Relay Tower (Relay Tower for short), clearly marked as a prototype on fake data, in the LoadShare brand (Brand Guideline, July 2026; see DESIGN.md): the logo, its colours, Clash Display and Satoshi. Light mode only.
 
 ## Evidence on Hand
 

@@ -1,4 +1,4 @@
-# AMNET (prototype)
+# Relay Tower (prototype)
 
 Rider compliance and payout for UAE delivery operators: riders and their documents, the roster with compliance gates, attendance and client orders, fleet handovers and traffic fines, rate cards, the deduction rules, a liability book, and two-person payroll runs with payslips and a bank file. For operators only: riders don't log in. Built in a five-day internship at Loadshare (14–18 Dec 2026). **All data is fake.**
 
@@ -56,7 +56,7 @@ Tailscale terminates HTTPS with a real certificate, so secure cookies and HSTS w
 
 The seed (`flask seed`) makes 25 fake riders on two fake clients, five weeks of activity, two paid weekly runs and one waiting for approval, and logins for an admin, two Finance users (to try the two-person approval) and Fleet.
 
-Local preview without Docker: `DEV_DB=dev-amnet2 bash scripts/dev-server.sh` (SQLite, port 5050; `DEV_DB` keeps a database per branch).
+Local preview without Docker: `DEV_DB=dev-relay bash scripts/dev-server.sh` (SQLite, port 5050; `DEV_DB` keeps a database per branch).
 
 ## Develop and test
 

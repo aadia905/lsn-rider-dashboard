@@ -152,7 +152,7 @@ def funnel() -> list[tuple[str, str, int]]:
                 step = 3
         steps[step] += 1
     gates = compliance.gates_for([r for r in riders if r.status == "active"], today())
-    return [("Added", "Profile in AMNET", steps[1]), ("Documents in", "Every required document", steps[2]),
+    return [("Added", "Profile in Relay Tower", steps[1]), ("Documents in", "Every required document", steps[2]),
             ("Bank and vehicle set", "IBAN checked, vehicle assigned", steps[3]),
             ("Ready to roster", "Active, every gate clear", sum(gt.can_roster for gt in gates.values()))]
 

@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export FLASK_APP=app SESSION_COOKIE_SECURE=false
-DB="${DEV_DB:-dev}"  # DEV_DB=dev-amnet2: a database per branch, so switching branches never breaks one
+DB="${DEV_DB:-dev}"  # DEV_DB=dev-relay: a database per branch, so switching branches never breaks one
 export DATABASE_URL="sqlite:///$(pwd -W 2>/dev/null || pwd)/$DB.db"  # pwd -W: Windows path under Git Bash
 export SECRET_KEY="dev-only-$(printf 'x%.0s' {1..40})"
 export DATA_ENCRYPTION_KEY="${DEV_DATA_KEY:-ZGV2LW9ubHkta2V5LWRvLW5vdC11c2UtZm9yLXJlYWw=}"

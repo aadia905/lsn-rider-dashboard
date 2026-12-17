@@ -5,7 +5,7 @@ primary_target: "app/templates/operator/home.html"
 related_targets: ["app/templates/base.html","app/templates/auth/login.html"]
 ---
 
-# Surface brief: AMNET app shell (operators only)
+# Surface brief: Relay Tower app shell (operators only)
 
 Scope: every server-rendered page: login, change password, operator rider board, temporary password, error. Future screens (expiry view, assets, payouts) inherit this world.
 Mode: Operate.

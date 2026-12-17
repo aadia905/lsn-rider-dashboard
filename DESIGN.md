@@ -1,5 +1,5 @@
 ---
-name: AMNET
+name: Relay Tower
 description: Rider compliance and payout in the LoadShare brand (Brand Guideline, July 2026). Prototype on fake data.
 colors:
   brilliant-blue: "#3c7efd"
@@ -109,15 +109,15 @@ components:
     rounded: "{rounded.radius-lg}"
 ---
 
-# Design System: AMNET
+# Design System: Relay Tower
 
 ## Overview
 
-AMNET is a LoadShare tool, so it follows the LoadShare brand guideline (July 2026). That means a Soft Blue background, white cards, Deep Navy text and Brilliant Blue for actions. Each message gets one accent colour. Headlines and amounts are in Clash Display; everything else is in Satoshi.
+Relay Tower is a LoadShare tool, so it follows the LoadShare brand guideline (July 2026). That means a Soft Blue background, white cards, Deep Navy text and Brilliant Blue for actions. Each message gets one accent colour. Headlines and amounts are in Clash Display; everything else is in Satoshi.
 
 The guideline was written for social media posts. This file is how it carries over to a working screen. Operators read it all day on desktop and phone. Riders don't use it.
 
-AMNET is a working tool, so what blocks a rider, a payout or a document comes first, most urgent at the top. Colour backs up words and never replaces them. Light mode only; there is no dark theme.
+Relay Tower is a working tool, so what blocks a rider, a payout or a document comes first, most urgent at the top. Colour backs up words and never replaces them. Light mode only; there is no dark theme.
 
 ## Colors
 
@@ -164,7 +164,7 @@ Cards and boards have a 14px radius, buttons and fields 8px. Status words and fi
 ## Components
 
 ### Header Bar
-Deep Navy. It opens with the LoadShare Networks logo (from loadshare.net, in `app/static/img/`) at 128px wide on a white rounded tile, as on the guideline's closing slide. Then AMNET in Clash Display and the yellow "Prototype · fake data" pill. Nav links are in `bar-text`; the current page is white with a 3px Brilliant Blue underline.
+Deep Navy. It opens with the LoadShare Networks logo (from loadshare.net, in `app/static/img/`) at 128px wide on a white rounded tile, as on the guideline's closing slide. Then Relay Tower in Clash Display and the yellow "Prototype · fake data" pill. Nav links are in `bar-text`; the current page is white with a 3px Brilliant Blue underline.
 
 ### Count Bar
 A Clash Display figure, then a small tracked label with a dot. The dot is coral for expired, yellow for act now and teal for ready; otherwise it's an empty steel ring.

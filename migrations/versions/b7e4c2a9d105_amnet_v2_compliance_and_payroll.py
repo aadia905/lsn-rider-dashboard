@@ -1,4 +1,4 @@
-"""AMNET v2: clients and rate cards, roster and attendance, compliance cases and gates, fleet handovers and fines,
+"""Version 2: clients and rate cards, roster and attendance, compliance cases and gates, fleet handovers and fines,
 the liability book, two-person payroll runs. Pay no longer comes from a typed-in salary: rider salary and recovery go.
 
 Replaces an earlier draft of this revision that was never applied.

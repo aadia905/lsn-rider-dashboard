@@ -1,4 +1,4 @@
-/* AMNET in the LoadShare brand: Soft Blue ground, Deep Navy ink, Brilliant Blue action; Clash Display leads, Satoshi supports. */
+/* Relay Tower in the LoadShare brand: Soft Blue ground, Deep Navy ink, Brilliant Blue action; Clash Display leads, Satoshi supports. */
 
 @font-face {
   font-family: "Satoshi";
@@ -105,8 +105,8 @@ body { accent-color: var(--brilliant-blue); }
 }
 .brand-logo { display: block; background: #ffffff; border-radius: var(--radius); padding: 6px 10px; line-height: 0; }
 .brand-logo img { width: 128px; height: auto; }
-.brand-name { font: 600 1.375rem/1 var(--display); letter-spacing: 0.01em; }
-.brand { display: flex; align-items: center; gap: var(--space-3); }
+.brand-name { font: 600 1.375rem/1 var(--display); letter-spacing: 0.01em; white-space: nowrap; }
+.brand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .tag { font: 700 0.625rem/1 var(--sans); color: var(--alert-ink); background: var(--alert); border-radius: var(--pill); padding: 5px 9px; }
 .bar nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-1); }
 .bar nav a { white-space: nowrap; }
@@ -472,7 +472,7 @@ form:has(select[name="document_type"] option[value="other"]:not(:checked)) .othe
   * { transition: none !important; }
 }
 
-/* AMNET v2: run and workflow steps, prose facts, small number inputs */
+/* Version 2: run and workflow steps, prose facts, small number inputs */
 .steps { list-style: none; margin: 0; padding: 0; }
 .steps li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4);
   padding: var(--space-3) var(--space-5); border-top: 1px solid var(--rule); }

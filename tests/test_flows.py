@@ -1,4 +1,4 @@
-"""AMNET v2 through the pages: two-person payroll, gates on the roster, orders and fines imports, loans, migration dry run."""
+"""Version 2 through the pages: two-person payroll, gates on the roster, orders and fines imports, loans, migration dry run."""
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal as D

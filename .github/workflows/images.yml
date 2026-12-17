@@ -31,14 +31,14 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: amnet
+          POSTGRES_USER: relay
           POSTGRES_PASSWORD: ci-only-not-a-secret
-          POSTGRES_DB: amnet
+          POSTGRES_DB: relay
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U amnet" --health-interval 5s --health-timeout 5s --health-retries 10
+        options: --health-cmd "pg_isready -U relay" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       FLASK_APP: app
-      DATABASE_URL: postgresql+psycopg://amnet:ci-only-not-a-secret@localhost:5432/amnet
+      DATABASE_URL: postgresql+psycopg://relay:ci-only-not-a-secret@localhost:5432/relay
       SECRET_KEY: ci-only-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
       DATA_ENCRYPTION_KEY: Y2ktb25seS1rZXktZG8tbm90LXVzZS1mb3ItcmVhbC0=
       SESSION_COOKIE_SECURE: "false"
