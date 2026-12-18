@@ -34,9 +34,10 @@ def ensure_super_operator() -> None:
         db.session.add(user)
     elif not check_password(user, password):
         user.password_hash = hasher.hash(password)  # .env changed: the old password stops working
-    user.is_super, user.active, user.must_change_password = True, True, False
+    user.is_super, user.super_granted_by, user.active, user.must_change_password = True, None, True, False
     db.session.flush()  # gives a new user its id, so the query below can't match it
-    for other in db.session.scalars(sa.select(User).where(User.is_super, User.id != user.id)):
+    # an earlier original (the environment named someone else) stops being one; mega operators made in the app stay
+    for other in db.session.scalars(sa.select(User).where(User.is_super, User.super_granted_by.is_(None), User.id != user.id)):
         other.is_super = False
     db.session.commit()
     audit("super_operator_ensured", user.id)

@@ -411,8 +411,8 @@ def audit_log():
 
 def _operator_or_404(user_id: uuid.UUID) -> User:
     user = db.session.get(User, user_id)
-    if user is None or user.is_super:
-        abort(404)  # the mega operator is managed only from the environment
+    if user is None or user.is_original_super or user.id == g.user.id:
+        abort(404)  # the original is managed only from the environment, and nobody locks themself out
     return user
 
 
@@ -434,7 +434,7 @@ def team():
             audit("operator_created", g.user.id, f"user={user.id}")
             return render_template("operator/temp_password.html", name="New operator", email=email, temp=temp,
                                    back=url_for("operator.team"))
-    operators = db.session.scalars(sa.select(User).order_by(User.is_super.desc(), User.email)).all()
+    operators = db.session.scalars(sa.select(User).order_by(User.is_super.desc(), User.super_granted_by.is_not(None), User.email)).all()
     return render_template("operator/team.html", form=form, operators=operators)
 
 
@@ -456,6 +456,21 @@ def set_operator_active(user_id: uuid.UUID):
     user.active = request.form.get("active") == "1"
     db.session.commit()
     audit("operator_enabled" if user.active else "operator_disabled", g.user.id, f"user={user.id}")
+    return redirect(url_for("operator.team"))
+
+
+@bp.post("/team/<uuid:user_id>/mega")
+def set_mega(user_id: uuid.UUID):
+    """Mega operators make or unmake other mega operators; never the original, never themselves."""
+    super_required()
+    user = _operator_or_404(user_id)
+    make = request.form.get("mega") == "1"
+    user.is_super, user.super_granted_by = make, (g.user.id if make else None)
+    if make:
+        user.active = True
+    db.session.commit()
+    audit("mega_operator_granted" if make else "mega_operator_removed", g.user.id, f"user={user.id}")
+    flash(f"{user.email} is {'now a mega operator' if make else 'no longer a mega operator'}.")
     return redirect(url_for("operator.team"))
 
 

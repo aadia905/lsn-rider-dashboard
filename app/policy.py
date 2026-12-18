@@ -64,7 +64,7 @@ def enforce_login():
 
 
 def super_required():
-    """Only the mega operator manages other operators."""
+    """Only mega operators manage other operators."""
     if not g.user.is_super:
         audit("denied", g.user.id, request.endpoint)
         abort(403)

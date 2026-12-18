@@ -686,10 +686,16 @@ class User(db.Model):
     last_login: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     active: Mapped[bool] = mapped_column(default=True)  # disabled logins are refused
-    is_super: Mapped[bool] = mapped_column(default=False)  # the mega operator, set only from the environment
+    is_super: Mapped[bool] = mapped_column(default=False)  # a mega operator: the original from the environment, or one it made
+    super_granted_by: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid)  # who made this one a mega operator; None for the original
 
     operator_markets: Mapped[list["OperatorMarket"]] = relationship(cascade="all, delete-orphan")
     view_market = None  # not stored: the market picked in the header for this request (policy.enforce_login sets it)
+
+    @property
+    def is_original_super(self) -> bool:
+        """The mega operator from the server's environment: no one can disable, reset or demote it here."""
+        return self.is_super and self.super_granted_by is None
 
     @property
     def all_markets(self) -> list[str]:

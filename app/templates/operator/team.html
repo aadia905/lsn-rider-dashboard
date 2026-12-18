@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Operators</h1>
-    <p>Only you, the mega operator, can see this page. Your own login is set in the server settings.</p>
+    <p>Only mega operators see this page. A mega operator can do everything, including preparing and approving a payroll run alone, and can make other mega operators. The original, set in the server settings, can't be disabled, reset or removed here.</p>
   </div>
 </div>
 
@@ -21,12 +21,17 @@
   <tbody>
   {% for op in operators %}
     <tr>
-      <td class="who">{{ op.email }}{% if op.is_super %}<span class="sub">Mega operator</span>{% elif not op.active %}<span class="sub">Disabled</span>{% endif %}</td>
+      <td class="who">{{ op.email }}{% if op.is_original_super %}<span class="sub">Mega operator · original</span>{% elif op.is_super %}<span class="sub">Mega operator</span>{% elif not op.active %}<span class="sub">Disabled</span>{% endif %}</td>
       <td>{{ op.all_markets | join(', ') }}</td>
       <td class="p2 muted">{{ op.last_login.strftime('%d %b %Y') if op.last_login else 'Never' }}</td>
       <td class="action">
-        {% if not op.is_super %}
+        {% if not op.is_original_super and op.id != g.user.id %}
         <div class="row-actions">
+          <form method="post" action="{{ url_for('operator.set_mega', user_id=op.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="mega" value="{{ '0' if op.is_super else '1' }}">
+            <button type="submit" class="btn quiet small" aria-label="{{ 'Remove mega operator from' if op.is_super else 'Make mega operator:' }} {{ op.email }}">{{ 'Remove mega' if op.is_super else 'Make mega' }}</button>
+          </form>
           <form method="post" action="{{ url_for('operator.set_operator_active', user_id=op.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="active" value="{{ '0' if op.active else '1' }}">

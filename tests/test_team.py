@@ -1,4 +1,4 @@
-"""Several operators; one mega operator, set only from the environment, manages them."""
+"""Several operators; mega operators manage them. The original comes from the environment and can't be removed in the app."""
 
 import re
 
@@ -110,3 +110,31 @@ def test_only_the_mega_operator_reads_the_audit_log_with_links_and_filters(app, 
     only = client.get(f"/operator/audit?event=denied&user={op.id}").get_data(as_text=True)
     assert "Denied" in only and f"rider={rider.id}" not in only
     assert client.get("/operator/audit?user=not-an-id").status_code == 404
+
+
+def test_mega_operators_make_more_but_none_can_remove_the_original(app, client, monkeypatch):
+    original = make_mega(app, monkeypatch)
+    deputy, op = make_user("deputy@example.com"), make_user("op@example.com")
+    login(client, "mega@example.com", MEGA_PW)
+    client.post(f"/operator/team/{deputy.id}/mega", data={"mega": "1"})
+    db.session.refresh(deputy)
+    assert deputy.is_super and deputy.super_granted_by == original.id and not deputy.is_original_super
+
+    second = app.test_client()
+    login(second, "deputy@example.com")
+    assert second.get("/operator/team").status_code == 200 and second.get("/operator/audit").status_code == 200
+    second.post(f"/operator/team/{op.id}/mega", data={"mega": "1"})  # a made mega operator can make more
+    db.session.refresh(op)
+    assert op.is_super
+    for path, data in (("mega", {"mega": "0"}), ("active", {"active": "0"}), ("reset-password", {})):
+        assert second.post(f"/operator/team/{original.id}/{path}", data=data).status_code == 404  # never the original
+    assert second.post(f"/operator/team/{deputy.id}/mega", data={"mega": "0"}).status_code == 404  # nor themself
+    db.session.refresh(original)
+    assert original.is_super and original.active
+
+    make_mega(app, monkeypatch)  # a restart keeps the mega operators made in the app
+    db.session.refresh(deputy)
+    assert deputy.is_super
+    second.post(f"/operator/team/{op.id}/mega", data={"mega": "0"})
+    db.session.refresh(op)
+    assert not op.is_super and op.super_granted_by is None
