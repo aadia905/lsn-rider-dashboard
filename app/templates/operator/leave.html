@@ -5,6 +5,7 @@
 <p class="crumb"><a href="{{ url_for('operator.roster') }}">← Roster</a></p>
 <h1>Leave</h1>
 <p>Approving takes the rider off the roster for those dates; their shifts become open shifts to cover.</p>
+<div class="scroll" role="region" aria-label="Leave requests" tabindex="0">
 <table class="board list">
   <thead><tr><th scope="col">Rider</th><th scope="col">Dates</th><th scope="col" class="p2">Notes</th><th scope="col" class="action">Decision</th></tr></thead>
   <tbody>
@@ -24,4 +25,5 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endblock %}

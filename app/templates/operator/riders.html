@@ -33,7 +33,7 @@
 <table class="board linked">
   <thead>
     <tr>
-      <th scope="col" class="p2">Expires</th>
+      <th scope="col" class="p3">Expires</th>
       <th scope="col">Days</th>
       <th scope="col">Rider</th>
       <th scope="col" class="p2">Document</th>
@@ -47,7 +47,7 @@
     {% set doc = next_doc.get(rider.id) %}
     {% set days = (doc.expiry_date - today).days if doc else None %}
     <tr>
-      <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
+      <td class="date p3">{{ doc.expiry_date.strftime('%d %b %Y') if doc else '—' }}</td>
       <td class="days">{% if doc %}{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small>{% else %}—{% endif %}</td>
       {% set gate = gates[rider.id] %}
       <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=rider.id) }}">{{ rider.full_name }}</a><span class="sub"><span class="mono">{{ rider.code }}</span>{% for link in rider.client_links %} · {{ link.client.name }}{% if link.store and loop.first %} {{ link.store }}{% endif %}{% endfor %} · </span><span class="sub"><span class="on-phone">{{ doc.document_type.name if doc else 'No documents yet' }}{% if rider.status != 'active' %} · {% endif %}</span>{% if rider.status != 'active' %}{{ rider.status | capitalize }}{% endif %}</span>{% if missing[rider.id] %}<span class="missing">Missing: {{ missing[rider.id] | join(', ') }}</span>{% endif %}</td>

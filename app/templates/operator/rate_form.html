@@ -32,6 +32,7 @@
         {{ field(form.per_order_rate, 'off') }}
         <fieldset class="buckets">
           <legend>Buckets (when paying by orders a day): from this many orders a day, this rate. Each runs up to the next one's start; the first starts at 0.</legend>
+          <div class="scroll" role="region" aria-label="Buckets" tabindex="0">
           <table class="board compact">
             <thead><tr><th scope="col">Bucket</th><th scope="col">Orders a day from</th><th scope="col">AED / order</th></tr></thead>
             <tbody>
@@ -42,6 +43,7 @@
               {% endfor %}
             </tbody>
           </table>
+          </div>
         </fieldset>
         <div class="pair">{{ field(form.fuel_percent, 'off') }}{{ field(form.fuel_baseline, 'off') }}</div>
       </div>

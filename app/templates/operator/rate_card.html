@@ -95,6 +95,7 @@
 <section class="panel">
   <div class="panel-head"><h2>Fuel surcharge, worked</h2><span class="label">Per order</span></div>
   {% if fuel %}
+  <div class="scroll" role="region" aria-label="Fuel surcharge" tabindex="0">
   <table class="board compact">
     <thead><tr><th scope="col">Month</th><th scope="col" class="num">Special 95</th><th scope="col" class="num">Change</th><th scope="col" class="num">Unrounded</th><th scope="col" class="num">Applied</th></tr></thead>
     <tbody>
@@ -103,6 +104,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% set f = fuel[0] %}
   <p class="panel-body small-print">{{ f.month.strftime('%B') }}: {{ '%.2f' % f.base }} × {{ '%g' % card.fuel_percent }}% × ({{ '%.2f' % f.price }} − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }} = {{ f.unrounded }} → <strong>AED {{ '%.2f' % f.applied }}</strong> an order.</p>
   {% else %}
