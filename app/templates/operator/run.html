@@ -11,6 +11,7 @@
       {% if period.approved_by %}Approved by {{ users.get(period.approved_by, 'someone') }}.{% endif %}</p>
   </div>
   <dl class="counts" aria-label="Totals">
+    <div><dt>Orders</dt><dd>{{ '{:,}'.format(totals.orders) }}</dd></div>
     <div><dt>Riders</dt><dd>{{ count }}</dd></div>
     <div><dt>Gross</dt><dd>{{ '{:,.0f}'.format(totals.gross) }}</dd></div>
     <div><dt>Deductions</dt><dd>{{ '{:,.0f}'.format(totals.deductions) }}</dd></div>

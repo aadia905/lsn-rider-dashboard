@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Pay</h1>
-    <p>Each run is prepared by one Finance user and approved by another. Runs settle in date order.</p>
+    <p>Each run is prepared by one Finance user and approved by another; a mega operator may do both. Runs settle in date order.</p>
   </div>
   <nav class="chips" aria-label="Pay pages">
     <a href="{{ url_for('operator.rates') }}">Rate cards</a>
@@ -24,19 +24,20 @@
 
 <div class="scroll" role="region" aria-label="Payroll runs" tabindex="0">
 <table class="board list linked">
-  <thead><tr><th scope="col">Run</th><th scope="col">State</th><th scope="col" class="num">Riders</th><th scope="col" class="num p2">Gross</th><th scope="col" class="num">Net</th><th scope="col" class="num p2">Flags</th></tr></thead>
+  <thead><tr><th scope="col">Run</th><th scope="col">State</th><th scope="col" class="num">Orders</th><th scope="col" class="num">Riders</th><th scope="col" class="num p2">Gross</th><th scope="col" class="num">Net</th><th scope="col" class="num p2">Flags</th></tr></thead>
   <tbody>
-  {% for period, n, gross, net, flags in runs %}
+  {% for period, n, gross, net, flags, orders in runs %}
     <tr>
       <td class="who"><a class="row-link" href="{{ url_for('operator.run', period_id=period.id) }}">{{ period.title }}</a></td>
       <td class="state">{% if period.stale %}{{ word('30', 'Out of date') }}{% elif period.state == 'calculated' %}{{ word('30', 'To approve') }}{% elif period.state == 'approved' %}{{ word('60', 'To pay') }}{% elif period.state == 'paid' %}{{ word('later', 'Paid') }}{% else %}{{ word('90', 'Draft') }}{% endif %}</td>
+      <td class="num">{{ '{:,}'.format(orders or 0) }}</td>
       <td class="num">{{ n or 0 }}</td>
       <td class="num p2">{{ '{:,.2f}'.format(gross or 0) }}</td>
       <td class="num">{{ '{:,.2f}'.format(net or 0) }}</td>
       <td class="num p2">{{ flags or 0 }}</td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="empty">No runs yet. Open one above.</td></tr>
+    <tr><td colspan="7" class="empty">No runs yet. Open one above.</td></tr>
   {% endfor %}
   </tbody>
 </table>

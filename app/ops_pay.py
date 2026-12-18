@@ -44,8 +44,13 @@ def pay_runs():
     totals = (sa.select(Payout.period_id, sa.func.count(Payout.id).label("n"), sa.func.sum(Payout.gross).label("gross"),
                         sa.func.sum(Payout.net).label("net"), sa.func.count(Payout.flag).label("flags"))
               .group_by(Payout.period_id).subquery())
+    orders = (sa.select(sa.func.coalesce(sa.func.sum(DailyActivity.orders_count), 0))  # every order delivered in the run's dates
+              .join(Client, DailyActivity.client_id == Client.id)
+              .where(Client.market == PayoutPeriod.market, Client.pay_frequency == PayoutPeriod.frequency,
+                     DailyActivity.work_date.between(PayoutPeriod.start_date, PayoutPeriod.end_date))
+              .correlate(PayoutPeriod).scalar_subquery())
     runs = db.session.execute(
-        sa.select(PayoutPeriod, totals.c.n, totals.c.gross, totals.c.net, totals.c.flags)
+        sa.select(PayoutPeriod, totals.c.n, totals.c.gross, totals.c.net, totals.c.flags, orders)
         .outerjoin(totals, totals.c.period_id == PayoutPeriod.id)
         .where(PayoutPeriod.market.in_(g.user.markets)).order_by(PayoutPeriod.start_date.desc(), PayoutPeriod.frequency)
     ).all()
@@ -91,6 +96,7 @@ def run(period_id: uuid.UUID):
     scheduled = db.session.scalar(sa.select(sa.func.count(LiabilityItem.id)).join(Rider).where(
         Rider.market == period.market, LiabilityItem.status == "active", LiabilityItem.outstanding > 0)) or 0
     flags = sum(p.flag is not None for p in every)
+    totals["orders"] = sum(a[3] or 0 for a in activity)
     return render_template("operator/run.html", period=period, rows=rows, totals=totals, activity=activity, scheduled=scheduled,
                            steps=run_steps(period, flags, recon_open(period)), flags_only=bool(request.args.get("flags")),
                            count=len(every), note_form=NoteForm(), users=_names([period.prepared_by, period.approved_by]),

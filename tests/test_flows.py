@@ -56,6 +56,8 @@ def test_a_run_needs_a_second_finance_user_and_is_final_when_paid(app, client):
     other.post(f"/operator/pay/{period.id}/approve")
     db.session.refresh(period)
     assert period.state == "approved" and period.approved_by == checker.id
+    assert "<dt>Orders</dt><dd>20</dd>" in other.get(f"/operator/pay/{period.id}").get_data(as_text=True)  # the run's dates, in orders
+    assert '<td class="num">20</td>' in other.get("/operator/pay").get_data(as_text=True)
     bank = other.get(f"/operator/pay/{period.id}/bank.csv").get_data(as_text=True)
     assert "FH-0001" in bank and "190.00" in bank  # 20 x 10.00; a penalty is capped at 5% of the wage, so 10 of the 30
     other.post(f"/operator/pay/{period.id}/paid")
