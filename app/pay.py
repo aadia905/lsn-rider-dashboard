@@ -444,9 +444,19 @@ def approve(period: PayoutPeriod, user) -> str | None:
         return "You prepared this run. Approval needs a different Finance user."
     if earlier := earlier_unpaid(period):
         return f"Pay {earlier.title} first: runs settle in date order."
+    if n := open_disagreements(period):
+        return (f"{n} day{'s' if n > 1 else ''} where the client's hours and the logins disagree. "
+                "Accept or dispute {} on Attendance first.".format("it" if n == 1 else "them"))
     period.state, period.approved_by, period.approved_at, period.send_back_note = "approved", user.id, utcnow(), None
     db.session.commit()
     return None
+
+
+def open_disagreements(period: PayoutPeriod) -> int:
+    """Days in this run's cycle, for clients paid on its frequency, still waiting for someone to accept or dispute the hours."""
+    return db.session.scalar(sa.select(sa.func.count(DailyActivity.id)).join(Client, DailyActivity.client_id == Client.id).where(
+        Client.market == period.market, Client.pay_frequency == period.frequency,
+        DailyActivity.work_date.between(period.start_date, period.end_date), DailyActivity.reconciliation == "flagged")) or 0
 
 
 def send_back(period: PayoutPeriod, note: str) -> None:

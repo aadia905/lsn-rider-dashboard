@@ -66,6 +66,35 @@ def test_a_run_needs_a_second_finance_user_and_is_final_when_paid(app, client):
     assert maker.id != checker.id
 
 
+def test_a_run_cant_be_approved_while_its_hours_disagree(app, client):
+    shop, rider = setup_pay()
+    monday = today() - timedelta(days=today().weekday() + 7)
+    day = DailyActivity(rider_id=rider.id, client_id=shop.id, store="S1", work_date=monday, orders_count=20, login_minutes=480,
+                        client_minutes=600, reconciliation="flagged")
+    other = Client(market="UAE", name="Monthly Client", pay_frequency="monthly")  # another cycle's disagreement doesn't count
+    db.session.add_all([day, other])
+    db.session.flush()
+    db.session.add(DailyActivity(rider_id=rider.id, client_id=other.id, work_date=monday, login_minutes=480, reconciliation="flagged"))
+    finance("maker@example.com"), finance("checker@example.com")
+    period = pay.period_for("UAE", "weekly", monday)
+    db.session.commit()
+    login(client, "maker@example.com")
+    client.post(f"/operator/pay/{period.id}/calculate")
+    checker = app.test_client()
+    login(checker, "checker@example.com")
+    page = checker.post(f"/operator/pay/{period.id}/approve", follow_redirects=True).get_data(as_text=True)
+    db.session.refresh(period)
+    assert period.state == "calculated" and "1 day where the client" in page
+
+    checker.post(f"/operator/attendance/{day.id}/dispute")
+    db.session.refresh(period)
+    assert period.stale  # the dispute adds a flag, so the run must be recalculated before anyone approves it
+    client.post(f"/operator/pay/{period.id}/calculate")
+    checker.post(f"/operator/pay/{period.id}/approve")
+    db.session.refresh(period)
+    assert period.state == "approved"
+
+
 def test_new_orders_make_a_calculated_run_out_of_date_and_only_billable_orders_count(client):
     shop, rider = setup_pay()
     finance("maker@example.com")

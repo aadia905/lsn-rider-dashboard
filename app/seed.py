@@ -246,11 +246,15 @@ def seed_command(reset: bool) -> None:
     settings.put(MARKET, "wps_bank_code", "000000001")
     db.session.commit()
 
-    # Two paid weeks with payslips; this week is calculated and waits for the second Finance user
+    # Two paid weeks with payslips (their disagreeing days were accepted first); last week is calculated, and its
+    # disagreeing days still wait on Attendance, so approval is blocked until someone accepts or disputes them
     for back in (3, 2):
         run = pay.period_for(MARKET, "weekly", now - timedelta(days=7 * back))
+        db.session.execute(sa.update(DailyActivity).where(DailyActivity.work_date.between(run.start_date, run.end_date),
+                                                          DailyActivity.reconciliation == "flagged").values(reconciliation="accepted"))
         pay.calculate(run, finance_maker.id)
-        pay.approve(run, finance_checker)
+        if error := pay.approve(run, finance_checker):
+            raise click.ClickException(f"Seed: {error}")
         pay.mark_paid(run)
     pay.calculate(pay.period_for(MARKET, "weekly", now - timedelta(days=7)), finance_maker.id)
 

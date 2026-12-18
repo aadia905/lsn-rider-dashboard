@@ -61,16 +61,14 @@ def run_steps(period: PayoutPeriod, flags: int, recon_open: int) -> list[tuple[s
         ("Reconcile", f"{recon_open} to resolve" if recon_open else "Done", "30" if recon_open else "later"),
         ("Calculate", "Done" if calc and not period.stale else ("Recalculate" if calc else "Ready"), "30" if period.stale else ("later" if calc else "60")),
         ("Review", f"{flags} flags" if calc else "Waiting", "60" if calc and flags else "later" if calc else "90"),
-        ("Approve", "Approved" if period.state in ("approved", "paid") else ("Second person" if calc else "Waiting"),
+        ("Approve", "Approved" if period.state in ("approved", "paid") else
+         ("Reconcile first" if calc and recon_open else "Second person" if calc else "Waiting"),
          "later" if period.state in ("approved", "paid") else ("30" if calc else "90")),
         ("Pay", "Paid" if period.state == "paid" else "Not started", "later" if period.state == "paid" else "90"),
     ]
 
 
-def recon_open(period: PayoutPeriod) -> int:
-    return db.session.scalar(sa.select(sa.func.count(DailyActivity.id)).join(Rider).where(
-        Rider.market == period.market, DailyActivity.work_date.between(period.start_date, period.end_date),
-        DailyActivity.reconciliation == "flagged")) or 0
+recon_open = pay.open_disagreements
 
 
 @bp.get("/pay/<uuid:period_id>")

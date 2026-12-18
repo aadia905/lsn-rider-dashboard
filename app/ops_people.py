@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from flask import Response, abort, flash, g, redirect, render_template, request, url_for
 from wtforms.fields import SelectChoice
 
-from . import compliance, imports
+from . import compliance, imports, pay
 from .forms import CsvForm, ShiftForm
 from .models import Client, DailyActivity, LeaveRequest, Rider, RiderClient, RosterShift, db, today
 from .operator import bp
@@ -154,6 +154,8 @@ def resolve_day(activity_id: uuid.UUID, decision: str):
     if row is None:
         abort(404)
     row.reconciliation = "accepted" if decision == "accept" else "disputed"
+    if row.reconciliation == "disputed":  # a dispute adds a flag to the rider's payout
+        pay.mark_stale(row.rider.market, row.work_date, row.work_date)
     db.session.commit()
     audit(f"attendance_{row.reconciliation}", g.user.id, f"rider={row.rider_id}")
     return redirect(url_for("operator.attendance"))
