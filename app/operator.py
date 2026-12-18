@@ -31,45 +31,11 @@ def _current_documents():
     )
 
 
-@bp.context_processor
-def urgent_counts():
-    """The count bar shown on every operator page."""
-    if g.get("user") is None:
-        return {}
-    now = today()
-    docs = _current_documents()
-
-    def count(query):
-        return db.session.scalar(sa.select(sa.func.count()).select_from(query.subquery()))
-
-    return {
-        "today": now,
-        "counts": {
-            "expired": count(docs.where(Document.expiry_date < now)),
-            "30": count(docs.where(Document.expiry_date.between(now, now + timedelta(days=30)))),
-            "90": count(docs.where(Document.expiry_date.between(now + timedelta(days=31), now + timedelta(days=90)))),
-        },
-    }
-
-
-WINDOWS = {"expired": "Expired", "30": "0–30 days", "60": "31–60 days", "90": "61–90 days"}
-
-
 @bp.get("/expiring")
 def expiring():
-    """Every current document that has expired or runs out within 90 days, soonest first."""
-    now = today()
-    query = _current_documents().where(Document.expiry_date <= now + timedelta(days=90))
-    window = request.args.get("window") if request.args.get("window") in WINDOWS else None
-    bounds = {"expired": (None, -1), "30": (0, 30), "60": (31, 60), "90": (61, 90)}.get(window)
-    if bounds:
-        low, high = bounds
-        if low is not None:
-            query = query.where(Document.expiry_date >= now + timedelta(days=low))
-        query = query.where(Document.expiry_date <= now + timedelta(days=high))
-    page = db.paginate(query.order_by(Document.expiry_date, Rider.full_name),
-                       page=request.args.get("page", 1, type=int), per_page=50, max_per_page=50)
-    return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window)
+    """The old expiry view: the Riders board is already sorted by expiry, so send old links there."""
+    show = {"expired": "expired", "30": "30"}.get(request.args.get("window"))
+    return redirect(url_for("operator.riders", show=show))
 
 
 FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "onboarding": "Onboarding",

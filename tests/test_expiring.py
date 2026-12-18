@@ -1,4 +1,4 @@
-"""The expiry view: one row per document, windows by bucket, filterable by market."""
+"""Expiry lives on the Riders board (soonest first); the old Expiring page only redirects there. Pages show one market."""
 
 from datetime import timedelta
 
@@ -14,22 +14,18 @@ def add(rider, name, days):
     db.session.commit()
 
 
-def rows(client, **args):
-    html = client.get("/operator/expiring", query_string=args).get_data(as_text=True)
-    return [n for n in ("Visa UAE", "Medical UAE", "Licence UAE", "Permit UAE", "Later UAE", "Visa KSA") if f'<td class="p2">{n}<' in html]
+def names(client):
+    html = client.get("/operator/riders").get_data(as_text=True)
+    return [n for n in ("Uae Rider", "Ksa Rider") if n in html]
 
 
-def test_every_expiring_document_is_listed_soonest_first(client):
-    rider = make_rider()
-    add(rider, "Medical", 20), add(rider, "Visa", -3), add(rider, "Licence", 45), add(rider, "Permit", 80), add(rider, "Later", 200)
+def test_old_expiring_links_land_on_the_riders_board_with_the_same_filter(client):
     make_user("op@example.com")
     login(client, "op@example.com")
-    assert rows(client) == ["Visa UAE", "Medical UAE", "Licence UAE", "Permit UAE"]  # the same rider four times; 200 days is out
-    assert rows(client, window="expired") == ["Visa UAE"]
-    assert rows(client, window="30") == ["Medical UAE"]
-    assert rows(client, window="60") == ["Licence UAE"]
-    assert rows(client, window="90") == ["Permit UAE"]
-    assert rows(client, window="junk") == rows(client)
+    assert client.get("/operator/expiring").headers["Location"] == "/operator/riders"
+    assert client.get("/operator/expiring?window=expired").headers["Location"] == "/operator/riders?show=expired"
+    assert client.get("/operator/expiring?window=30").headers["Location"] == "/operator/riders?show=30"
+    assert ">Expiring<" not in client.get("/operator/").get_data(as_text=True)
 
 
 def test_pages_show_the_market_picked_in_the_header_and_never_another(client):
@@ -38,14 +34,13 @@ def test_pages_show_the_market_picked_in_the_header_and_never_another(client):
     make_user("both@example.com", markets=("KSA", "UAE"))
     make_user("uae@example.com", markets=("UAE",))
     login(client, "both@example.com")
-    assert rows(client) == ["Visa UAE"]  # the UAE first, whatever order the markets were given in
-    assert 'aria-pressed="true">UAE' in client.get("/operator/expiring").get_data(as_text=True)
+    assert names(client) == ["Uae Rider"]  # the UAE first, whatever order the markets were given in
+    assert 'aria-pressed="true">UAE' in client.get("/operator/riders").get_data(as_text=True)
     page = client.post("/market", data={"market": "KSA", "next": "/operator/riders/some-id?x=1"})
     assert page.headers["Location"] == "/operator/riders"  # back to the section, not a UAE record
-    assert rows(client) == ["Visa KSA"]
-    assert "Uae Rider" not in client.get("/operator/riders").get_data(as_text=True)
+    assert names(client) == ["Ksa Rider"]
     client.post("/logout")
     login(client, "uae@example.com")
-    client.post("/market", data={"market": "KSA", "next": "/operator/expiring"})
-    assert rows(client) == ["Visa UAE"]  # not their market: ignored, never widened
-    assert "market-switch" not in client.get("/operator/expiring").get_data(as_text=True)
+    client.post("/market", data={"market": "KSA", "next": "/operator/riders"})
+    assert names(client) == ["Uae Rider"]  # not their market: ignored, never widened
+    assert "market-switch" not in client.get("/operator/riders").get_data(as_text=True)
