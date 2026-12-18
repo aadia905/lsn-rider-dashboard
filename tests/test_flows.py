@@ -6,7 +6,7 @@ from decimal import Decimal as D
 import sqlalchemy as sa
 
 from app import fleet, pay
-from app.models import (Asset, Client, ClientOrder, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, Payout, PayoutPeriod,
+from app.models import (AuditEvent, Asset, Client, ClientOrder, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, Payout, PayoutPeriod,
                         RateCard, Rider, RiderClient, RosterShift, TrafficFine, User, db, today)
 
 from .conftest import login, make_rider, make_user
@@ -65,6 +65,29 @@ def test_a_run_needs_a_second_finance_user_and_is_final_when_paid(app, client):
     page = other.get(f"/operator/payouts/{payout.id}").get_data(as_text=True)
     assert "200.00" in page and "190.00" in page and "Late bag" in page and "carried to next pay" in page
     assert maker.id != checker.id
+
+
+def test_only_the_mega_operator_may_prepare_and_approve_a_run_alone(client):
+    setup_pay()
+    monday = today() - timedelta(days=today().weekday() + 7)
+    admin = make_user("admin@example.com")
+    admin.team = "admin"  # an operator admin can do anything Finance can, but is still one person
+    mega = make_user("mega@example.com")
+    mega.is_super = True
+    period = pay.period_for("UAE", "weekly", monday)
+    db.session.commit()
+    login(client, "admin@example.com")
+    client.post(f"/operator/pay/{period.id}/calculate")
+    client.post(f"/operator/pay/{period.id}/approve")
+    db.session.refresh(period)
+    assert period.state == "calculated"
+    client.post("/logout")
+    login(client, "mega@example.com")
+    client.post(f"/operator/pay/{period.id}/calculate")
+    client.post(f"/operator/pay/{period.id}/approve")
+    db.session.refresh(period)
+    assert period.state == "approved" and period.prepared_by == period.approved_by == mega.id
+    assert db.session.scalar(sa.select(AuditEvent).where(AuditEvent.event == "payroll_self_approved")) is not None
 
 
 def test_a_run_cant_be_approved_while_its_hours_disagree(app, client):

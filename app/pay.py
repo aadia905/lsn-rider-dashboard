@@ -440,7 +440,7 @@ def approve(period: PayoutPeriod, user) -> str | None:
         return "Inputs changed after this run was calculated. Recalculate first."
     if not user.in_team("finance"):
         return "Approval needs a Finance user."
-    if period.prepared_by == user.id:
+    if period.prepared_by == user.id and not user.is_super:  # only the mega operator may approve a run they prepared
         return "You prepared this run. Approval needs a different Finance user."
     if earlier := earlier_unpaid(period):
         return f"Pay {earlier.title} first: runs settle in date order."

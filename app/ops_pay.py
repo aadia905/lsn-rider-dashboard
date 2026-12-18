@@ -116,7 +116,7 @@ def calculate(period_id: uuid.UUID):
     error = pay.calculate(period, g.user.id)
     if not error:
         audit("payroll_calculated", g.user.id, f"period={period.id}")
-    flash(error or "Calculated. Review the flags, then a second Finance user approves.")
+    flash(error or ("Calculated. Review the flags, then approve it." if g.user.is_super else "Calculated. Review the flags, then a second Finance user approves."))
     return redirect(url_for("operator.run", period_id=period.id))
 
 
@@ -124,8 +124,8 @@ def calculate(period_id: uuid.UUID):
 def approve(period_id: uuid.UUID):
     period = _period_or_404(period_id)
     error = pay.approve(period, g.user)
-    if not error:
-        audit("payroll_approved", g.user.id, f"period={period.id}")
+    if not error:  # a mega operator approving their own run is logged as such
+        audit("payroll_self_approved" if period.prepared_by == g.user.id else "payroll_approved", g.user.id, f"period={period.id}")
     flash(error or f"Approved. Download the {'WPS or bank' if period.market == 'UAE' else 'bank'} file, then mark the run paid.")
     return redirect(url_for("operator.run", period_id=period.id))
 

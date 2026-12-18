@@ -604,7 +604,6 @@ class PayoutPeriod(db.Model):
     __table_args__ = (
         sa.UniqueConstraint("market", "frequency", "start_date", name="uq_payout_period_market_freq_start"),
         sa.CheckConstraint("end_date >= start_date", name="end_after_start"),
-        sa.CheckConstraint("approved_by IS NULL OR prepared_by IS NULL OR approved_by != prepared_by", name="maker_checker"),
     )
 
     @property
