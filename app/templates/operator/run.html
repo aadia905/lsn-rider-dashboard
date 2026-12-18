@@ -35,7 +35,7 @@
   {% if wps and (wps[0] or wps[1]) %}
   <div class="panel-body notice">
     {% if wps[0] %}<p>Before the WPS file: add {{ wps[0] | join(' and ') }} under <a href="{{ url_for('operator.deductions') }}">Deduction rules</a>.</p>{% endif %}
-    {% if wps[1] %}<p>The WPS file leaves out {{ wps[1] | length }} rider{{ 's' if wps[1] | length > 1 }} ({{ wps[2] | cash }}); pay them another way or fill in their details:</p>
+    {% if wps[1] %}<p>The {{ 'WPS' if period.market == 'UAE' else 'bank' }} file leaves out {{ wps[1] | length }} rider{{ 's' if wps[1] | length > 1 }} ({{ wps[2] | cash }}); pay them another way or fill in their details:</p>
     <ul class="todo-list">{% for p, why in wps[1] %}<li><a href="{{ url_for('operator.edit_rider', rider_id=p.rider_id) }}">{{ p.rider.code }} · {{ p.rider.full_name }}</a><span class="sub">{{ why }}</span></li>{% endfor %}</ul>{% endif %}
   </div>
   {% endif %}

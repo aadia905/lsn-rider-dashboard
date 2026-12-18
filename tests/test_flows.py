@@ -20,6 +20,7 @@ def setup_pay(rider_status="active"):
                             status="active", per_order_rate=D("10.00")))
     rider = make_rider("Paid Rider")
     rider.status, rider.staff_id, rider.platform_id = rider_status, "FH-0001", "DA-1"
+    rider.iban = "AE070331234567890123456"  # fake
     rider.client_links = [RiderClient(client_id=client.id, store="S1")]
     db.session.commit()
     return client, rider

@@ -26,6 +26,10 @@ def test_a_ksa_run_pays_in_riyals_through_the_bank_file_not_the_uae_wps_file(app
     shop, rider = ksa_sedan()
     monday = today() - timedelta(days=today().weekday() + 7)
     db.session.add(DailyActivity(rider_id=rider.id, client_id=shop.id, store="RUH-01", work_date=monday, orders_count=10, login_minutes=480))
+    no_iban = make_rider("No Iban Rider", market="KSA")
+    no_iban.mode, no_iban.status, no_iban.staff_id = "sedan", "active", "FH-2002"
+    no_iban.client_links = [RiderClient(client_id=shop.id, store="RUH-01")]
+    db.session.add(DailyActivity(rider_id=no_iban.id, client_id=shop.id, store="RUH-01", work_date=monday, orders_count=5, login_minutes=480))
     for email in ("maker@example.com", "checker@example.com"):
         make_user(email, markets=("KSA",)).team = "finance"
     period = pay.period_for("KSA", "weekly", monday)
@@ -34,15 +38,16 @@ def test_a_ksa_run_pays_in_riyals_through_the_bank_file_not_the_uae_wps_file(app
     client.post(f"/operator/pay/{period.id}/calculate")
     checker = app.test_client()
     login(checker, "checker@example.com")
-    checker.post(f"/operator/pay/{period.id}/approve")
+    approved = checker.post(f"/operator/pay/{period.id}/approve", follow_redirects=True).get_data(as_text=True)
+    assert "Download the bank file" in approved and "WPS" not in approved.split("Download the")[1][:20]
     db.session.refresh(period)
     assert period.state == "approved"
     page = checker.get(f"/operator/pay/{period.id}").get_data(as_text=True)
     assert "WPS salary file" not in page and "Bank file" in page
+    assert "The bank file leaves out 1 rider (SAR 60.00)" in page and "No Iban Rider" in page
     assert checker.get(f"/operator/pay/{period.id}/wps.sif").status_code == 404
     bank = checker.get(f"/operator/pay/{period.id}/bank.csv").get_data(as_text=True)
-    assert "FH-2001" in bank and "120.00,SAR" in bank  # 10 sedan orders x 12.00
-    assert "SAR 120.00" in checker.get("/operator/pay/" + str(period.id)).get_data(as_text=True)
+    assert "FH-2001" in bank and "120.00,SAR" in bank and "FH-2002" not in bank  # 10 sedan orders x 12.00; no IBAN, not in the file
 
 
 def test_a_sedan_needs_a_licence_and_a_ksa_rider_an_iqama(app):

@@ -151,7 +151,7 @@ class RiderForm(FlaskForm):
                                             SelectChoice("inactive", "Inactive")])
     mode = SelectField("Works as", choices=MODE_CHOICES, default="biker")
     clients = SelectMultipleField("Clients", widget=ListWidget(prefix_label=False), option_widget=CheckboxInput(), default=[])
-    store = StringField("Store (optional, e.g. DXB-01)", filters=[lambda v: v.strip().upper() if v else v],
+    store = StringField("Store (optional, e.g. DXB-01 or RUH-01)", filters=[lambda v: v.strip().upper() if v else v],
                         validators=[Optional(), Length(max=32)])
     platform_id = _text("Client platform rider ID (optional; matches the orders file)", 40)
     manpower_partner = _text("Manpower partner (optional)", 120)

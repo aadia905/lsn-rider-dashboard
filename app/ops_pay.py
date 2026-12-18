@@ -94,7 +94,15 @@ def run(period_id: uuid.UUID):
     return render_template("operator/run.html", period=period, rows=rows, totals=totals, activity=activity, scheduled=scheduled,
                            steps=run_steps(period, flags, recon_open(period)), flags_only=bool(request.args.get("flags")),
                            count=len(every), note_form=NoteForm(), users=_names([period.prepared_by, period.approved_by]),
-                           wps=wps.summary(period) if period.state in ("approved", "paid") and period.market == "UAE" else None)
+                           wps=_file_gaps(period) if period.state in ("approved", "paid") else None)
+
+
+def _file_gaps(period: PayoutPeriod) -> tuple[list[str], list, Decimal]:
+    """Who the pay file leaves out: the WPS file in the UAE, the bank file elsewhere (no IBAN)."""
+    if period.market == "UAE":
+        return wps.summary(period)
+    left = [(p, "No IBAN") for p in wps.payable(period) if not p.rider.iban]
+    return [], left, sum((p.net for p, _ in left), ZERO)
 
 
 def _names(ids) -> dict:
@@ -118,7 +126,7 @@ def approve(period_id: uuid.UUID):
     error = pay.approve(period, g.user)
     if not error:
         audit("payroll_approved", g.user.id, f"period={period.id}")
-    flash(error or "Approved. Download the WPS or bank file, then mark the run paid.")
+    flash(error or f"Approved. Download the {'WPS or bank' if period.market == 'UAE' else 'bank'} file, then mark the run paid.")
     return redirect(url_for("operator.run", period_id=period.id))
 
 
@@ -163,6 +171,7 @@ def bank_file(period_id: uuid.UUID):
     writer.writerow(["staff_id", "name", "bank", "iban", "amount", "currency", "reference"])
     rows = db.session.scalars(sa.select(Payout).join(Rider).where(Payout.period_id == period.id, ~Payout.held, Payout.net > 0,
                                                                   Payout.bank_status != "rejected").order_by(Rider.staff_id)).all()
+    rows = [p for p in rows if p.rider.iban]  # no IBAN, nothing a bank can pay: the run page lists them
     for p in rows:
         writer.writerow([csv_cell(v) for v in (p.rider.code, p.rider.full_name, p.rider.bank_name, p.rider.iban, f"{p.net:.2f}", CURRENCY[period.market],
                                                 f"PAY {period.start_date:%Y%m%d}")])
