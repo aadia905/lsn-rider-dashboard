@@ -1,5 +1,7 @@
+import hashlib
 import logging
 import os
+from functools import cache
 from datetime import date, timedelta
 
 from flask import Flask, g, render_template
@@ -82,6 +84,17 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.cli.add_command(send_alerts_command)
     app.cli.add_command(run_daily_command)
     app.add_template_global(bucket)
+
+    @cache
+    def fingerprint(filename: str) -> str:
+        with open(os.path.join(app.static_folder, filename), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:10]
+
+    @app.url_defaults
+    def static_version(endpoint, values):
+        """?v=<content hash> on static URLs: a release changes the URL, so no browser or CDN keeps an old stylesheet."""
+        if endpoint == "static" and "filename" in values:
+            values.setdefault("v", fingerprint(values["filename"]))
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
     from .fleet import to_local

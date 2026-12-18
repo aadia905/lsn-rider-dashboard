@@ -55,3 +55,10 @@ def test_a_sedan_needs_a_licence_and_a_ksa_rider_an_iqama(app):
     gate = compliance.gate_of(rider)
     assert gate.vehicle == "block" and gate.label == "Blocked from vehicle"  # a sedan drives, so an expired licence keeps it off
     assert gate.warn_why == "Iqama expired"
+
+
+def test_static_files_carry_a_content_fingerprint_so_releases_bust_caches(client):
+    page = client.get("/login").get_data(as_text=True)
+    assert "/static/app.css?v=" in page
+    href = page.split("/static/app.css?v=")[1].split('"')[0]
+    assert len(href) == 10 and client.get(f"/static/app.css?v={href}").status_code == 200
