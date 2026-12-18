@@ -37,7 +37,7 @@
     <thead><tr><th scope="col">Workflow</th>{% for label, _ in ages %}<th scope="col" class="num">{{ label }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for wf, counts in cases.items() %}
-      <tr><td><a href="{{ url_for('operator.compliance_page', wf=wf) }}">{{ workflows[wf][0] }}</a></td>{% for n in counts %}<td class="num">{{ n or '—' }}</td>{% endfor %}</tr>
+      <tr><td><a href="{{ url_for('operator.cases', wf=wf) }}">{{ workflows[wf][0] }}</a></td>{% for n in counts %}<td class="num">{{ n or '—' }}</td>{% endfor %}</tr>
     {% else %}
       <tr><td colspan="5" class="empty">No open cases.</td></tr>
     {% endfor %}

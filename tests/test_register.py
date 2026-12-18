@@ -41,5 +41,5 @@ def test_the_register_exports_without_bank_details_and_start_a_case_picks_the_ri
     assert csv_text.splitlines()[0].startswith("staff_id,fixed,per_order_and_fuel") and "FH-0100" in csv_text
     assert "AE07" not in csv_text
 
-    page = client.get(f"/operator/compliance?wf=acc&rider={rider.id}").get_data(as_text=True)
+    page = client.get(f"/operator/riders/cases?wf=acc&rider={rider.id}").get_data(as_text=True)
     assert f'<option selected value="{rider.id}">' in page

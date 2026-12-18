@@ -364,7 +364,8 @@ main > .panel { margin: 0 0 var(--space-5); }
   color: var(--ink); text-decoration: none; border: 1px solid var(--rule);
   border-radius: var(--pill); background: var(--surface); white-space: nowrap; }
 .chips a:hover { border-color: var(--brilliant-blue); }
-.chips a[aria-current="true"] { color: var(--surface); background: var(--ink); border-color: var(--ink); }
+.chips a[aria-current="true"], .chips a[aria-current="page"] { color: var(--surface); background: var(--ink); border-color: var(--ink); }
+.chips.views { margin-bottom: var(--space-4); }
 .export { margin-left: auto; font-weight: 600; }
 .counts dt a { color: inherit; }
 .board .missing { display: block; color: var(--ink); font-size: 0.8125rem; font-weight: 700; }

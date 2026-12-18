@@ -16,9 +16,8 @@
       {% set ep = request.endpoint or '' %}
       {% set sections = [
         ('Home', 'operator.home', ['operator.home']),
-        ('Riders', 'operator.riders', ['operator.riders', 'operator.rider', 'operator.new_rider', 'operator.edit_rider', 'operator.migrate', 'operator.upload', 'operator.new_liability', 'operator.add_leave', 'operator.delete_rider', 'operator.add_question']),
+        ('Riders', 'operator.riders', ['operator.riders', 'operator.rider', 'operator.new_rider', 'operator.edit_rider', 'operator.migrate', 'operator.upload', 'operator.new_liability', 'operator.add_leave', 'operator.delete_rider', 'operator.add_question', 'operator.cases', 'operator.cards', 'operator.grievances', 'operator.grievance']),
         ('Roster', 'operator.roster', ['operator.roster', 'operator.attendance', 'operator.leave']),
-        ('Compliance', 'operator.compliance_page', ['operator.compliance_page', 'operator.cards', 'operator.grievances', 'operator.grievance']),
         ('Fleet', 'operator.fleet', ['operator.fleet', 'operator.asset', 'operator.new_asset', 'operator.fine', 'operator.new_damage', 'operator.claim']),
         ('Pay', 'operator.pay_runs', ['operator.pay_runs', 'operator.run', 'operator.payslip', 'operator.rates', 'operator.new_rate_card', 'operator.margin', 'operator.deductions', 'operator.rules', 'operator.liabilities']),
         ('Reports', 'operator.reports', ['operator.reports']),

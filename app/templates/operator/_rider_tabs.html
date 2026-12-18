@@ -1,0 +1,6 @@
+{# The Riders section's views: the board, everyone's open cases, ID cards and grievances. #}
+<nav class="chips views" aria-label="Riders views">
+  {% for label, endpoint in [('Board', 'operator.riders'), ('Open cases', 'operator.cases'), (id_name ~ ' cards', 'operator.cards'), ('Grievances', 'operator.grievances')] %}
+  <a href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

@@ -1,4 +1,4 @@
-"""Compliance pages: the eight workflows and their cases, the gate policy, performance, leave and grievances."""
+"""Compliance, part of the Riders section: the eight workflows and their open cases, the gate policy, performance, leave and grievances."""
 
 import uuid
 
@@ -26,7 +26,14 @@ def _case_or_404(case_id: uuid.UUID) -> ComplianceCase:
 
 
 @bp.get("/compliance")
-def compliance_page():
+def old_compliance():
+    """Compliance was folded into Riders; old links keep working."""
+    return redirect(url_for("operator.cases", wf=request.args.get("wf"), rider=request.args.get("rider")))
+
+
+@bp.get("/riders/cases")
+def cases():
+    """Everyone's open cases, one workflow at a time, with the gate policy below."""
     for market in g.user.markets:
         compliance.sync(market)
     wf = request.args.get("wf") if request.args.get("wf") in compliance.WORKFLOWS else "visa"
@@ -47,7 +54,7 @@ def compliance_page():
     perf_form = PerformanceForm(prefix="perf")
     perf_form.rider.choices = _rider_choices()
     market = g.user.markets[0]
-    return render_template("operator/compliance.html", wf=wf, workflows=compliance.WORKFLOWS, open_counts=open_counts, cases=cases,
+    return render_template("operator/cases.html", wf=wf, workflows=compliance.WORKFLOWS, open_counts=open_counts, cases=cases,
                            owners=owners, form=form, flags=flags, perf_form=perf_form, policy=compliance.policy(market),
                            conditions=compliance.CONDITIONS, payout_words=compliance.PAYOUT_WORDS, teams=TEAMS, market=market,
                            can_edit=g.user.in_team())
@@ -60,13 +67,13 @@ def new_case():
     form.rider.choices = _rider_choices()
     if not form.validate_on_submit():
         flash(next(iter(form.errors.values()))[0])
-        return redirect(url_for("operator.compliance_page", wf=request.form.get("workflow")))
+        return redirect(url_for("operator.cases", wf=request.form.get("workflow")))
     rider = get_rider_or_404(g.user, uuid.UUID(form.rider.data))
     case = compliance.open_case(rider.market, form.workflow.data, f"{form.title.data} · {rider.code}", rider=rider, due=form.due.data)
     db.session.commit()
     audit("case_opened", g.user.id, f"rider={rider.id} case={case.id}")
     flash(f"Case opened: {case.title}.")
-    return redirect(url_for("operator.compliance_page", wf=case.workflow))
+    return redirect(url_for("operator.cases", wf=case.workflow))
 
 
 @bp.post("/cases/<uuid:case_id>/<any(advance, close, take):action>")
@@ -86,7 +93,7 @@ def case_action(case_id: uuid.UUID, action: str):
     back = request.form.get("back")
     if back == "rider" and case.rider_id:  # a fixed choice, never a URL from the form
         return redirect(url_for("operator.rider", rider_id=case.rider_id))
-    return redirect(url_for("operator.compliance_page", wf=case.workflow))
+    return redirect(url_for("operator.cases", wf=case.workflow))
 
 
 @bp.post("/compliance/policy")
@@ -105,7 +112,7 @@ def gate_policy():
     db.session.commit()
     audit("gate_policy_changed", g.user.id, f"market={market}")
     flash("Gate policy saved. The roster and payroll read it from now on.")
-    return redirect(url_for("operator.compliance_page"))
+    return redirect(url_for("operator.cases"))
 
 
 @bp.post("/compliance/performance")
@@ -120,7 +127,7 @@ def new_flag():
         audit("performance_flagged", g.user.id, f"rider={rider.id}")
     else:
         flash(next(iter(form.errors.values()))[0])
-    return redirect(url_for("operator.compliance_page", _anchor="performance"))
+    return redirect(url_for("operator.cases", _anchor="performance"))
 
 
 @bp.post("/performance/<uuid:flag_id>/resolve")
@@ -131,7 +138,7 @@ def resolve_flag(flag_id: uuid.UUID):
     flag.resolved = True
     db.session.commit()
     audit("performance_resolved", g.user.id, f"rider={flag.rider_id}")
-    return redirect(url_for("operator.compliance_page", _anchor="performance"))
+    return redirect(url_for("operator.cases", _anchor="performance"))
 
 
 # --- Leave ----------------------------------------------------------------------------------

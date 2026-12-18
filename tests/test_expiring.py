@@ -1,4 +1,4 @@
-"""Expiry lives on the Riders board (soonest first); the old Expiring page only redirects there. Pages show one market."""
+"""Expiry and compliance live in the Riders section; the old Expiring and Compliance pages only redirect there. Pages show one market."""
 
 from datetime import timedelta
 
@@ -44,3 +44,12 @@ def test_pages_show_the_market_picked_in_the_header_and_never_another(client):
     client.post("/market", data={"market": "KSA", "next": "/operator/riders"})
     assert names(client) == ["Uae Rider"]  # not their market: ignored, never widened
     assert "market-switch" not in client.get("/operator/riders").get_data(as_text=True)
+
+
+def test_compliance_lives_in_riders_and_old_links_still_work(client):
+    make_user("op@example.com")
+    login(client, "op@example.com")
+    assert client.get("/operator/compliance?wf=dl").headers["Location"] == "/operator/riders/cases?wf=dl"
+    page = client.get("/operator/riders/cases?wf=dl").get_data(as_text=True)
+    assert "Open cases · UAE" in page and "Gate policy" in page and '<a href="/operator/riders/cases" aria-current="page">' in page
+    assert ">Compliance<" not in client.get("/operator/").get_data(as_text=True)

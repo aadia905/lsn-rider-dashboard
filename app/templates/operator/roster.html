@@ -5,7 +5,7 @@
 <div class="page-head">
   <div>
     <h1>Roster{% if store %} · {{ store }}{% endif %}</h1>
-    <p>Week of {{ monday.strftime('%d %b %Y') }}{% if published %} · published{% endif %}. A blocked rider can't be given a slot; the gate comes from Compliance.</p>
+    <p>Week of {{ monday.strftime('%d %b %Y') }}{% if published %} · published{% endif %}. A blocked rider can't be given a slot; the gate comes from documents, cases and the gate policy.</p>
   </div>
   <dl class="counts" aria-label="This week">
     <div><dt>Shifts</dt><dd>{{ counts.rostered }}</dd></div>

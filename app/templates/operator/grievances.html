@@ -2,9 +2,13 @@
 {% from "_macros.html" import word %}
 {% block title %}Grievances{% endblock %}
 {% block content %}
-<p class="crumb"><a href="{{ url_for('operator.compliance_page') }}">← Compliance</a></p>
-<h1>Grievances</h1>
-<p>Questions riders raised with an operator, by phone or at the office. Log one from the rider's page; answer within two days.</p>
+<div class="page-head">
+  <div>
+    <h1>Grievances</h1>
+    <p>Questions riders raised with an operator, by phone or at the office. Log one from the rider's page; answer within two days.</p>
+  </div>
+</div>
+{% include "operator/_rider_tabs.html" %}
 <table class="board list linked">
   <thead><tr><th scope="col">Question</th><th scope="col" class="p2">About</th><th scope="col">Raised</th><th scope="col">State</th></tr></thead>
   <tbody>

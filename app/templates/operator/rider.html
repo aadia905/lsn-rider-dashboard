@@ -10,7 +10,7 @@
   </div>
   <div class="actions">
     <a class="btn secondary small" href="{{ url_for('operator.edit_rider', rider_id=rider.id) }}">Edit details</a>
-    <a class="btn secondary small" href="{{ url_for('operator.compliance_page', wf='acc', rider=rider.id) }}#new-case">Start a case</a>
+    <a class="btn secondary small" href="{{ url_for('operator.cases', wf='acc', rider=rider.id) }}#new-case">Start a case</a>
     {% if payout %}<a class="btn secondary small" href="{{ url_for('operator.payslip', payout_id=payout.id) }}">View payslip</a>{% endif %}
   </div>
 </div>

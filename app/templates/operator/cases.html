@@ -1,21 +1,17 @@
 {% extends "base.html" %}
 {% from "_macros.html" import field, post, word %}
-{% block title %}Compliance{% endblock %}
+{% block title %}Open cases{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Compliance</h1>
-    <p>Eight workflows. Cases open by themselves from documents, vehicles and logins, and close when the cause is gone.</p>
+    <h1>Open cases · {{ market }}</h1>
+    <p>Eight workflows. Cases open by themselves from documents, vehicles and logins, and close when the cause is gone. Each rider's own cases are on their page.</p>
   </div>
-  <nav class="chips" aria-label="Also">
-    <a href="{{ url_for('operator.cards') }}">{{ id_name }} cards</a>
-    <a href="{{ url_for('operator.leave') }}">Leave</a>
-    <a href="{{ url_for('operator.grievances') }}">Grievances</a>
-  </nav>
 </div>
+{% include "operator/_rider_tabs.html" %}
 
 <nav class="chips workflows" aria-label="Workflows">
-  {% for key, w in workflows.items() %}<a href="{{ url_for('operator.compliance_page', wf=key) }}"{% if key == wf %} aria-current="page"{% endif %}>{{ w[0] }} <span class="nav-count">{{ open_counts.get(key, 0) }}</span></a>{% endfor %}
+  {% for key, w in workflows.items() %}<a href="{{ url_for('operator.cases', wf=key) }}"{% if key == wf %} aria-current="page"{% endif %}>{{ w[0] }} <span class="nav-count">{{ open_counts.get(key, 0) }}</span></a>{% endfor %}
 </nav>
 
 {% set w = workflows[wf] %}

@@ -11,6 +11,7 @@
     {% for label, hint, n in funnel %}<div{% if loop.last %} class="is-ready"{% endif %}><dt title="{{ hint }}">{{ loop.index }}. {{ label }}</dt><dd>{{ n }}</dd></div>{% endfor %}
   </dl>
 </div>
+{% include "operator/_rider_tabs.html" %}
 <div class="board-tools">
   <a class="btn small" href="{{ url_for('operator.new_rider') }}">Add rider</a>
   <a class="btn secondary small" href="{{ url_for('operator.migrate') }}">Bulk onboard</a>

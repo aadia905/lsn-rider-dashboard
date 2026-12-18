@@ -48,7 +48,7 @@ def work_queue(now) -> list[Item]:
         name, *_, team, _stages = compliance.WORKFLOWS[wf]
         unowned = f"; {n - owned} {'has' if n - owned == 1 else 'have'} no owner" if n > owned else ""
         items.append(Item("soon", f"{name} · {n} open", f"Next due {due:%d %b}{unowned}", TEAMS[team], f"{due:%d %b}",
-                          url_for("operator.compliance_page", wf=wf), "Assign" if unowned else "Open"))
+                          url_for("operator.cases", wf=wf), "Assign" if unowned else "Open"))
     unmatched = db.session.scalar(sa.select(sa.func.count(TrafficFine.id)).where(
         TrafficFine.market.in_(markets), TrafficFine.status.in_(("unmatched", "disputed"))))
     if unmatched:
