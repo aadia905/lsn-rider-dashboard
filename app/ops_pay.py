@@ -97,7 +97,12 @@ def run(period_id: uuid.UUID):
         Rider.market == period.market, LiabilityItem.status == "active", LiabilityItem.outstanding > 0)) or 0
     flags = sum(p.flag is not None for p in every)
     totals["order_count"] = sum(a[3] or 0 for a in activity)  # "orders" is the money for them
-    return render_template("operator/run.html", period=period, rows=rows, totals=totals, activity=activity, scheduled=scheduled,
+    rider_orders = dict(db.session.execute(sa.select(DailyActivity.rider_id, sa.func.sum(DailyActivity.orders_count))
+                                           .join(Client, DailyActivity.client_id == Client.id)
+                                           .where(Client.market == period.market, Client.pay_frequency == period.frequency,
+                                                  DailyActivity.work_date.between(period.start_date, period.end_date))
+                                           .group_by(DailyActivity.rider_id)).all())
+    return render_template("operator/run.html", period=period, rows=rows, rider_orders=rider_orders, totals=totals, activity=activity, scheduled=scheduled,
                            steps=run_steps(period, flags, recon_open(period)), flags_only=bool(request.args.get("flags")),
                            count=len(every), note_form=NoteForm(), users=_names([period.prepared_by, period.approved_by]),
                            wps=_file_gaps(period) if period.state in ("approved", "paid") else None)

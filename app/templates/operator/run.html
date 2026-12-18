@@ -82,11 +82,12 @@
 </div>
 <div class="scroll" role="region" aria-label="Payslips" tabindex="0">
 <table class="board list linked">
-  <thead><tr><th scope="col">Rider</th><th scope="col" class="num p2">Orders pay</th><th scope="col" class="num p3">Fixed</th><th scope="col" class="num p3">Extra</th><th scope="col" class="num p2">Gross</th><th scope="col" class="num p2">Deducted</th><th scope="col" class="num">Net</th><th scope="col">Check</th></tr></thead>
+  <thead><tr><th scope="col">Rider</th><th scope="col" class="num">Orders</th><th scope="col" class="num p2">Orders pay</th><th scope="col" class="num p3">Fixed</th><th scope="col" class="num p3">Extra</th><th scope="col" class="num p2">Gross</th><th scope="col" class="num p2">Deducted</th><th scope="col" class="num">Net</th><th scope="col">Check</th></tr></thead>
   <tbody>
   {% for p in rows %}
     <tr>
       <td class="who"><a class="row-link" href="{{ url_for('operator.payslip', payout_id=p.id) }}">{{ p.rider.full_name }}</a><span class="sub mono">{{ p.rider.code }} · {{ p.rider.mode }}</span></td>
+      <td class="num">{{ '{:,}'.format(rider_orders.get(p.rider_id) or 0) }}<span class="on-phone"> orders</span></td>
       <td class="num p2">{{ '{:,.2f}'.format(p.total('orders', 'fuel')) }}</td>
       <td class="num p3">{{ '{:,.2f}'.format(p.total('fixed')) }}</td>
       <td class="num p3">{{ '{:,.2f}'.format(p.total('mg', 'incentive')) }}</td>
@@ -96,7 +97,7 @@
       <td class="state">{% if p.held %}{{ word('30', 'Held') }}{% elif p.flag %}{{ word('60', p.flag) }}{% elif p.bank_status == 'rejected' %}{{ word('expired', 'Bank rejected') }}{% else %}{{ word('later', 'Clear') }}{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="8" class="empty">{{ 'No flagged payslips.' if flags_only else 'Not calculated yet.' }}</td></tr>
+    <tr><td colspan="9" class="empty">{{ 'No flagged payslips.' if flags_only else 'Not calculated yet.' }}</td></tr>
   {% endfor %}
   </tbody>
 </table>
