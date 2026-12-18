@@ -96,7 +96,7 @@ def run(period_id: uuid.UUID):
     scheduled = db.session.scalar(sa.select(sa.func.count(LiabilityItem.id)).join(Rider).where(
         Rider.market == period.market, LiabilityItem.status == "active", LiabilityItem.outstanding > 0)) or 0
     flags = sum(p.flag is not None for p in every)
-    totals["orders"] = sum(a[3] or 0 for a in activity)
+    totals["order_count"] = sum(a[3] or 0 for a in activity)  # "orders" is the money for them
     return render_template("operator/run.html", period=period, rows=rows, totals=totals, activity=activity, scheduled=scheduled,
                            steps=run_steps(period, flags, recon_open(period)), flags_only=bool(request.args.get("flags")),
                            count=len(every), note_form=NoteForm(), users=_names([period.prepared_by, period.approved_by]),
