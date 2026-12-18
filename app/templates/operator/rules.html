@@ -39,10 +39,10 @@
   </table>
   </div>
   <div class="ledger"><dl>
-    <div><dt>Wage</dt><dd>{{ values.wage | aed }}</dd></div>
-    <div class="deduction"><dt>Taken</dt><dd>− {{ total | aed }}</dd></div>
-    <div class="net"><dt>Net pay</dt><dd>{{ (values.wage - total) | aed }}</dd></div>
-    <div><dt>Carried to next pay</dt><dd>{{ carried | aed }}</dd></div>
+    <div><dt>Wage</dt><dd>{{ values.wage | cash }}</dd></div>
+    <div class="deduction"><dt>Taken</dt><dd>− {{ total | cash }}</dd></div>
+    <div class="net"><dt>Net pay</dt><dd>{{ (values.wage - total) | cash }}</dd></div>
+    <div><dt>Carried to next pay</dt><dd>{{ carried | cash }}</dd></div>
   </dl></div>
 </section>
 {% endblock %}

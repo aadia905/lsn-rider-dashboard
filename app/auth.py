@@ -77,6 +77,17 @@ def logout():  # POST only, so CSRFProtect covers it
     return redirect(url_for("auth.login"))
 
 
+@bp.post("/market")
+def switch_market():
+    """The header's market switch: every page then works in that market (and its currency)."""
+    market = request.form.get("market")
+    if market in g.user.all_markets:
+        session["market"] = market
+    # back to the same section, not the same record: a UAE rider's page has no KSA equivalent
+    back = safe_next(request.form.get("next")) or "/"
+    return redirect("/".join(back.split("?")[0].split("/")[:3]) or "/")
+
+
 @bp.route("/password", methods=["GET", "POST"])
 def change_password():
     form = ChangePasswordForm()

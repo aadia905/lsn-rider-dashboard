@@ -28,14 +28,14 @@
   <div class="panel-body row-actions">
     {% if period.state in ('draft', 'calculated') %}{{ post(url_for('operator.calculate', period_id=period.id), 'Recalculate' if period.state == 'calculated' else 'Calculate', 'btn small' if period.state == 'draft' or period.stale else 'btn secondary small') }}{% endif %}
     {% if period.state == 'calculated' and not period.stale %}{{ post(url_for('operator.approve', period_id=period.id), 'Approve run', 'btn small') }}{% endif %}
-    {% if period.state in ('approved', 'paid') and g.user.in_team('finance') %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>
+    {% if period.state in ('approved', 'paid') and g.user.in_team('finance') %}{% if period.market == 'UAE' %}<a class="btn secondary small" href="{{ url_for('operator.wps_file', period_id=period.id) }}">WPS salary file (SIF)</a>{% endif %}
     <a class="btn secondary small" href="{{ url_for('operator.bank_file', period_id=period.id) }}">Bank file (CSV)</a>{% endif %}
     {% if period.state == 'approved' %}{{ post(url_for('operator.mark_paid', period_id=period.id), 'Mark paid', 'btn small') }}{% endif %}
   </div>
   {% if wps and (wps[0] or wps[1]) %}
   <div class="panel-body notice">
     {% if wps[0] %}<p>Before the WPS file: add {{ wps[0] | join(' and ') }} under <a href="{{ url_for('operator.deductions') }}">Deduction rules</a>.</p>{% endif %}
-    {% if wps[1] %}<p>The WPS file leaves out {{ wps[1] | length }} rider{{ 's' if wps[1] | length > 1 }} ({{ wps[2] | aed }}); pay them another way or fill in their details:</p>
+    {% if wps[1] %}<p>The WPS file leaves out {{ wps[1] | length }} rider{{ 's' if wps[1] | length > 1 }} ({{ wps[2] | cash }}); pay them another way or fill in their details:</p>
     <ul class="todo-list">{% for p, why in wps[1] %}<li><a href="{{ url_for('operator.edit_rider', rider_id=p.rider_id) }}">{{ p.rider.code }} · {{ p.rider.full_name }}</a><span class="sub">{{ why }}</span></li>{% endfor %}</ul>{% endif %}
   </div>
   {% endif %}
@@ -62,11 +62,11 @@
   <section class="panel ledger">
     <div class="panel-head"><h2>Where the money goes</h2></div>
     <dl>
-      <div><dt>Fixed pay</dt><dd>{{ totals.fixed | aed }}</dd></div>
-      <div><dt>Orders and fuel</dt><dd>{{ totals.orders | aed }}</dd></div>
-      <div><dt>Guarantee top-ups and incentives</dt><dd>{{ totals.extra | aed }}</dd></div>
-      <div class="deduction"><dt>Deductions</dt><dd>− {{ totals.deductions | aed }}</dd></div>
-      <div class="net"><dt>Net to the bank</dt><dd>{{ totals.net | aed }}</dd></div>
+      <div><dt>Fixed pay</dt><dd>{{ totals.fixed | cash }}</dd></div>
+      <div><dt>Orders and fuel</dt><dd>{{ totals.orders | cash }}</dd></div>
+      <div><dt>Guarantee top-ups and incentives</dt><dd>{{ totals.extra | cash }}</dd></div>
+      <div class="deduction"><dt>Deductions</dt><dd>− {{ totals.deductions | cash }}</dd></div>
+      <div class="net"><dt>Net to the bank</dt><dd>{{ totals.net | cash }}</dd></div>
     </dl>
   </section>
 </div>

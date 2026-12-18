@@ -408,6 +408,11 @@ main > .panel { margin: 0 0 var(--space-5); }
 .scroll:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .scroll > .board { min-width: 560px; }
 .account a { color: var(--bar-text); font-weight: 600; }
+.market-switch { display: flex; border: 1px solid var(--bar-rule); border-radius: var(--pill); padding: 2px; }
+.market-switch button { font: 700 0.75rem/1 var(--sans); color: var(--bar-text); background: transparent; border: 0;
+  border-radius: var(--pill); padding: 8px 12px; min-height: 32px; cursor: pointer; white-space: nowrap; }
+.market-switch button:hover { color: var(--on-bar); }
+.market-switch button[aria-pressed="true"] { color: var(--bar); background: var(--on-bar); }
 .account a:hover, .account a[aria-current="page"] { color: var(--on-bar); }
 
 /* Whole row opens the rider or vehicle: the row's main link stretches over it; other links and buttons stay on top */

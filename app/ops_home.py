@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from flask import g, render_template, url_for
 
 from . import rates, compliance, pay
-from .models import (TEAMS, Client, ComplianceCase, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, PayoutPeriod,
+from .models import (NATIONAL_ID, TEAMS, Client, ComplianceCase, DailyActivity, Document, DocumentType, Grievance, LiabilityItem, PayoutPeriod,
                      RateCard, Rider, RiderClient, TrafficFine, db, today)
 from .operator import bp
 from .ops_pay import recon_open, run_steps
@@ -86,7 +86,7 @@ def expiry_matrix(now) -> list[tuple[str, list[int]]]:
     riders = riders_query(g.user).where(Rider.status.in_(("onboarding", "active", "on_hold"))).subquery()
     total = db.session.scalar(sa.select(sa.func.count()).select_from(riders))
     out = []
-    for name in ("Visa", "Emirates ID", "Driving licence", "Medical test", "Employment contract"):
+    for name in ("Visa", NATIONAL_ID[g.user.markets[0]], "Driving licence", "Medical test", "Employment contract"):
         docs = db.session.scalars(sa.select(Document.expiry_date).join(DocumentType).join(riders, riders.c.id == Document.rider_id).where(
             DocumentType.name == name, Document.state == "current")).all()
         if not docs and not db.session.scalar(sa.select(DocumentType.id).where(DocumentType.name == name).limit(1)):

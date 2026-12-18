@@ -34,7 +34,7 @@
           <legend>Buckets (when paying by orders a day): from this many orders a day, this rate. Each runs up to the next one's start; the first starts at 0.</legend>
           <div class="scroll" role="region" aria-label="Buckets" tabindex="0">
           <table class="board compact">
-            <thead><tr><th scope="col">Bucket</th><th scope="col">Orders a day from</th><th scope="col">AED / order</th></tr></thead>
+            <thead><tr><th scope="col">Bucket</th><th scope="col">Orders a day from</th><th scope="col">{{ currency }} / order</th></tr></thead>
             <tbody>
               {% for entry in form.buckets %}
               <tr><td>{{ loop.index }}</td>

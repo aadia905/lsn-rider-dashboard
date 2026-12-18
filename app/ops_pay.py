@@ -13,7 +13,7 @@ from wtforms.fields import SelectChoice
 from . import pay, settings, wps
 from . import rates as ratebook
 from .forms import ClientForm, FuelPriceForm, LiabilityForm, NoteForm, RateCardForm, RunForm
-from .models import (MARKET_TZ, ZERO, Client, DailyActivity, FuelPrice, LiabilityItem, Payout, PayoutPeriod, RateBucket, RateCard, Rider, User, db,
+from .models import (CURRENCY, MARKET_TZ, ZERO, Client, DailyActivity, FuelPrice, LiabilityItem, Payout, PayoutPeriod, RateBucket, RateCard, Rider, User, db,
                      today)
 from .operator import bp
 from .policy import audit, get_rider_or_404
@@ -25,9 +25,8 @@ def _period_or_404(period_id: uuid.UUID) -> PayoutPeriod:
 
 
 def _market() -> str:
-    """Money pages work one market at a time: ?market= if it is the operator's, else their first."""
-    m = request.values.get("market")
-    return m if m in g.user.markets else g.user.markets[0]
+    """The market picked in the header (money pages, like every page, work one market at a time)."""
+    return g.user.markets[0]
 
 
 # --- Runs -----------------------------------------------------------------------------------
@@ -95,7 +94,7 @@ def run(period_id: uuid.UUID):
     return render_template("operator/run.html", period=period, rows=rows, totals=totals, activity=activity, scheduled=scheduled,
                            steps=run_steps(period, flags, recon_open(period)), flags_only=bool(request.args.get("flags")),
                            count=len(every), note_form=NoteForm(), users=_names([period.prepared_by, period.approved_by]),
-                           wps=wps.summary(period) if period.state in ("approved", "paid") else None)
+                           wps=wps.summary(period) if period.state in ("approved", "paid") and period.market == "UAE" else None)
 
 
 def _names(ids) -> dict:
@@ -165,7 +164,7 @@ def bank_file(period_id: uuid.UUID):
     rows = db.session.scalars(sa.select(Payout).join(Rider).where(Payout.period_id == period.id, ~Payout.held, Payout.net > 0,
                                                                   Payout.bank_status != "rejected").order_by(Rider.staff_id)).all()
     for p in rows:
-        writer.writerow([csv_cell(v) for v in (p.rider.code, p.rider.full_name, p.rider.bank_name, p.rider.iban, f"{p.net:.2f}", "AED",
+        writer.writerow([csv_cell(v) for v in (p.rider.code, p.rider.full_name, p.rider.bank_name, p.rider.iban, f"{p.net:.2f}", CURRENCY[period.market],
                                                 f"PAY {period.start_date:%Y%m%d}")])
         if p.bank_status == "ready":
             p.bank_status = "exported"
@@ -179,8 +178,8 @@ def bank_file(period_id: uuid.UUID):
 def wps_file(period_id: uuid.UUID):
     """The WPS salary file for an approved run. Riders without a person code, routing code or IBAN stay out (the run page lists them)."""
     period = _period_or_404(period_id)
-    if period.state not in ("approved", "paid") or not g.user.in_team("finance"):
-        abort(404)
+    if period.state not in ("approved", "paid") or not g.user.in_team("finance") or period.market != "UAE":
+        abort(404)  # the SIF is the UAE's; Saudi Arabia's WPS goes through Mudad, not built yet
     gaps = wps.employer_gaps(period.market)
     if gaps:
         flash(f"Add {' and '.join(gaps)} under Deduction rules first.")

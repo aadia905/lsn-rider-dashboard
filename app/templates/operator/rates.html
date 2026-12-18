@@ -15,7 +15,7 @@
   {% if note %}<p class="panel-body small-print">{{ note }}</p>{% endif %}
 <div class="scroll" role="region" aria-label="{{ label }} cards" tabindex="0">
 <table class="board list linked">
-  <thead><tr><th scope="col">{{ head }}</th><th scope="col" class="num">Per order (AED)</th><th scope="col" class="p2">{{ also }}</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
+  <thead><tr><th scope="col">{{ head }}</th><th scope="col" class="num">Per order ({{ currency }})</th><th scope="col" class="p2">{{ also }}</th><th scope="col" class="p3">In force from</th><th scope="col">State</th></tr></thead>
   <tbody>
   {% for card, live, waiting in rows %}
     <tr>
@@ -80,7 +80,7 @@
 
 <div class="two-col">
   <section class="panel">
-    <div class="panel-head"><h2>Fuel price</h2><span class="label">Special 95, AED a litre</span></div>
+    <div class="panel-head"><h2>Fuel price</h2><span class="label">95 petrol, {{ currency }} a litre</span></div>
     <p class="panel-body small-print">Drives every card with a fuel component: base rate × fuel % × (price − baseline) ÷ baseline, rounded to fils, nil at or below the baseline.</p>
     <ul class="todo-list">
       {% for p in prices %}<li><span>{{ p.month.strftime('%B %Y') }}</span><span class="mono">{{ '%.2f' % p.price }}</span></li>{% else %}<li><span class="muted">No prices yet: fuel surcharges are nil until one is set.</span></li>{% endfor %}

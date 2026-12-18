@@ -13,15 +13,6 @@
 <span class="status is-{{ key }}">{{ word }}</span>
 {%- endmacro %}
 
-{% macro market_chips(endpoint, market, args) %}
-{%- if g.user.markets | length > 1 %}
-<nav class="chips" aria-label="Market">
-  <a href="{{ url_for(endpoint, **args) }}"{% if not market %} aria-current="true"{% endif %}>All markets</a>
-  {% for m in g.user.markets %}<a href="{{ url_for(endpoint, market=m, **args) }}"{% if market == m %} aria-current="true"{% endif %}>{{ m }}</a>{% endfor %}
-</nav>
-{%- endif %}
-{% endmacro %}
-
 {% macro counts_bar(counts) %}
 <dl class="counts" aria-label="Documents needing attention">
   <div class="is-expired"><dt><a href="{{ url_for('operator.expiring', window='expired') }}">Expired</a></dt><dd>{{ counts['expired'] }}</dd></div>

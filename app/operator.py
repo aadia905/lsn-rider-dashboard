@@ -13,7 +13,7 @@ from . import compliance, fleet, settings
 from .files import accept_upload, send
 from .nationalities import NATIONALITIES
 from .forms import AssetForm, DocumentForm, NewAssetForm, OperatorForm, OverrideForm, RiderForm, ServiceForm
-from .models import (MARKET_TZ, TEAMS, Asset, AuditEvent, Client, ClientOrder, ComplianceCase, DailyActivity, DamageRecord, Document,
+from .models import (MARKET_TZ, NATIONAL_ID, TEAMS, VEHICLE_MODES, Asset, AuditEvent, Client, ClientOrder, ComplianceCase, DailyActivity, DamageRecord, Document,
                      DocumentType, GateOverride, Grievance, InsuranceClaim, LeaveRequest, LiabilityItem, MaintenanceEvent, OperatorMarket,
                      Payout, PayoutPeriod, PerformanceFlag, Rider, RiderClient, RosterShift, TrafficFine, User, VehicleAssignment, db,
                      today, utcnow)
@@ -52,12 +52,6 @@ def urgent_counts():
     }
 
 
-def _market() -> str | None:
-    """?market= narrowed to one of this operator's own markets; anything else means all of them."""
-    market = request.args.get("market")
-    return market if market in g.user.markets else None
-
-
 WINDOWS = {"expired": "Expired", "30": "0–30 days", "60": "31–60 days", "90": "61–90 days"}
 
 
@@ -66,8 +60,6 @@ def expiring():
     """Every current document that has expired or runs out within 90 days, soonest first."""
     now = today()
     query = _current_documents().where(Document.expiry_date <= now + timedelta(days=90))
-    if market := _market():
-        query = query.where(Rider.market == market)
     window = request.args.get("window") if request.args.get("window") in WINDOWS else None
     bounds = {"expired": (None, -1), "30": (0, 30), "60": (31, 60), "90": (61, 90)}.get(window)
     if bounds:
@@ -77,7 +69,7 @@ def expiring():
         query = query.where(Document.expiry_date <= now + timedelta(days=high))
     page = db.paginate(query.order_by(Document.expiry_date, Rider.full_name),
                        page=request.args.get("page", 1, type=int), per_page=50, max_per_page=50)
-    return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window, market=market)
+    return render_template("operator/expiring.html", page=page, windows=WINDOWS, window=window)
 
 
 FILTERS = {"expired": "Expired", "30": "Renew within 30 days", "missing": "Missing documents", "onboarding": "Onboarding",
@@ -89,8 +81,6 @@ def _board_query():
     """Riders this operator sees, narrowed by ?q= (name) and ?show= (one of FILTERS)."""
     now = today()
     query = riders_query(g.user)
-    if market := _market():
-        query = query.where(Rider.market == market)
     if q := request.args.get("q", "").strip()[:80]:
         query = query.where(sa.or_(Rider.full_name.icontains(q, autoescape=True), Rider.staff_id.icontains(q, autoescape=True)))
     current = sa.select(Document.rider_id).where(Document.state == "current")
@@ -148,7 +138,7 @@ def funnel() -> list[tuple[str, str, int]]:
         step = 1
         if not missing[r.id]:
             step = 2
-            if r.iban and r.iban_verified and (r.mode != "biker" or r.id in vehicles):
+            if r.iban and r.iban_verified and (r.mode not in VEHICLE_MODES or r.id in vehicles):
                 step = 3
         steps[step] += 1
     gates = compliance.gates_for([r for r in riders if r.status == "active"], today())
@@ -165,7 +155,7 @@ def riders():
     show = request.args.get("show") if request.args.get("show") in FILTERS else None
     return render_template("operator/riders.html", page=page, next_doc=next_doc, missing=missing, gates=compliance.gates_for(page.items, today()),
                            owes=owed([r.id for r in page.items]), funnel=funnel(),
-                           filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80], market=_market())
+                           filters=FILTERS, show=show, q=request.args.get("q", "").strip()[:80])
 
 
 def _csv_cell(value) -> str:
@@ -319,7 +309,7 @@ def rider(rider_id: uuid.UUID):
         "operator/rider.html", rider=rider, current=[d for d in documents if d.state == "current"],
         history=[d for d in documents if d.state != "current"], assets=assets, held_since=held_since, payout=latest,
         liabilities=liabilities, cases=cases, gate=gate, override_form=form, trail=rider_history(rider), history_words=HISTORY_WORDS,
-        missing=rider.missing_types(), emirates_id=EMIRATES_ID, workflows=compliance.WORKFLOWS,
+        missing=rider.missing_types(), emirates_id=NATIONAL_ID[rider.market], workflows=compliance.WORKFLOWS,
         overrides=db.session.scalars(sa.select(GateOverride).where(GateOverride.rider_id == rider.id, GateOverride.until >= today())).all(),
     )
 
@@ -367,15 +357,15 @@ def delete_rider(rider_id: uuid.UUID):
     return redirect(url_for("operator.riders"))
 
 
-EMIRATES_ID = "Emirates ID"  # shortcut: matched by name, add a type code if names get translated
-DEFAULT_TYPES = ("Employment contract", "Visa", EMIRATES_ID, "Driving licence")
+def default_types(market: str) -> tuple[str, ...]:  # shortcut: matched by name, add a type code if names get translated
+    return ("Employment contract", "Visa", NATIONAL_ID[market], "Driving licence")
 OTHER = "other"
 
 
 def document_types(market: str) -> list[DocumentType]:
     """The market's document types, creating the defaults on first use (a fresh install has none)."""
     types = db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market).order_by(DocumentType.name)).all()
-    missing = [name for name in DEFAULT_TYPES if name not in {t.name for t in types}]
+    missing = [name for name in default_types(market) if name not in {t.name for t in types}]
     if missing:  # shortcut: two operators opening this at the same instant could clash on the unique name; a reload fixes it
         db.session.add_all(DocumentType(market=market, name=n, alert_days=60 if n == 'Visa' else 30)
                            for n in missing)
@@ -386,11 +376,11 @@ def document_types(market: str) -> list[DocumentType]:
 
 @bp.get("/emirates-id")
 def cards():
-    """Current Emirates IDs; the operator marks when the physical card arrives and is handed over."""
+    """Current national ID cards (Emirates ID, Iqama); the operator marks when the physical card arrives and is handed over."""
     docs = db.session.scalars(
         _current_documents()
         .join(DocumentType)
-        .where(DocumentType.name == EMIRATES_ID)
+        .where(DocumentType.name == NATIONAL_ID[g.user.markets[0]])
         .order_by(Document.card_ready_at.is_(None), Rider.full_name)
     ).all()
     return render_template("operator/cards.html", docs=docs)

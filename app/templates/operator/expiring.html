@@ -1,20 +1,19 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, counts_bar, market_chips %}
+{% from "_macros.html" import status, counts_bar %}
 {% block title %}Expiring{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Expiring · {{ market or g.user.markets | join(' + ') }}</h1>
+    <h1>Expiring · {{ market }}</h1>
     <p>Every document expired or running out within 90 days, soonest first. Today is <span class="mono">{{ today.strftime('%d %b %Y') }}</span>.</p>
   </div>
   {{ counts_bar(counts) }}
 </div>
 <div class="board-tools">
-  {{ market_chips('operator.expiring', market, {'window': window}) }}
   <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.expiring', market=market) }}"{% if not window %} aria-current="true"{% endif %}>All</a>
+    <a href="{{ url_for('operator.expiring') }}"{% if not window %} aria-current="true"{% endif %}>All</a>
     {% for key, label in windows.items() %}
-    <a href="{{ url_for('operator.expiring', window=key, market=market) }}"{% if window == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('operator.expiring', window=key) }}"{% if window == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
 </div>
@@ -35,7 +34,7 @@
     <tr>
       <td class="date p2">{{ doc.expiry_date.strftime('%d %b %Y') }}</td>
       <td class="days">{{ days | abs }}<small>{{ 'day' if days in (1, -1) else 'days' }} {{ 'ago' if days < 0 else 'left' }}</small></td>
-      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=doc.rider_id) }}">{{ doc.rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name }}</span>{% if g.user.markets | length > 1 %} · {{ doc.rider.market }}{% endif %}</span></td>
+      <td class="who"><a class="row-link" href="{{ url_for('operator.rider', rider_id=doc.rider_id) }}">{{ doc.rider.full_name }}</a><span class="sub"><span class="on-phone">{{ doc.document_type.name }}</span></span></td>
       <td class="p2">{{ doc.document_type.name }}</td>
       <td class="state">{{ status(doc.expiry_date, today) }}</td>
       <td class="p3 muted">{{ doc.rider.manpower_partner or '—' }}</td>
@@ -47,9 +46,9 @@
 </table>
 {% if page.pages > 1 %}
 <nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.prev_num, window=window, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.prev_num, window=window) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.next_num, window=window, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.expiring', page=page.next_num, window=window) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

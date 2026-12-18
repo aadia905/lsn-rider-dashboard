@@ -26,7 +26,9 @@ db = SQLAlchemy(model_class=Base)
 
 MARKET_TZ = {"UAE": ZoneInfo("Asia/Dubai"), "KSA": ZoneInfo("Asia/Riyadh")}
 CURRENCY = {"UAE": "AED", "KSA": "SAR"}
-MODES = ("biker", "cyclist", "walker")
+NATIONAL_ID = {"UAE": "Emirates ID", "KSA": "Iqama"}  # the document type that is the national ID card
+MODES = ("biker", "cyclist", "walker", "sedan")
+VEHICLE_MODES = ("biker", "sedan")  # modes that drive: licence, vehicle slots, insurance
 
 
 def today(market: str = "UAE") -> date:
@@ -496,7 +498,7 @@ class RateCard(db.Model):
     rate_kind: Mapped[str] = mapped_column(choice("rate_kind", "flat", "buckets"), default="flat")
     per_order_rate: Mapped[Decimal] = mapped_column(Money, default=ZERO)
     fuel_percent: Mapped[Decimal | None] = mapped_column(sa.Numeric(5, 2))  # e.g. 7.00; None: no fuel surcharge
-    fuel_baseline: Mapped[Decimal | None] = mapped_column(sa.Numeric(6, 2))  # AED/litre at contract signing
+    fuel_baseline: Mapped[Decimal | None] = mapped_column(sa.Numeric(6, 2))  # local currency a litre at contract signing
     mg_amount: Mapped[Decimal] = mapped_column(Money, default=ZERO)
     mg_qualifying_days: Mapped[int] = mapped_column(default=4)
     attendance_incentive: Mapped[Decimal] = mapped_column(Money, default=ZERO)
@@ -525,7 +527,7 @@ class RateBucket(db.Model):
 
 
 class FuelPrice(db.Model):
-    """Special 95, AED per litre, for a month: drives every card's fuel surcharge."""
+    """95 petrol (UAE Special 95, KSA Gasoline 95), local currency per litre, for a month: drives every card's fuel surcharge."""
 
     market: Mapped[str] = mapped_column(sa.String(8), primary_key=True)
     month: Mapped[date] = mapped_column(primary_key=True)  # first day of the month
@@ -688,12 +690,18 @@ class User(db.Model):
     is_super: Mapped[bool] = mapped_column(default=False)  # the mega operator, set only from the environment
 
     operator_markets: Mapped[list["OperatorMarket"]] = relationship(cascade="all, delete-orphan")
+    view_market = None  # not stored: the market picked in the header for this request (policy.enforce_login sets it)
+
+    @property
+    def all_markets(self) -> list[str]:
+        mine = {m.market for m in self.operator_markets}
+        return [m for m in MARKET_TZ if self.is_super or m in mine]  # a fixed order, so the default view is always the same
 
     @property
     def markets(self) -> list[str]:
-        if self.is_super:
-            return list(MARKET_TZ)
-        return [m.market for m in self.operator_markets]
+        """The market in view: pages work one market at a time, so money never mixes currencies."""
+        every = self.all_markets
+        return [self.view_market] if self.view_market in every else every[:1]
 
     def in_team(self, *teams: str) -> bool:
         """Admins and the mega operator can do anything a team can."""

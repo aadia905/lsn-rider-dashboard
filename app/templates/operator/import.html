@@ -4,7 +4,7 @@
 {% block content %}
 <p class="crumb"><a href="{{ url_for('operator.riders') }}">← All riders</a></p>
 <h1>Bulk onboard from the sheets</h1>
-<p>Check first: a dry run lists what would happen and saves nothing. Riders keep their staff IDs. A duplicate phone, Emirates ID or staff ID is held until merged. Import riders before their opening balances.</p>
+<p>Check first: a dry run lists what would happen and saves nothing. Riders keep their staff IDs. A duplicate phone, national ID or staff ID is held until merged. Import riders before their opening balances.</p>
 <div class="two-col">
   {% for k, title, note in [('riders', 'Riders', 'staff_id, full_name, nationality, mode, then optional phone, platform_id, client, store, iban and each document number with its expiry.'),
                             ('balances', 'Opening balances', 'staff_id, head (loan, damage, penalty...), description, amount, then optional monthly_instalment and consent (yes or no).')] %}

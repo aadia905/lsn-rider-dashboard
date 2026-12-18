@@ -201,7 +201,7 @@ def test_bulk_onboarding_saves_nothing_until_the_dry_run_is_clean(client):
     def send(save):
         return client.post("/operator/riders/import", data={"kind": "riders", "file": (BytesIO(csv.encode()), "r.csv"),
                                                             **({"save": "yes"} if save else {})}, content_type="multipart/form-data")
-    assert "same staff ID, phone or Emirates ID" in send(False).get_data(as_text=True)
+    assert "same staff ID, phone or national ID" in send(False).get_data(as_text=True)
     send(True)
     assert db.session.scalar(sa.select(sa.func.count(Rider.id))) == 1  # the duplicate blocks the whole file
     csv = csv.splitlines()[0] + "\n" + csv.splitlines()[1] + "\n"

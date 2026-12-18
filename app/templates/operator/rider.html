@@ -28,7 +28,7 @@
 <section class="panel">
   <div class="panel-head"><h2>Gates</h2><span class="label">Today</span></div>
   <dl class="segments">
-    {% for doc in current if doc.document_type.name in ('Visa', 'Emirates ID', 'Driving licence', 'Medical test') %}
+    {% for doc in current if doc.document_type.name in ('Visa', emirates_id, 'Driving licence', 'Medical test') %}
     <div><dt class="label">{{ doc.document_type.name }}</dt><dd>{{ status(doc.expiry_date, today) }}</dd></div>
     {% endfor %}
     {% for t in missing %}<div><dt class="label">{{ t.name }}</dt><dd><span class="status is-none">Missing</span></dd></div>{% endfor %}
@@ -134,7 +134,7 @@
   {% if payout %}
   <div class="ledger"><dl>
     {% for line in payout.lines %}<div><dt>{{ line.client_name }}: {{ line.label }}</dt><dd>{{ '{:,.2f}'.format(line.amount) }}</dd></div>{% endfor %}
-    <div class="net"><dt>Gross</dt><dd>{{ payout.gross | aed }}</dd></div>
+    <div class="net"><dt>Gross</dt><dd>{{ payout.gross | cash }}</dd></div>
   </dl></div>
   {% else %}
   <div class="panel-body"><p class="muted">Not in a payroll run yet.</p></div>
@@ -157,7 +157,7 @@
   </section>
 
   <section class="panel">
-    <div class="panel-head"><h2>Profile</h2><span class="label">UAE</span></div>
+    <div class="panel-head"><h2>Profile</h2><span class="label">{{ rider.market }}</span></div>
     <div class="panel-body"><dl class="facts">
       <div><dt class="label">Phone</dt><dd>{{ rider.phone or '—' }}</dd></div>
       <div><dt class="label">Born</dt><dd>{{ rider.date_of_birth | fmt_iso_date if rider.date_of_birth else '—' }}</dd></div>

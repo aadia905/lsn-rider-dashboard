@@ -4,7 +4,7 @@
 <div class="narrow panel">
   <div class="panel-head"><span>Traffic fine</span><span class="label">{{ fine.status | replace('_', ' ') | capitalize }}</span></div>
   <div class="panel-body">
-    <h1>{{ fine.plate }} · {{ fine.amount | aed }}</h1>
+    <h1>{{ fine.plate }} · {{ fine.amount | cash }}</h1>
     <dl class="facts">
       <div><dt class="label">Fine number</dt><dd>{{ fine.fine_number }}</dd></div>
       <div><dt class="label">When</dt><dd>{{ fine.fine_at.strftime('%d %b %Y %H:%M') }}</dd></div>

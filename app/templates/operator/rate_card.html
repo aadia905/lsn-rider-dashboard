@@ -42,7 +42,7 @@
   <div class="panel-head"><h2>Components</h2><span class="label">Applies to {{ scope }}</span></div>
   <div class="scroll" role="region" aria-label="Components" tabindex="0">
   <table class="board compact">
-    <thead><tr><th scope="col">Component</th><th scope="col">Basis</th><th scope="col" class="num">Value (AED)</th></tr></thead>
+    <thead><tr><th scope="col">Component</th><th scope="col">Basis</th><th scope="col" class="num">Value ({{ currency }})</th></tr></thead>
     <tbody>
       {% if card.fixed_salary %}
       <tr><td class="who">Fixed salary</td><td class="basis">Per {{ cycle }}, pro-rated by days present for {{ card.client.name }} ({{ card.client.working_days_week if cycle == 'week' else card.client.working_days_month }} working days)</td><td class="num">{{ '%.2f' % card.fixed_salary }}</td></tr>
@@ -53,7 +53,7 @@
       <tr><td class="who">Per order</td><td class="basis">Each billable order (completed or RTO-delivered) delivered as a {{ card.mode }}; cancelled and unassigned orders are never paid</td><td class="num">{{ '%.2f' % card.per_order_rate }}</td></tr>
       {% endif %}
       {% if card.fuel_percent %}
-      <tr><td class="who">Fuel surcharge</td><td class="basis">Per order: rate × {{ '%g' % card.fuel_percent }}% × (Special 95 − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }}; nil at or below {{ '%.2f' % card.fuel_baseline }}</td><td class="num">{% if fuel %}{{ '%.2f' % fuel[0].applied }}<span class="sub">{{ fuel[0].month.strftime('%b %Y') }}</span>{% else %}<span class="muted">No price set</span>{% endif %}</td></tr>
+      <tr><td class="who">Fuel surcharge</td><td class="basis">Per order: rate × {{ '%g' % card.fuel_percent }}% × (95 petrol − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }}; nil at or below {{ '%.2f' % card.fuel_baseline }}</td><td class="num">{% if fuel %}{{ '%.2f' % fuel[0].applied }}<span class="sub">{{ fuel[0].month.strftime('%b %Y') }}</span>{% else %}<span class="muted">No price set</span>{% endif %}</td></tr>
       {% endif %}
       {% if card.mg_amount %}
       <tr><td class="who">Minimum guarantee</td><td class="basis">Top-up when order pay (with fuel) is below it, once the rider is present {{ card.mg_qualifying_days }} days in the {{ cycle }}; never below zero</td><td class="num">{{ '%.2f' % card.mg_amount }}<span class="sub">a {{ cycle }}</span></td></tr>
@@ -75,7 +75,7 @@
 <section class="panel">
   <div class="panel-head"><h2>Buckets</h2><span class="label">Average {{ card.mode }} orders a day</span></div>
   <table class="board compact">
-    <thead><tr><th scope="col">Bucket</th><th scope="col" class="num">From</th><th scope="col" class="num">To</th><th scope="col" class="num">AED / order</th></tr></thead>
+    <thead><tr><th scope="col">Bucket</th><th scope="col" class="num">From</th><th scope="col" class="num">To</th><th scope="col" class="num">{{ currency }} / order</th></tr></thead>
     <tbody>
       {% for n, low, high, rate in buckets %}
       <tr><td>Bucket {{ n }}{% if n == 1 %} (base){% endif %}</td><td class="num">{{ '{:,}'.format(low) }}</td><td class="num">{{ '{:,}'.format(high) if high is not none else 'and up' }}</td><td class="num">{{ '%.2f' % rate }}</td></tr>
@@ -97,7 +97,7 @@
   {% if fuel %}
   <div class="scroll" role="region" aria-label="Fuel surcharge" tabindex="0">
   <table class="board compact">
-    <thead><tr><th scope="col">Month</th><th scope="col" class="num">Special 95</th><th scope="col" class="num">Change</th><th scope="col" class="num">Unrounded</th><th scope="col" class="num">Applied</th></tr></thead>
+    <thead><tr><th scope="col">Month</th><th scope="col" class="num">95 petrol</th><th scope="col" class="num">Change</th><th scope="col" class="num">Unrounded</th><th scope="col" class="num">Applied</th></tr></thead>
     <tbody>
       {% for f in fuel %}
       <tr><td>{{ f.month.strftime('%b %Y') }}</td><td class="num">{{ '%.2f' % f.price }}</td><td class="num">{{ f.variation_pct }}%</td><td class="num">{{ f.unrounded }}</td><td class="num">{{ '%.2f' % f.applied }}</td></tr>
@@ -106,9 +106,9 @@
   </table>
   </div>
   {% set f = fuel[0] %}
-  <p class="panel-body small-print">{{ f.month.strftime('%B') }}: {{ '%.2f' % f.base }} × {{ '%g' % card.fuel_percent }}% × ({{ '%.2f' % f.price }} − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }} = {{ f.unrounded }} → <strong>AED {{ '%.2f' % f.applied }}</strong> an order.</p>
+  <p class="panel-body small-print">{{ f.month.strftime('%B') }}: {{ '%.2f' % f.base }} × {{ '%g' % card.fuel_percent }}% × ({{ '%.2f' % f.price }} − {{ '%.2f' % card.fuel_baseline }}) ÷ {{ '%.2f' % card.fuel_baseline }} = {{ f.unrounded }} → <strong>{{ currency }} {{ '%.2f' % f.applied }}</strong> an order.</p>
   {% else %}
-  <p class="panel-body muted">No Special 95 price is set, so the surcharge is nil. <a href="{{ url_for('operator.rates') }}">Set this month's price</a>.</p>
+  <p class="panel-body muted">No 95 petrol price is set, so the surcharge is nil. <a href="{{ url_for('operator.rates') }}">Set this month's price</a>.</p>
   {% endif %}
 </section>
 {% endif %}

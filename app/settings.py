@@ -6,7 +6,7 @@ from .models import Setting, db
 
 # key: (label, default)
 SETTINGS = {
-    "net_floor_monthly": ("Net-pay floor, monthly (AED): deductions never take pay below this", "500"),
+    "net_floor_monthly": ("Net-pay floor, monthly (local currency): deductions never take pay below this", "500"),
     "deduction_total_pct": ("All deductions together: at most this % of the cycle's wage", "50"),
     "absconding_days": ("Absconding: flag after this many days with no login and no contact", "5"),
     "recon_gap_minutes": ("Attendance: a person checks a day when client hours and logins differ by more than (minutes)", "60"),

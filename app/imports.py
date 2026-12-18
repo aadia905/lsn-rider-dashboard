@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 from . import pay, settings
 from .crypto import blind_index
-from .models import (MODES, Client, ClientOrder, DailyActivity, Document, DocumentType, LiabilityItem, Rider, RiderClient, RosterShift, db)
+from .models import (MODES, NATIONAL_ID, Client, ClientOrder, DailyActivity, Document, DocumentType, LiabilityItem, Rider, RiderClient, RosterShift, db)
 
 CANCELLED = "CANCELLED"
 
@@ -98,7 +98,7 @@ def import_orders(client: Client, store: str | None, data: bytes) -> Report:
             mode = rider.mode
             report.add("blank mode, paid as the rider's mode")
         if mode not in MODES:
-            report.problem(n, "billing_mode must be Biker, Cyclist or Walker.")
+            report.problem(n, "billing_mode must be Biker, Cyclist, Walker or Sedan.")
             continue
         seen.add(row["order_id"])
         db.session.add(ClientOrder(client_id=client.id, order_ref=row["order_id"][:60], order_date=day, status=status,
@@ -172,35 +172,36 @@ def import_timesheet(client: Client, data: bytes) -> Report:
 # --- Migration from the sheets --------------------------------------------------------------
 
 RIDER_COLUMNS = ("staff_id", "full_name", "nationality", "mode")
-DOCS = {"visa": "Visa", "emirates_id": "Emirates ID", "licence": "Driving licence"}
+DOCS = {"visa": "Visa", "emirates_id": "Emirates ID", "licence": "Driving licence"}  # emirates_id columns hold the Iqama in KSA
 
 
 def import_riders(market: str, data: bytes, save: bool) -> Report:
-    """Riders from the sheet. Keeps legacy staff IDs. A duplicate phone or Emirates ID is held until merged; a document with no
+    """Riders from the sheet. Keeps legacy staff IDs. A duplicate phone or national ID is held until merged; a document with no
     expiry date is imported without it (so it shows as missing). With save=False nothing is written: a dry run."""
     report = Report()
     clients = {c.name.lower(): c for c in db.session.scalars(sa.select(Client).where(Client.market == market))}
     types = {t.name: t for t in db.session.scalars(sa.select(DocumentType).where(DocumentType.market == market))}
     phones = set(db.session.scalars(sa.select(Rider.phone_index).where(Rider.phone_index.is_not(None))))
-    eids = set(db.session.scalars(sa.select(Document.document_number_index).join(DocumentType).where(DocumentType.name == "Emirates ID")))
+    doc_names = DOCS | {"emirates_id": NATIONAL_ID[market]}
+    eids = set(db.session.scalars(sa.select(Document.document_number_index).join(DocumentType).where(DocumentType.name == doc_names["emirates_id"])))
     staff = set(db.session.scalars(sa.select(Rider.staff_id).where(Rider.staff_id.is_not(None))))
     for n, row in _rows(data, RIDER_COLUMNS, report):
         report.add("rows")
         sid, name, mode = row["staff_id"].upper()[:24], row["full_name"][:120], (row.get("mode") or "biker").lower()
         if not sid or not name or mode not in MODES:
-            report.problem(n, "needs a staff ID, a name and a mode (biker, cyclist or walker).")
+            report.problem(n, "needs a staff ID, a name and a mode (biker, cyclist, walker or sedan).")
             continue
         phone_key = blind_index(row["phone"]) if row.get("phone") else None
         eid_key = blind_index(row["emirates_id_number"]) if row.get("emirates_id_number") else None
         if sid in staff or (phone_key and phone_key in phones) or (eid_key and eid_key in eids):
             report.add("duplicates")
-            report.problem(n, f"{sid}: same staff ID, phone or Emirates ID as a rider already here. Held until merged.")
+            report.problem(n, f"{sid}: same staff ID, phone or national ID as a rider already here. Held until merged.")
             continue
         staff.add(sid)
         phones.add(phone_key)
         eids.add(eid_key)
         docs, missing_expiry = [], False
-        for key, type_name in DOCS.items():
+        for key, type_name in doc_names.items():
             number, expiry = row.get(f"{key}_number"), row.get(f"{key}_expiry")
             if not number:
                 continue

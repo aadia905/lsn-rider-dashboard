@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from . import pay
 from .models import ZERO, Client, ClientOrder, DailyActivity, FuelPrice, RateCard, Rider, RiderClient, db
 
-MODES_ORDER = {"biker": 0, "cyclist": 1, "walker": 2}
+MODES_ORDER = {"biker": 0, "cyclist": 1, "walker": 2, "sedan": 3}
 
 # What a version history compares, in the order a person reads a card.
 FIELDS = [

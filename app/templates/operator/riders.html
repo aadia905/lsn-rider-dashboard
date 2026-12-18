@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, market_chips, word %}
+{% from "_macros.html" import status, word %}
 {% block title %}Riders{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Riders · {{ market or g.user.markets | join(' + ') }}</h1>
+    <h1>Riders · {{ market }}</h1>
     <p>Soonest expiry first. One rider, many clients; the roster gate is worked out from documents, cases and policy, never typed.</p>
   </div>
   <dl class="counts" aria-label="Onboarding">
@@ -18,17 +18,15 @@
     <label for="q" class="visually-hidden">Find a rider by name or staff ID</label>
     <input id="q" name="q" type="search" value="{{ q }}" placeholder="Name or staff ID" autocomplete="off">
     {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
-    {% if market %}<input type="hidden" name="market" value="{{ market }}">{% endif %}
     <button type="submit" class="btn secondary small">Find</button>
   </form>
-  {{ market_chips('operator.home', market, {'show': show, 'q': q or None}) }}
   <nav class="chips" aria-label="Show only">
-    <a href="{{ url_for('operator.riders', q=q or None, market=market) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
+    <a href="{{ url_for('operator.riders', q=q or None) }}"{% if not show %} aria-current="true"{% endif %}>All</a>
     {% for key, label in filters.items() %}
-    <a href="{{ url_for('operator.riders', show=key, q=q or None, market=market) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
+    <a href="{{ url_for('operator.riders', show=key, q=q or None) }}"{% if show == key %} aria-current="true"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None, market=market) }}">Download as spreadsheet (CSV)</a>
+  <a class="export" href="{{ url_for('operator.export', show=show, q=q or None) }}">Download as spreadsheet (CSV)</a>
 </div>
 <table class="board linked">
   <thead>
@@ -63,9 +61,9 @@
 </table>
 {% if page.pages > 1 %}
 <nav class="pager" aria-label="Pages">
-  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.prev_num, show=show, q=q or None, market=market) }}">Previous</a>{% else %}<span></span>{% endif %}
+  {% if page.has_prev %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.prev_num, show=show, q=q or None) }}">Previous</a>{% else %}<span></span>{% endif %}
   <span>Page {{ page.page }} of {{ page.pages }}</span>
-  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.next_num, show=show, q=q or None, market=market) }}">Next</a>{% else %}<span></span>{% endif %}
+  {% if page.has_next %}<a class="btn secondary small" href="{{ url_for('operator.riders', page=page.next_num, show=show, q=q or None) }}">Next</a>{% else %}<span></span>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

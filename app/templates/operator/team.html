@@ -22,7 +22,7 @@
   {% for op in operators %}
     <tr>
       <td class="who">{{ op.email }}{% if op.is_super %}<span class="sub">Mega operator</span>{% elif not op.active %}<span class="sub">Disabled</span>{% endif %}</td>
-      <td>{{ op.markets | join(', ') }}</td>
+      <td>{{ op.all_markets | join(', ') }}</td>
       <td class="p2 muted">{{ op.last_login.strftime('%d %b %Y') if op.last_login else 'Never' }}</td>
       <td class="action">
         {% if not op.is_super %}

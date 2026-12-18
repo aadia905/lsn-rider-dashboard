@@ -46,7 +46,7 @@
   <thead><tr><th scope="col">Date</th><th scope="col">What</th><th scope="col">Notes</th><th scope="col" class="num">Cost</th></tr></thead>
   <tbody>
   {% for e in events %}
-    <tr><td class="mono">{{ e.event_date.strftime('%d %b %Y') }}</td><td>{{ e.type | capitalize }}</td><td class="notes">{{ e.notes or '—' }}</td><td class="num">{{ e.cost | aed if e.cost is not none else '—' }}</td></tr>
+    <tr><td class="mono">{{ e.event_date.strftime('%d %b %Y') }}</td><td>{{ e.type | capitalize }}</td><td class="notes">{{ e.notes or '—' }}</td><td class="num">{{ e.cost | cash if e.cost is not none else '—' }}</td></tr>
   {% else %}
     <tr><td colspan="4" class="empty">Nothing recorded yet.</td></tr>
   {% endfor %}

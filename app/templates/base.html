@@ -33,6 +33,13 @@
     {% endif %}
     {% if g.user %}
     <div class="account">
+      {% if g.user.all_markets | length > 1 %}
+      <form class="market-switch" method="post" action="{{ url_for('auth.switch_market') }}" aria-label="Market">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        {% for m in g.user.all_markets %}<button type="submit" name="market" value="{{ m }}"{% if m == market %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ m }}</button>{% endfor %}
+      </form>
+      {% endif %}
       <span>{{ g.user.email }}</span>
       {% if not g.user.must_change_password %}<a href="{{ url_for('auth.change_password') }}"{% if request.endpoint == 'auth.change_password' %} aria-current="page"{% endif %}>Password</a>{% endif %}
       <form method="post" action="{{ url_for('auth.logout') }}">

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Emirates ID{% endblock %}
+{% block title %}{{ id_name }} cards{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Emirates ID cards</h1>
+    <h1>{{ id_name }} cards</h1>
     <p>When a card reaches you, mark it received: the rider's page tells them it is ready to collect.</p>
   </div>
 </div>
@@ -34,7 +34,7 @@
       </td>
     </tr>
   {% else %}
-    <tr><td colspan="3" class="empty">No Emirates ID records yet.</td></tr>
+    <tr><td colspan="3" class="empty">No {{ id_name }} records yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>

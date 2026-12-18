@@ -45,6 +45,7 @@ def _load_user() -> User | None:
     except ValueError:
         user = None
     if user is not None and user.active and session.get("fp") == session_fingerprint(user):
+        user.view_market = session.get("market")
         return user
     session.clear()
     return None

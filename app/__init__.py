@@ -30,7 +30,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     from .bootstrap import ensure_super_operator
     from .crypto import load_key
     from .expiry import bucket, days_left_text
-    from .models import db, today
+    from .models import CURRENCY, NATIONAL_ID, db, today
     from .policy import enforce_login
     from .alerts import send_alerts_command
     from .seed import seed_command
@@ -84,14 +84,23 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.add_template_global(bucket)
     app.add_template_filter(lambda iso: date.fromisoformat(iso).strftime("%d %b %Y"), "fmt_iso_date")
     app.add_template_global(days_left_text)
-    app.add_template_filter(lambda v: f"AED {v:,.2f}".replace("AED -", "−AED "), "aed")
     from .fleet import to_local
-    app.add_template_filter(lambda utc: to_local(utc, "UAE"), "local")  # shortcut: UAE time for display; per market when KSA goes live
+
+    def market() -> str:
+        return g.user.markets[0] if getattr(g, "user", None) else "UAE"
+
+    def cash(v) -> str:
+        c = CURRENCY[market()]
+        return f"{c} {v:,.2f}".replace(f"{c} -", f"−{c} ")
+
+    app.add_template_filter(cash, "cash")
+    app.add_template_filter(lambda utc: to_local(utc, market()), "local")
 
     @app.context_processor
-    def dubai_date():
-        now = today()
-        return {"dubai_today": now, "today": now, "timedelta": timedelta}  # pages may pass their own today
+    def market_date():
+        now = today(market())  # pages may pass their own today
+        return {"dubai_today": now, "today": now, "timedelta": timedelta, "market": market(), "currency": CURRENCY[market()],
+                "id_name": NATIONAL_ID[market()]}
 
     @app.get("/health")
     @limiter.exempt

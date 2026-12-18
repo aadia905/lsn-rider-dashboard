@@ -32,17 +32,20 @@ def test_every_expiring_document_is_listed_soonest_first(client):
     assert rows(client, window="junk") == rows(client)
 
 
-def test_market_filter_only_narrows_within_the_operators_own_markets(client):
+def test_pages_show_the_market_picked_in_the_header_and_never_another(client):
     add(make_rider("Uae Rider"), "Visa", 5)
     add(make_rider("Ksa Rider", market="KSA"), "Visa", 5)
-    make_user("both@example.com", markets=("UAE", "KSA"))
+    make_user("both@example.com", markets=("KSA", "UAE"))
     make_user("uae@example.com", markets=("UAE",))
     login(client, "both@example.com")
-    assert rows(client) == ["Visa UAE", "Visa KSA"]
-    assert rows(client, market="KSA") == ["Visa KSA"]
-    assert "All markets" in client.get("/operator/expiring").get_data(as_text=True)
-    assert "Ksa Rider" not in client.get("/operator/?market=UAE").get_data(as_text=True)
+    assert rows(client) == ["Visa UAE"]  # the UAE first, whatever order the markets were given in
+    assert 'aria-pressed="true">UAE' in client.get("/operator/expiring").get_data(as_text=True)
+    page = client.post("/market", data={"market": "KSA", "next": "/operator/riders/some-id?x=1"})
+    assert page.headers["Location"] == "/operator/riders"  # back to the section, not a UAE record
+    assert rows(client) == ["Visa KSA"]
+    assert "Uae Rider" not in client.get("/operator/riders").get_data(as_text=True)
     client.post("/logout")
     login(client, "uae@example.com")
-    assert rows(client, market="KSA") == ["Visa UAE"]  # not their market: ignored, never widened
-    assert "All markets" not in client.get("/operator/expiring").get_data(as_text=True)
+    client.post("/market", data={"market": "KSA", "next": "/operator/expiring"})
+    assert rows(client) == ["Visa UAE"]  # not their market: ignored, never widened
+    assert "market-switch" not in client.get("/operator/expiring").get_data(as_text=True)

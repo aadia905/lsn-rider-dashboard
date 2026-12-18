@@ -14,15 +14,15 @@ import sqlalchemy as sa
 from flask.cli import with_appcontext
 
 from . import settings
-from .models import (Asset, ComplianceCase, DailyActivity, Document, DocumentType, GateOverride, GatePolicy, LeaveRequest,
+from .models import (NATIONAL_ID, VEHICLE_MODES, Asset, ComplianceCase, DailyActivity, Document, DocumentType, GateOverride, GatePolicy, LeaveRequest,
                      LiabilityItem, PerformanceFlag, Rider, db, today, utcnow)
 
-VISA, EMIRATES_ID, LICENCE = "Visa", "Emirates ID", "Driving licence"
+VISA, LICENCE = "Visa", "Driving licence"
 
 # key: (label, roster, vehicle, payout, platform id, override team) - the design's defaults; each market edits its own
 CONDITIONS = {
     "visa_expired": ("Visa expired", "block", "block", "paid", "off", "admin"),
-    "eid_expired": ("Emirates ID expired", "warn", "warn", "paid", "off", "ops_lead"),
+    "eid_expired": ("National ID expired", "warn", "warn", "paid", "off", "ops_lead"),
     "licence_expired": ("Driving licence expired", "off", "block", "paid", "off", None),
     "insurance_lapsed": ("Vehicle insurance lapsed", "off", "block", "paid", "off", None),
     "accident_open": ("Accident open", "block", "block", "protected", "off", "fleet"),
@@ -34,7 +34,7 @@ PAYOUT_WORDS = {"paid": "Paid as earned", "protected": "Protected", "held": "Hel
 # id: (name, trigger, gate, money, owner team, [(stage, what happens)]) - from the design, a draft to co-design
 WORKFLOWS = {
     "visa": ("Visa expiry", "60 days before the visa expires", "Roster closed once expired, if the policy says Block",
-             "Employer pays. Turning the cost into a rider loan is switched off (UAE law)", "hr",
+             "Employer pays. Turning the cost into a rider loan is switched off (UAE law; Saudi rules not checked yet)", "hr",
              [("T-60 alert", "Queue item"), ("Renewal task", "Owner and due date set"),
               ("Cost recorded", "Booked to the operator"), ("Gate at expiry", "Block, warn or off"),
               ("New visa uploaded", "Gate lifts by itself")]),
@@ -113,7 +113,7 @@ class Gate:
 
     @property
     def can_roster(self) -> bool:
-        return self.status_reason is None and self.roster != "block" and self.vehicle != "block"  # vehicle: bikers only
+        return self.status_reason is None and self.roster != "block" and self.vehicle != "block"  # vehicle: bikers and sedans only
 
 
 def _latest_activity(rider_ids) -> dict:
@@ -155,7 +155,7 @@ def gates_for(riders: list[Rider], day: date) -> dict:
         docs = expired.get(rider.id, set())
         if VISA in docs:
             now.append("visa_expired")
-        if EMIRATES_ID in docs:
+        if NATIONAL_ID.get(rider.market) in docs:
             now.append("eid_expired")
         if LICENCE in docs:
             now.append("licence_expired")
@@ -173,16 +173,16 @@ def gates_for(riders: list[Rider], day: date) -> dict:
             if key in overrides.get(rider.id, ()):
                 continue  # a named person let this rider past this gate
             p = pol[key]
-            name = CONDITIONS[key][0]
+            name = f"{NATIONAL_ID[rider.market]} expired" if key == "eid_expired" else CONDITIONS[key][0]
             gate.reasons.append(name)
             if p.roster == "block" and gate.roster != "block":  # a roster block outranks a vehicle block named earlier
                 gate.block_why = name
-            elif rider.mode == "biker" and p.vehicle == "block" and not gate.block_why:
+            elif rider.mode in VEHICLE_MODES and p.vehicle == "block" and not gate.block_why:
                 gate.block_why = name
             if p.roster == "warn" and not gate.warn_why:
                 gate.warn_why = name
             gate.roster = max(gate.roster, p.roster if p.roster != "off" else "ok", key=order.get)
-            if rider.mode == "biker":  # vehicle slots are for riders on a vehicle
+            if rider.mode in VEHICLE_MODES:  # vehicle slots are for riders on a vehicle
                 gate.vehicle = max(gate.vehicle, p.vehicle if p.vehicle != "off" else "ok", key=order.get)
             gate.platform_id = max(gate.platform_id, p.platform_id if p.platform_id != "off" else "ok", key=order.get)
             if p.payout == "held" or (p.payout == "protected" and gate.payout == "paid"):

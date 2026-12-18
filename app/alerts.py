@@ -26,7 +26,7 @@ def build_alerts() -> list[tuple[User, str, list[str]]]:
            .order_by(Document.expiry_date))
     alerts = []
     for user in db.session.scalars(sa.select(User).where(User.active)):
-        docs = db.session.scalars(due.where(Rider.market.in_(user.markets))).all()
+        docs = db.session.scalars(due.where(Rider.market.in_(user.all_markets))).all()
         expired = sum(d.expiry_date < now for d in docs)
         if docs:
             alerts.append((user, "Documents expiring", [f"{expired} expired", f"{len(docs) - expired} due within {WINDOW_DAYS} days"]))

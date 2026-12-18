@@ -134,7 +134,7 @@ def _days(label, top=366, default=None):
                         validators=[Optional(), NumberRange(min=0, max=top, message=f"Use 0 to {top}.")])
 
 
-MODE_CHOICES = [SelectChoice("biker", "Biker"), SelectChoice("cyclist", "Cyclist"), SelectChoice("walker", "Walker")]
+MODE_CHOICES = [SelectChoice("biker", "Biker"), SelectChoice("cyclist", "Cyclist"), SelectChoice("walker", "Walker"), SelectChoice("sedan", "Sedan")]
 PHONE = Regexp(r"^\+?[0-9 ]{7,20}$", message="Use digits, spaces and an optional + at the start.")
 
 
@@ -162,7 +162,7 @@ class RiderForm(FlaskForm):
                                           validators=[Optional(), PHONE])
     bank_name = _text("Bank (optional)", 80)
     iban = StringField("IBAN (needed to pay)", filters=[lambda v: v.replace(" ", "").upper() if v else v],
-                       validators=[Optional(), Regexp(r"^[A-Z]{2}[0-9A-Z]{13,32}$", message="Check the IBAN: AE and 21 digits for the UAE.")])
+                       validators=[Optional(), Regexp(r"^[A-Z]{2}[0-9A-Z]{13,32}$", message="Check the IBAN: AE and 21 digits in the UAE, SA and 22 in Saudi Arabia.")])
     iban_verified = BooleanField("IBAN checked against the bank letter")
     wps_person_id = StringField("MOHRE person code (14 digits, for WPS)", filters=[lambda v: v.replace(" ", "") if v else v],
                                 render_kw={"inputmode": "numeric"},
@@ -211,7 +211,7 @@ class RateCardForm(FlaskForm):
     buckets = FieldList(FormField(BucketRow), min_entries=BUCKET_ROWS, max_entries=BUCKET_ROWS)
     fuel_percent = DecimalField("Fuel component %, e.g. 7 (leave empty: no fuel surcharge)", places=2, render_kw={"inputmode": "decimal"},
                                 validators=[Optional(), NumberRange(min=0, max=100)])
-    fuel_baseline = DecimalField("Fuel baseline: Special 95, AED a litre at signing, e.g. 2.40", places=2,
+    fuel_baseline = DecimalField("Fuel baseline: 95 petrol, a litre at signing, e.g. 2.40", places=2,
                                  render_kw={"inputmode": "decimal"}, validators=[Optional(), NumberRange(min=0.01, max=100)])
     mg_amount = _money("Minimum guarantee per cycle (0: none)")
     mg_qualifying_days = _days("Days present before the guarantee applies", 31, 4)
@@ -266,7 +266,7 @@ class RateCardForm(FlaskForm):
 
 class FuelPriceForm(FlaskForm):
     month = DateField("Month (any day in it)", validators=[DataRequired(message="Enter the month.")])
-    price = DecimalField("Special 95, AED a litre", places=2, render_kw={"inputmode": "decimal"},
+    price = DecimalField("95 petrol, a litre", places=2, render_kw={"inputmode": "decimal"},
                          validators=[DataRequired(message="Enter the price."), NumberRange(min=0.01, max=100)])
 
 
@@ -401,7 +401,7 @@ class ServiceForm(FlaskForm):
     type = SelectField("What was done", choices=[SelectChoice("service", "Service"), SelectChoice("repair", "Repair"),
                                                  SelectChoice("inspection", "Inspection"), SelectChoice("other", "Other")])
     notes = TextAreaField("Notes (optional)", filters=[lambda v: v.strip() if v else v], validators=[Optional(), Length(max=500)])
-    cost = DecimalField("Cost in AED (optional)", places=2, render_kw={"inputmode": "decimal"},
+    cost = DecimalField("Cost (optional)", places=2, render_kw={"inputmode": "decimal"},
                         validators=[Optional(), NumberRange(min=0, max=100000, message="Use 0 to 100,000.")])
     odometer_km = IntegerField("Odometer now, km (optional)", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=2_000_000)])
     next_due_km = IntegerField("Next service at, km (optional)", render_kw={"inputmode": "numeric"}, validators=[Optional(), NumberRange(min=0, max=2_000_000)])
